@@ -808,6 +808,13 @@ sent to. This applies to every non-GET/HEAD request and to WebSocket upgrades. A
 no `Origin` header, which is accepted. If your WebSocket library adds one, set it to
 `https://<host>:<port>` exactly as in the URL.
 
+Exception: a request with `Authorization: Bearer <device token>` and no live session cookie is accepted
+whatever its `Origin` (an app on another origin, such as a TV's packaged web app). It may do only
+what device tokens may do. Basic sign-ins (even with a token as the password), cookies (also
+together with a Bearer token) and the sign-in endpoints stay held to the Origin rule. Browsers
+still apply their own cross-origin rules: AmberSight sends no CORS headers, so a page on another
+web site cannot call it this way.
+
 ---
 
 ## 3. Cameras and server status
@@ -3599,6 +3606,11 @@ GET  /api/playback?camera=Front%20Door&from=1762166380000&to=1762166980000
 ---
 
 ## 12. Changelog
+
+**New in 0.13.10**
+
+- A write or WebSocket upgrade with `Authorization: Bearer <device token>` (and no live session
+  cookie) is no longer refused for its `Origin`; see [Origin rule](#origin-rule-csrf-protection).
 
 **New in 0.13.9**
 

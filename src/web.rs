@@ -695,6 +695,25 @@ fn has_valid_token(accounts: &[(String, String, bool)], req: &Request) -> bool {
     req.headers().get(header::AUTHORIZATION).and_then(|v| v.to_str().ok()).is_some_and(|h| crate::auth::token_identity(h, accounts).is_some())
 }
 
+/// A request carries a live device token as `Authorization: Bearer`. A browser
+/// never adds that header on its own (unlike a cookie, or a Basic sign-in it
+/// remembers, even one whose password is a token), so a page on another web
+/// site cannot make someone's browser send it: such a request is no
+/// cross-site forgery, and an app on another origin that is not held to the
+/// browser's cross-origin rules (a TV's packaged web app) may write with its
+/// token. Never together with a session cookie: the cookie would decide who
+/// is calling (see `identify`), with that account's rights, not the token's.
+fn has_bearer_token(accounts: &[(String, String, bool)], req: &Request) -> bool {
+    if crate::auth::session_from_headers(req.headers(), accounts).is_some() {
+        return false;
+    }
+    req.headers()
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .filter(|h| h.starts_with("Bearer ") || h.starts_with("bearer "))
+        .is_some_and(|h| crate::auth::token_identity(h, accounts).is_some())
+}
+
 /// What device tokens may do: nothing but this. A new route is refused until
 /// it is added here on purpose, and a test fails until it is classified.
 /// (route, method, needs control rights: a token made with the "admin" scope.)
@@ -1161,7 +1180,9 @@ async fn auth_mw(State(engine): State<Arc<Engine>>, mut req: Request, next: Next
     // Another web site's page (in a browser on the network) must not be able
     // to change settings or open live video here.
     let upgrade = req.headers().get(header::UPGRADE).is_some() || req.method() == axum::http::Method::CONNECT;
-    if (is_write || upgrade) && !same_origin(req.headers(), request_host(&req).as_deref()) {
+    // (A Bearer device token is no forgery: see has_bearer_token. What the token
+    // may do is still only what token_may allows, checked below.)
+    if (is_write || upgrade) && !same_origin(req.headers(), request_host(&req).as_deref()) && !has_bearer_token(&acc, &req) {
         return (StatusCode::FORBIDDEN, "request from another web site refused").into_response();
     }
     // Without accounts, a name that is not this server's (DNS rebinding:
@@ -9756,6 +9777,76 @@ mod operator_tests {
         e.db.bookmarks_user_removed("otto").unwrap();
         assert_eq!(call("PUT", &format!("/api/bookmarks/{}", g2["id"]), "otto", r#"{"note":"x"}"#).await.0, StatusCode::FORBIDDEN);
         assert_eq!(call("PUT", &format!("/api/bookmarks/{}", g2["id"]), "ann", r#"{"note":"x"}"#).await.0, StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn a_bearer_token_may_write_from_another_origin_nothing_ambient_may() {
+        use axum::body::Body;
+        use axum::http::{header, Request, StatusCode};
+        use base64::Engine as _;
+        use tower::ServiceExt;
+        let mut cfg: crate::config::Config = toml::from_str("[[cameras]]\nname = \"Porch\"\nurl = \"rtsp://192.0.2.1/a\"\n").unwrap();
+        cfg.server.users.push(crate::config::UserConfig { username: "tess".into(), password: crate::auth::hash_password("pw-tess-1"), admin: true, cameras: vec![], disabled: false, role: String::new(), perms: Default::default() });
+        let e = crate::engine::Engine::for_test(cfg);
+        let app = super::build_router(e.clone());
+        let (tok, _) = crate::auth::add_token("tess", "tv", true, crate::auth::generation("tess")).unwrap().unwrap();
+        const REFUSED: &str = "request from another web site refused";
+        let send = |method: &'static str, path: &'static str, origin: Option<&'static str>, auth: Option<String>| {
+            let mut b = Request::builder().method(method).uri(path).header(header::HOST, "nvr.local:8090").header(header::CONTENT_TYPE, "application/json");
+            if let Some(o) = origin {
+                b = b.header(header::ORIGIN, o);
+            }
+            if let Some(a) = auth {
+                b = b.header(header::AUTHORIZATION, a);
+            }
+            let req = b.body(Body::from(r#"{"camera":"Porch","minutes":5}"#)).unwrap();
+            let app = app.clone();
+            async move {
+                let r = app.oneshot(req).await.unwrap();
+                let s = r.status();
+                (s, String::from_utf8_lossy(&axum::body::to_bytes(r.into_body(), 1 << 20).await.unwrap()).into_owned())
+            }
+        };
+        let tv = Some("http://tizen.app.example");
+        // A TV app on another origin with its Bearer token: not refused as another web site.
+        for bearer in [format!("Bearer {tok}"), format!("bearer {tok}")] {
+            let (s, body) = send("POST", "/api/me/snooze", tv, Some(bearer)).await;
+            assert!(!body.contains(REFUSED) && s != StatusCode::FORBIDDEN, "{s} {body}");
+        }
+        // What a page on another site can make a browser send is still refused: no
+        // credentials, a remembered Basic sign-in (password or token as password),
+        // a wrong or unknown token.
+        let basic = |u: &str, p: &str| format!("Basic {}", base64::engine::general_purpose::STANDARD.encode(format!("{u}:{p}")));
+        for auth in [None, Some(basic("tess", "pw-tess-1")), Some(basic("tess", &tok)), Some("Bearer amb_not_a_real_token".to_string()), Some(format!("Token {tok}"))] {
+            let (s, body) = send("POST", "/api/me/snooze", tv, auth.clone()).await;
+            assert_eq!((s, body.contains(REFUSED)), (StatusCode::FORBIDDEN, true), "{auth:?}");
+        }
+        // A token together with a session cookie: the cookie would decide who calls
+        // (an account's full rights, not the token's), so another site is refused.
+        let (_, set) = {
+            let req = Request::builder().method("POST").uri("/api/login").header(header::HOST, "nvr.local:8090").header(header::CONTENT_TYPE, "application/json").body(Body::from(r#"{"username":"tess","password":"pw-tess-1"}"#)).unwrap();
+            let r = app.clone().oneshot(req).await.unwrap();
+            (r.status(), r.headers().get_all(header::SET_COOKIE).iter().filter_map(|v| v.to_str().ok()).map(|v| v.split(';').next().unwrap_or("").to_string()).collect::<Vec<_>>().join("; "))
+        };
+        assert!(!set.is_empty(), "signed in");
+        let req = Request::builder().method("POST").uri("/api/me/snooze").header(header::HOST, "nvr.local:8090").header(header::ORIGIN, "http://tizen.app.example").header(header::COOKIE, set.clone()).header(header::AUTHORIZATION, format!("Bearer {tok}")).header(header::CONTENT_TYPE, "application/json").body(Body::from(r#"{"camera":"Porch","minutes":5}"#)).unwrap();
+        let r = app.clone().oneshot(req).await.unwrap();
+        let s = r.status();
+        let body = String::from_utf8_lossy(&axum::body::to_bytes(r.into_body(), 1 << 20).await.unwrap()).into_owned();
+        assert_eq!((s, body.contains(REFUSED)), (StatusCode::FORBIDDEN, true), "cookie + token from another site");
+        // A cookie that is no session (stale, signed out): it decides nothing, the token call passes.
+        let req = Request::builder().method("POST").uri("/api/me/snooze").header(header::HOST, "nvr.local:8090").header(header::ORIGIN, "http://tizen.app.example").header(header::COOKIE, "as_session=not-a-live-session").header(header::AUTHORIZATION, format!("Bearer {tok}")).header(header::CONTENT_TYPE, "application/json").body(Body::from(r#"{"camera":"Porch","minutes":5}"#)).unwrap();
+        let r = app.clone().oneshot(req).await.unwrap();
+        let s = r.status();
+        let body = String::from_utf8_lossy(&axum::body::to_bytes(r.into_body(), 1 << 20).await.unwrap()).into_owned();
+        assert!(s != StatusCode::FORBIDDEN && !body.contains(REFUSED), "stale cookie + token: {s} {body}");
+        // The token still may only do what tokens may: another site gets no more than the app.
+        let (s, body) = send("POST", "/api/cameras/0/reboot", tv, Some(format!("Bearer {tok}"))).await;
+        assert_eq!(s, StatusCode::FORBIDDEN, "{body}");
+        assert!(!body.contains(REFUSED), "refused as a token route, not as another site: {body}");
+        // Sign-in endpoints stay same-origin only, token or not.
+        let (s, body) = send("POST", "/api/display/start", tv, Some(format!("Bearer {tok}"))).await;
+        assert_eq!((s, body.contains(REFUSED)), (StatusCode::FORBIDDEN, true));
     }
 
     #[tokio::test]
