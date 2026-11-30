@@ -187,6 +187,7 @@ function explain(r) {
         paused: t('ai_review.reason_paused', 'notifications for {name} were paused at the time', { name: nm }),
         alerts_off: t('ai_review.reason_alerts_off', 'alerts were turned off for {name}', { name: nm }),
         alert_window: t('ai_review.reason_outside_hours', 'it was outside the hours {name} sends alerts', { name: nm }),
+        alert_visit: t('ai_review.reason_visit', 'an alert had already gone out for this visit to {name} (one alert per visit)', { name: nm }),
         alert_interval: t('ai_review.reason_recent_alert', 'an alert for {name} had just been sent (the pause between alerts)', { name: nm }),
         notify_objects: t('ai_review.reason_not_notified', 'what AI saw is not among the objects {name} notifies for', { name: nm }),
         notify_area: t('ai_review.reason_never_notifies', 'it was in an area of {name} that never notifies', { name: nm }),

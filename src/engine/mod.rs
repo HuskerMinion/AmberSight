@@ -1630,6 +1630,11 @@ fn copy_light_fields(to: &mut CameraConfig, from: &CameraConfig) {
     to.alert_labels = from.alert_labels.clone();
     to.alert_ignore_polys = from.alert_ignore_polys.clone();
     to.alert_interval = from.alert_interval;
+    to.alert_visit_secs = from.alert_visit_secs;
+    to.alert_night = from.alert_night.clone();
+    to.alert_labels_night = from.alert_labels_night.clone();
+    to.alert_sound = from.alert_sound.clone();
+    to.alert_popup = from.alert_popup;
     to.alert_schedule = from.alert_schedule.clone();
     to.alert_channels = from.alert_channels.clone();
     to.alert_priority = from.alert_priority.clone();

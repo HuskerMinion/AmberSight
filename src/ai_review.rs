@@ -92,7 +92,7 @@ pub fn summarize(detail: &serde_json::Value) -> serde_json::Value {
         "notify_area"
     } else if detail["alert"]["why"].as_str() == Some("notify_objects") {
         "notify_objects"
-    } else if confirmed || matches!(detail["alert"]["why"].as_str(), Some("paused" | "alert_window" | "alert_interval")) {
+    } else if confirmed || matches!(detail["alert"]["why"].as_str(), Some("paused" | "alert_window" | "alert_interval" | "alert_visit")) {
         "alerts_off"
     } else if detail["camera_unconfirmed"].as_array().is_some_and(|a| !a.is_empty()) {
         "camera_only"
@@ -400,7 +400,7 @@ mod tests {
         assert_eq!(summarize(&review(&["person"], &[("person", 0.9)], true, true))["kind"], "alerted");
         assert_eq!(summarize(&review(&["person"], &[("person", 0.4)], false, false))["kind"], "near_miss");
         // Held back, also for a sound AI confirmed nothing in.
-        for why in ["paused", "alert_window", "alert_interval"] {
+        for why in ["paused", "alert_window", "alert_interval", "alert_visit"] {
             let mut r = review(&["person"], &[], false, false);
             r["alert"]["why"] = serde_json::json!(why);
             assert_eq!(summarize(&r)["kind"], "alerts_off", "{why}");

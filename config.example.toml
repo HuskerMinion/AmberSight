@@ -413,6 +413,18 @@ post_roll = 10          # seconds of footage after the trigger
 # # "vehicle", "animal"...; needs AI to name them). Detection, events, search and
 # # MQTT are not affected; sounds, doorbell presses and packages always notify.
 # # alert_labels = ["person", "vehicle"]
+# # Different objects at night: inside alert_night (may cross midnight)
+# # alert_labels_night replaces alert_labels (empty list = every object).
+# # alert_night = "21:00-06:00"
+# # alert_labels_night = ["person"]
+# # One alert per visit: after an alert for an object type (person, vehicle,
+# # animal, motion), no more alerts for that type until this many seconds pass
+# # without an event of it on this camera. Another type alerts at once. 0 = off.
+# # alert_visit_secs = 120
+# # Screens: a sound on this camera's alerts ("off", "chime", "voice") and a
+# # small live view popping up. Each device chooses whether to play/show them.
+# # alert_sound = "chime"
+# # alert_popup = true
 # # Also start recording on other cameras when this one sees motion:
 # # also_trigger = ["Side Yard", "group:Outside"]
 

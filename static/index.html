@@ -100,6 +100,8 @@
           <hr>
         </div>
         <button id="menuPopups" role="menuitemcheckbox" aria-checked="false">Alert pop-ups: Off</button>
+        <button id="menuSound" role="menuitemcheckbox" aria-checked="false" title="Play a sound on this device for alerts from cameras set to make one" data-i18n-attr="title:index.alert_sounds_tip">Alert sounds: Off</button>
+        <button id="menuPopCams" role="menuitemcheckbox" aria-checked="false" title="Show a small live view on this device for alerts from cameras set to pop up" data-i18n-attr="title:index.popup_cams_tip">Pop up cameras on alerts: Off</button>
         <button id="menuAwake" role="menuitemcheckbox" aria-checked="true" title="While AmberSight is open and showing, this computer's screen stays on and it does not go to sleep" data-i18n-attr="title:index.awake_tip">Keep screen awake: On</button>
         <button id="menuText" role="menuitem" title="Make all text in AmberSight larger on this device" data-i18n-attr="title:index.text_size_tip">Text size: Normal</button>
         <button id="menuTlCtl" role="menuitem" title="Docked: the timeline controls sit under the cameras. Auto-hide: they float over the cameras and fade out while playing; tap to bring them back" data-i18n-attr="title:index.tl_controls_tip">Timeline controls: Docked</button>
@@ -132,6 +134,9 @@
     <div id="credLinks" class="gate-links" hidden>
       <button type="button" class="gate-link" id="credUseRec">Use a recovery code</button>
       <button type="button" class="gate-link" id="credBack" data-i18n="index.start_over">Start over</button>
+    </div>
+    <div id="credDemo" class="gate-demo" hidden>
+      <button type="button" class="btn" id="credDemoGo" data-i18n="index.try_demo">Try the demo</button>
     </div>
     <div id="signInLang"></div>
     <p class="hint" id="credMsg" role="alert"></p>

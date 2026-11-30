@@ -147,6 +147,7 @@ pub fn build_router(engine: Arc<Engine>) -> Router {
         .route("/logs", get(logs))
         .route("/events", get(events))
         .route("/timeline/events", get(timeline_events))
+        .route("/events/:id", get(event_one))
         .route("/events/:id/thumb", get(event_thumb))
         .route("/events/:id/protect", post(protect_event))
         .route("/events/:id/review", post(review_event))
@@ -730,6 +731,7 @@ const TOKEN_ROUTES: &[(&str, &str, bool)] = &[
     ("/live/:id/jpeg", "GET", false),
     ("/snapshot/:id", "GET", false),
     ("/events", "GET", false),
+    ("/events/:id", "GET", false),
     ("/events/:id/thumb", "GET", false),
     ("/timeline/events", "GET", false),
     ("/bookmarks", "GET", false),
@@ -2037,6 +2039,12 @@ async fn list_cameras(
             // Named zones (loitering areas, crossing lines) and which areas have someone loitering now.
             v["named_zones"] = serde_json::json!(cfg.named_zones);
             v["zones_occupied"] = serde_json::json!(st.zones_occupied);
+            // What screens do on this camera's alerts (every role: each device decides).
+            v["alert_sound"] = cfg.alert_sound.as_deref().filter(|s| matches!(*s, "chime" | "voice")).unwrap_or("off").into();
+            v["alert_popup"] = cfg.alert_popup.unwrap_or(false).into();
+            v["alert_visit_secs"] = cfg.alert_visit_secs.into();
+            v["alert_night"] = cfg.alert_night.clone().into();
+            v["alert_labels_night"] = serde_json::json!(cfg.alert_labels_night);
             // Per-camera overrides (null = the shared default) and groups.
             let paused = engine.alerts_paused_until(&cfg.name);
             let extra = serde_json::json!({
@@ -2169,6 +2177,53 @@ mod battery_tests {
         let v = list_cameras(State(engine), Extension(Access::default()), Extension(IsAdmin(true))).await.0;
         assert!(v["cameras"][1]["battery"].is_null() && v["cameras"][1].as_object().unwrap().contains_key("battery"));
     }
+
+    #[tokio::test]
+    async fn screen_alert_settings_reach_every_role_and_default_to_off() {
+        let engine = crate::engine::Engine::for_test(toml::from_str("").unwrap());
+        let yard = engine.add_test_camera("Yard");
+        engine.add_test_camera("Gate");
+        {
+            let mut c = yard.cfg.write().unwrap();
+            c.alert_sound = Some("voice".into());
+            c.alert_popup = Some(true);
+            c.alert_visit_secs = Some(120);
+            c.alert_night = Some("21:00-06:00".into());
+            c.alert_labels_night = Some(vec!["person".into()]);
+        }
+        let viewer = Access(None);
+        let v = list_cameras(State(engine.clone()), Extension(viewer), Extension(IsAdmin(false))).await.0;
+        let cams = v["cameras"].as_array().unwrap();
+        assert_eq!((cams[0]["alert_sound"].as_str(), cams[0]["alert_popup"].as_bool()), (Some("voice"), Some(true)));
+        assert_eq!((cams[1]["alert_sound"].as_str(), cams[1]["alert_popup"].as_bool()), (Some("off"), Some(false)), "unset = off");
+        let v = list_cameras(State(engine), Extension(Access::default()), Extension(IsAdmin(true))).await.0;
+        let y = &v["cameras"][0];
+        assert_eq!((y["alert_visit_secs"].as_u64(), y["alert_night"].as_str()), (Some(120), Some("21:00-06:00")));
+        assert_eq!(y["alert_labels_night"], serde_json::json!(["person"]));
+        assert!(v["cameras"][1]["alert_visit_secs"].is_null());
+        for f in ["alert_visits", "alert_night", "alert_sound", "alert_popup"] {
+            assert!(super::FEATURES.contains(&f), "{f}");
+        }
+    }
+
+    #[test]
+    fn the_alert_extras_are_checked_when_saving() {
+        let cam = |extra: &str| -> crate::config::CameraConfig {
+            toml::from_str::<crate::config::Config>(&format!("[[cameras]]\nname = \"A\"\nurl = \"rtsp://x/a\"\n{extra}\n")).unwrap().cameras.remove(0)
+        };
+        assert!(super::check_alert_extras(&cam("")).is_ok());
+        assert!(super::check_alert_extras(&cam("alert_visit_secs = 86400\nalert_night = \"21:00-06:00\"\nalert_sound = \"chime\"")).is_ok());
+        assert!(super::check_alert_extras(&cam("alert_visit_secs = 0\nalert_night = \"\"\nalert_sound = \"off\"")).is_ok());
+        for bad in ["alert_visit_secs = 86401", "alert_night = \"21:00\"", "alert_night = \"25:00-06:00\"", "alert_sound = \"siren\""] {
+            assert!(super::check_alert_extras(&cam(bad)).is_err(), "{bad}");
+        }
+        assert!(super::check_camera_sizes(&cam(&format!("alert_labels_night = [{}]", "\"x\",".repeat(31))), None).is_err() || super::check_camera_fields(&cam(&format!("alert_labels_night = [{}]", "\"x\",".repeat(31)))).is_err());
+        // Two windows in one: refused when the window is new or changed, kept when a
+        // hand-written one is saved unchanged.
+        let two = cam("alert_night = \"21:00-06:00-07:00\"");
+        assert!(super::check_camera_sizes(&two, None).is_err_and(|e| e.contains("Night window")));
+        assert!(super::check_camera_sizes(&two, Some(&two)).is_ok());
+    }
 }
 
 /// Another camera already uses this name (compared as recordings are stored:
@@ -2221,6 +2276,22 @@ fn strict_schedule(t: &str) -> bool {
     t.trim().split('-').count() == 2 && crate::config::parse_schedule(t).is_some()
 }
 
+/// The limits of the one-alert-per-visit, night and screen-alert settings.
+fn check_alert_extras(cam: &CameraConfig) -> Result<(), String> {
+    if cam.alert_visit_secs.is_some_and(|s| s > 86_400) {
+        return Err("One alert per visit: 0 to 86400 seconds".into());
+    }
+    // (The strict form is checked only when the window changes, in check_camera_sizes,
+    // so a hand-written window that works keeps saving.)
+    if cam.alert_night.as_deref().is_some_and(|t| !t.trim().is_empty() && (t.chars().count() > MAX_TEXT || crate::config::parse_schedule(t).is_none())) {
+        return Err("Night window: write it like 21:00-06:00".into());
+    }
+    if cam.alert_sound.as_deref().is_some_and(|s| !matches!(s, "" | "off" | "chime" | "voice")) {
+        return Err("Alert sound: off, chime or voice".into());
+    }
+    Ok(())
+}
+
 /// Sizes, ranges and lengths of zones, lists and texts, checked when saving a
 /// value that changed (a camera saved before these limits keeps saving as
 /// long as that value is unchanged).
@@ -2241,6 +2312,7 @@ fn check_camera_sizes(cam: &CameraConfig, old: Option<&CameraConfig>) -> Result<
         ("Arm window", &cam.schedule, (|c: &CameraConfig| serde_json::json!(c.schedule)) as fn(&CameraConfig) -> serde_json::Value),
         ("Alert window", &cam.alert_schedule, |c: &CameraConfig| serde_json::json!(c.alert_schedule)),
         ("No-motion watch window", &cam.no_motion_schedule, |c: &CameraConfig| serde_json::json!(c.no_motion_schedule)),
+        ("Night window", &cam.alert_night, |c: &CameraConfig| serde_json::json!(c.alert_night)),
     ] {
         if v.as_deref().is_some_and(|t| !t.trim().is_empty() && (t.chars().count() > MAX_TEXT || !strict_schedule(t))) && changed(&f) {
             return Err(format!("{what}: write it like 07:00-21:00"));
@@ -2316,11 +2388,12 @@ fn check_camera_fields(cam: &crate::config::CameraConfig) -> Result<(), String> 
             return Err(format!("{what}: write it like 07:00-21:00"));
         }
     }
-    if let Some(l) = &cam.alert_labels {
+    for l in [&cam.alert_labels, &cam.alert_labels_night].into_iter().flatten() {
         if l.len() > 30 || l.iter().any(|x| x.trim().is_empty() || x.chars().count() > 40) {
             return Err("Notify only for: pick up to 30 objects".into());
         }
     }
+    check_alert_extras(cam)?;
     if cam.alert_ignore_polys.len() > crate::config::MAX_ALERT_IGNORE_AREAS
         || cam.alert_ignore_polys.iter().any(|p| p.points.len() < 3 || p.points.len() > 64 || p.points.iter().any(|q| !(0.0..=1.0).contains(&q[0]) || !(0.0..=1.0).contains(&q[1])))
     {
@@ -2602,6 +2675,11 @@ const OPERATOR_CAMERA_FIELDS: &[&str] = &[
     "alert_interval",
     "alert_schedule",
     "alert_labels",
+    "alert_visit_secs",
+    "alert_night",
+    "alert_labels_night",
+    "alert_sound",
+    "alert_popup",
     "alert_ignore_polys",
     "alert_priority",
     "no_motion_minutes",
@@ -2650,7 +2728,9 @@ fn setting_words(field: &str) -> &'static str {
         "alerts" => "notifications on or off",
         "alert_interval" => "alert interval",
         "alert_schedule" => "alert schedule",
-        "alert_labels" => "objects that notify",
+        "alert_labels" | "alert_night" | "alert_labels_night" => "objects that notify",
+        "alert_visit_secs" => "one alert per visit",
+        "alert_sound" | "alert_popup" => "alert sound and pop-up",
         "alert_ignore_polys" => "areas that don't notify",
         "alert_priority" => "alert priority",
         "no_motion_minutes" | "no_motion_schedule" => "no-motion alert",
@@ -3304,7 +3384,7 @@ fn caps_of(caps: &Option<String>, download: bool) -> Result<Option<crate::transc
 
 /// `GET /api/whoami` `features`: abilities apps can test for (the version
 /// string is for the updater).
-const FEATURES: &[&str] = &["caps", "operator", "event_copy", "fit_recordings", "alert_search", "fit_download", "battery", "snooze", "demo", "snapshot_no_wake", "events_latest", "apple_plain_mp4", "alerts_ws", "camera_reboot", "siren_sound", "events_keyset"];
+const FEATURES: &[&str] = &["caps", "operator", "event_copy", "fit_recordings", "alert_search", "fit_download", "battery", "snooze", "demo", "snapshot_no_wake", "events_latest", "apple_plain_mp4", "alerts_ws", "camera_reboot", "siren_sound", "events_keyset", "alert_visits", "alert_night", "alert_sound", "alert_popup"];
 
 /// How a request with caps asks for the bytes: HEAD or `Range: bytes=0-0`
 /// (headers only), a range from further in, or from the start.
@@ -3700,6 +3780,24 @@ async fn timeline_events(
     .await
     .unwrap_or_else(|_| serde_json::json!({ "cameras": [], "rows": [], "more": false }));
     Json(out)
+}
+
+/// `GET /api/events/:id`: one event (as the list shows it), so a page that was
+/// told of an alert can learn when the event ended. The camera check is made
+/// for every /events/:id route before the handler runs.
+async fn event_one(State(engine): State<Arc<Engine>>, axum::Extension(access): axum::Extension<Access>, AxPath(id): AxPath<String>) -> Response {
+    if !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
+        return (StatusCode::BAD_REQUEST, "bad event id").into_response();
+    }
+    let found = tokio::task::spawn_blocking(move || engine.db.get_event(&id)).await;
+    match found {
+        // (The route's camera check goes by the id's camera part; the event's own
+        // camera decides too, in case an old id no longer matches its camera.)
+        Ok(Ok(Some(ev))) if !access.can_name(&ev.camera) => (StatusCode::NOT_FOUND, "no such event").into_response(),
+        Ok(Ok(Some(ev))) => Json(serde_json::to_value(ev.public()).unwrap_or_default()).into_response(),
+        Ok(Ok(None)) => (StatusCode::NOT_FOUND, "no such event").into_response(),
+        _ => (StatusCode::INTERNAL_SERVER_ERROR, "could not read the event").into_response(),
+    }
 }
 
 async fn event_thumb(
@@ -8706,6 +8804,7 @@ mod viewer_write_tests {
         ("/logs", "GET", "admin"),
         ("/events", "GET", "viewer"),
         ("/timeline/events", "GET", "viewer"),
+        ("/events/:id", "GET", "viewer"),
         ("/events/:id/thumb", "GET", "viewer"),
         ("/events/:id/protect", "POST", "operator:events"),
         ("/bookmarks", "GET", "viewer"),

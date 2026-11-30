@@ -4498,6 +4498,10 @@
 "acababa de enviarse una alerta de {name} (la pausa entre alertas)",
 "44870f90"
 ],
+"ai_review.reason_visit": [
+"ya se había enviado una alerta por esta visita a {name} (una alerta por visita)",
+"64f65d09"
+],
 "ai_review.recheck": [
 "Volver a revisar estos fotogramas con la IA actual",
 "5d748591"
@@ -4613,6 +4617,18 @@
 "ai_review.with_ai_on": [
 "Con la IA activada, la detección propia de la cámara de una persona, vehículo o animal solo cuenta cuando la IA también lo ve (o no puede mirar). Los timbres, sonidos y paquetes cuentan siempre. Se sigue grabando y etiquetando.",
 "a85b0ea3"
+],
+"alertfx.close": [
+"Cerrar",
+"cd86acc3"
+],
+"alertfx.motion": [
+"movimiento",
+"bd73a627"
+],
+"alertfx.region": [
+"Alertas de cámaras",
+"eaa707b1"
 ],
 "armstrip.alert_window_paren": [
 "(ventana de alertas de la cámara {schedule})",
@@ -4878,6 +4894,10 @@
 "Ventanas de alerta: {state}",
 "5f08c8b4"
 ],
+"auth.alert_sounds": [
+"Sonidos de alerta: {state}",
+"eaef52a2"
+],
 "auth.also_recovery": [
 "También puedes introducir un código de recuperación.",
 "7ce9f532"
@@ -4961,6 +4981,14 @@
 "auth.data_saver": [
 "Ahorro de datos: {setting}",
 "f4ad7c84"
+],
+"auth.demo_off": [
+"La demo no está disponible en este momento.",
+"3fd9038d"
+],
+"auth.demo_too_many": [
+"Demasiados inicios de sesión en la demo desde aquí. Espera un minuto y vuelve a intentarlo.",
+"ee4ccf59"
 ],
 "auth.done": [
 "Listo",
@@ -5081,6 +5109,10 @@
 "auth.pem_format": [
 "Formato PEM",
 "c00cf574"
+],
+"auth.popup_cams": [
+"Mostrar cámaras en las alertas: {state}",
+"606ff690"
 ],
 "auth.pw_changed": [
 "Contraseña cambiada",
@@ -7430,6 +7462,22 @@
 "Clave nueva",
 "5b539ffa"
 ],
+"cameras.night_hint": [
+"Dentro de esta franja, los objetos de abajo sustituyen a \"Avisarme de\". Déjala desactivada para usar \"Avisarme de\" todo el día.",
+"8ed7a66d"
+],
+"cameras.night_notify": [
+"De noche, avisarme de",
+"dbca4648"
+],
+"cameras.night_title": [
+"Otros objetos de noche",
+"973d07c5"
+],
+"cameras.night_window": [
+"Franja nocturna",
+"aefea52b"
+],
 "cameras.no_alerts_people_vehicles": [
 "Sin alertas de personas ni vehículos",
 "917639c1"
@@ -7830,6 +7878,14 @@
 "Otro (una dirección de apagado y otra de encendido)",
 "c64cd025"
 ],
+"cameras.popup_hint": [
+"Se abre una pequeña vista en vivo en las pantallas con \"Mostrar cámaras en las alertas\" activado.",
+"cfb32c82"
+],
+"cameras.popup_title": [
+"Mostrar en pantallas",
+"f2a1a17b"
+],
 "cameras.post_roll": [
 "Posgrabación (s)",
 "fa7b805d"
@@ -8098,6 +8154,10 @@
 "Pantalla",
 "9bd8c631"
 ],
+"cameras.screens_title": [
+"En pantallas",
+"27a55f65"
+],
 "cameras.sec_alerts": [
 "Alertas",
 "18996e5e"
@@ -8278,9 +8338,21 @@
 "Algunas cámaras fallaron: {list}",
 "c3a36430"
 ],
+"cameras.sound_chime": [
+"Timbre",
+"a8d3e6e7"
+],
+"cameras.sound_hint": [
+"Suena en las pantallas con \"Sonidos de alerta\" activado, solo para alertas que se envían.",
+"cdbb385e"
+],
 "cameras.sound_hint_update": [
 "Ninguno elegido: cuenta cualquier sonido fuerte (y se nombra cuando es posible).",
 "3502decb"
+],
+"cameras.sound_label": [
+"Sonido en pantallas",
+"780cb5a0"
 ],
 "cameras.sound_level_title": [
 "Nivel de sonido ahora (barra), nivel habitual (línea gris), fuerte desde (línea ámbar)",
@@ -8294,9 +8366,17 @@
 "Ahora {now}, normalmente {usual}, fuerte desde {from}.",
 "b115c658"
 ],
+"cameras.sound_off": [
+"Desactivado",
+"0dc6b4aa"
+],
 "cameras.sound_only_builtin": [
 "El sonido solo se oye en cámaras que usan el lector de flujo integrado.",
 "e07a248b"
+],
+"cameras.sound_voice": [
+"Timbre y nombre hablado",
+"2b31c43f"
 ],
 "cameras.source": [
 "Origen",
@@ -8561,6 +8641,18 @@
 "cameras.view_only_account": [
 "cuenta de solo ver",
 "45985586"
+],
+"cameras.visit_gone": [
+"Una nueva visita empieza tras haberse ido durante (s)",
+"90b35d8c"
+],
+"cameras.visit_hint": [
+"Mientras el mismo tipo de objeto siga a la vista, recibes una alerta, no una cada pocos minutos. Un tipo distinto (una persona mientras el perro está fuera) avisa al instante.",
+"3e69ab73"
+],
+"cameras.visit_title": [
+"Una alerta por visita",
+"6e6f46f5"
 ],
 "cameras.waiting_sender": [
 "Esperando a un emisor. Ahora mismo no se recibe nada.",
@@ -12686,6 +12778,10 @@
 "Las alertas inteligentes están desactivadas, así que se lista todo movimiento.",
 "7b533f44"
 ],
+"index.alert_sounds_tip": [
+"Reproduce un sonido en este dispositivo para las alertas de cámaras configuradas para hacerlo",
+"852387d9"
+],
 "index.animal": [
 "Animal",
 "348b6b7d"
@@ -12926,6 +13022,10 @@
 "Persona",
 "c36eeba0"
 ],
+"index.popup_cams_tip": [
+"Muestra una pequeña vista en vivo en este dispositivo para las alertas de cámaras configuradas para mostrarse",
+"d163253b"
+],
 "index.prev_camera": [
 "Cámara anterior",
 "951aa237"
@@ -13069,6 +13169,10 @@
 "index.trust_server": [
 "Confiar en este servidor (HTTPS)…",
 "782458f0"
+],
+"index.try_demo": [
+"Probar la demo",
+"3f1c7050"
 ],
 "index.turn_on": [
 "Activar",

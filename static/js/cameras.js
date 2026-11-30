@@ -11,7 +11,7 @@ import { state, bus, api, esc, ic, msgDlg, toast, openDlg, raiseDlg, refreshCame
 // (The server holds them to the same list; see OPERATOR_CAMERA_FIELDS in web.rs.)
 let OP = false;
 const OP_KEYS = ['motion', 'sensitivity', 'min_object', 'max_object', 'contrast', 'min_travel', 'min_frames', 'break_time', 'motion_algorithm', 'schedule',
-  'alerts', 'alert_interval', 'alert_schedule', 'alert_labels', 'alert_priority', 'no_motion_minutes', 'no_motion_schedule',
+  'alerts', 'alert_interval', 'alert_schedule', 'alert_labels', 'alert_priority', 'alert_visit_secs', 'alert_night', 'alert_labels_night', 'alert_sound', 'alert_popup', 'no_motion_minutes', 'no_motion_schedule',
   'audio_trigger', 'audio_margin_db', 'audio_min_db', 'audio_sounds',
   'ai', 'ai_labels', 'ai_min_score', 'ai_ignore_parked', 'ai_strict', 'ai_hide_unconfirmed', 'ai_confirm_camera'];
 // (Numbers the form shows as percentages come back with float noise: equal to 1e-9 counts as the same.)
@@ -572,6 +572,7 @@ function alertsHtml(c, multi) {
     ovSel('alert_priority', t('cameras.priority', 'Priority'), [['low', t('cameras.prio_low', 'low (quiet)')], ['normal', t('cameras.prio_normal', 'normal')], ['high', t('cameras.prio_high', 'high')], ['urgent', t('cameras.prio_urgent', 'urgent')]], c.alert_priority, { low: t('cameras.prio_low', 'low (quiet)'), normal: t('cameras.prio_normal', 'normal'), high: t('cameras.prio_high', 'high'), urgent: t('cameras.prio_urgent', 'urgent') }[(D && D.alerts.priority) || 'normal'] || (D && D.alerts.priority),
       t('cameras.priority_hint', 'For ntfy and Pushover. High usually gets through Do Not Disturb; urgent makes Pushover repeat until you acknowledge it.')) +
     ovNum('alert_interval', t('cameras.alert_interval_label', 'At most one alert every (s)'), c.alert_interval, D ? (D.alerts.min_interval || 0) + ' s' : '', 'type="number" min="0" step="5"', t('cameras.alert_interval_note', '0 = no limit.')) +
+    (multi ? '' : visitHtml(c) + nightHtml(c) + screenAlertsHtml(c)) +
     (multi || OP ? '' : strangersHtml(c)) +
     '<div class="sec">' + t('cameras.no_motion_alert_sec', 'No-motion alert') + '</div>' +
     field(t('cameras.no_motion_label', 'Alert after no motion for (min)'), text('no_motion_minutes', c.no_motion_minutes || '', 'type="number" min="0" max="10080" step="5" placeholder="' + t('cameras.off_lc', 'off') + '"'),
@@ -591,6 +592,31 @@ function notifyForHtml(c) {
     names.map(n => '<button type="button" class="chip' + (mine.map(x => x.toLowerCase()).includes(n) ? ' on' : '') + '" data-nl="' + esc(n) + '" aria-pressed="' + mine.map(x => x.toLowerCase()).includes(n) + '">' + esc(objName(n)) + '</button>').join('') +
     '</div></div><div class="hint">' + t('cameras.doorbell_always', "Doorbell presses, sounds and packages always notify. Other objects are still detected, recorded and searchable; they just don't send a notification.") + (some ? '' : ' ' + t('cameras.pick_cut_down', 'Pick this to cut down on notifications.')) + '</div>' +
     quietAreasHtml(c);
+}
+// One alert per visit: after an alert, the same kind of object here stays quiet until it has been gone this long.
+function visitHtml(c) {
+  const on = c.alert_visit_secs > 0;
+  return swHtml('data-visit-on', on, t('cameras.visit_title', 'One alert per visit'), t('cameras.visit_hint', 'While the same kind of object stays in view, you get one alert, not one every few minutes. A different kind (a person while the dog is out) still alerts at once.')) +
+    '<div class="cs-f" data-visitbox' + (on ? '' : ' hidden') + '><span>' + t('cameras.visit_gone', 'A new visit starts after it was gone for (s)') + '</span><input data-k="visit_secs" type="number" min="5" max="86400" step="5" value="' + (on ? c.alert_visit_secs : 120) + '"></div>';
+}
+// Different objects at night: inside the night window, these objects replace "Notify me for".
+function nightHtml(c) {
+  const mine = c.alert_labels_night || [];
+  const some = mine.length > 0;
+  const base = ['person', 'vehicle', 'animal'].concat(c.ai_labels || (D && D.ai && D.ai.labels) || []);
+  const low = mine.map(x => x.toLowerCase());
+  const names = [...new Set(base.map(x => String(x).toLowerCase()).concat(low))];
+  return '<div class="sec">' + t('cameras.night_title', 'Different objects at night') + '</div>' +
+    timeRange('alert_night', t('cameras.night_window', 'Night window'), c.alert_night, '22:00', '06:00', t('cameras.night_hint', 'Inside this window, the objects below replace "Notify me for". Leave it off to use "Notify me for" all day.')) +
+    field(t('cameras.night_notify', 'At night, notify me for'), sel('nnf', [['all', t('cameras.everything_it_detects', 'Everything it detects')], ['some', t('cameras.only_certain_objects', 'Only certain objects')]], some ? 'some' : 'all'), '') +
+    '<div class="cs-f" data-nnbox' + (some ? '' : ' hidden') + '><span>' + t('cameras.objects', 'Objects') + '</span><div class="cs-groups" data-nnlist>' +
+    names.map(n => '<button type="button" class="chip' + (low.includes(n) ? ' on' : '') + '" data-nn="' + esc(n) + '" aria-pressed="' + low.includes(n) + '">' + esc(objName(n)) + '</button>').join('') + '</div></div>';
+}
+// Sound and pop-up on screens that chose to play them (account menu, per device).
+function screenAlertsHtml(c) {
+  return '<div class="sec">' + t('cameras.screens_title', 'On screens') + '</div>' +
+    field(t('cameras.sound_label', 'Sound on screens'), sel('alert_sound', [['off', t('cameras.sound_off', 'Off')], ['chime', t('cameras.sound_chime', 'Chime')], ['voice', t('cameras.sound_voice', 'Chime and spoken name')]], c.alert_sound || 'off'), t('cameras.sound_hint', 'Plays on screens with "Alert sounds" turned on, only for alerts that are sent.')) +
+    swHtml('data-popup', c.alert_popup === true, t('cameras.popup_title', 'Pop up on screens'), t('cameras.popup_hint', 'A small live view opens on screens with "Pop up cameras on alerts" turned on.'));
 }
 // "Areas that don't notify": drawn with the zone editor in its quiet mode. Saved by the editor itself.
 function quietAreasHtml(c) {
@@ -690,6 +716,13 @@ function wireAlerts(d) {
     nf.onchange = () => { nfbox.hidden = nf.value !== 'some'; };
     nfbox.querySelector('[data-nflist]').onclick = (e) => { const b = e.target.closest('.chip'); if (!b) return; b.classList.toggle('on'); b.setAttribute('aria-pressed', String(b.classList.contains('on'))); };
   }
+  const nn = d.querySelector('[data-k="nnf"]'), nnbox = d.querySelector('[data-nnbox]');
+  if (nn && nnbox) {
+    nn.onchange = () => { nnbox.hidden = nn.value !== 'some'; };
+    nnbox.querySelector('[data-nnlist]').onclick = (e) => { const b = e.target.closest('.chip'); if (!b) return; b.classList.toggle('on'); b.setAttribute('aria-pressed', String(b.classList.contains('on'))); };
+  }
+  const vs = d.querySelector('[data-visit-on]'), vb = d.querySelector('[data-visitbox]');
+  if (vs && vb) vs.onchange = () => { vb.hidden = !vs.checked; };
   const all = d.querySelector('[data-chall]');
   if (!all) return;
   all.onchange = () => d.querySelectorAll('[data-ch]').forEach(x => { x.disabled = all.checked; if (all.checked) x.checked = true; });
@@ -842,6 +875,15 @@ function readAlertLabels(d) {
   return l.length ? l : null;
 }
 
+// Night objects: null when there is no night window; [] = every object; undefined = not on this form.
+function readNightLabels(d) {
+  const nn = d.querySelector('[data-k="nnf"]');
+  if (!nn) return undefined;
+  const w = d.querySelector('[data-k="alert_night"]');
+  if (!w || !w.value.trim()) return null;
+  return nn.value === 'some' ? [...d.querySelectorAll('[data-nnlist] .chip.on')].map(b => b.dataset.nn) : [];
+}
+
 // Override values from the form: '' = null (use the default).
 function readOverrides(d) {
   const v = (k) => { const el = d.querySelector('[data-k="' + k + '"]'); return el ? el.value.trim() : ''; };
@@ -868,6 +910,12 @@ function readOverrides(d) {
       alert_interval: n('alert_interval', x => Math.round(x)),
       alert_priority: v('alert_priority') || null,
       alert_labels: readAlertLabels(d),
+      // (Off is null, the default, so saving an untouched camera changes nothing.)
+      alert_visit_secs: d.querySelector('[data-visit-on]') ? (d.querySelector('[data-visit-on]').checked ? Math.max(5, Math.min(86400, Math.round(Number(v('visit_secs')) || 120))) : null) : undefined,
+      alert_night: d.querySelector('[data-k="nnf"]') ? (v('alert_night') || null) : undefined,
+      alert_labels_night: readNightLabels(d),
+      alert_sound: d.querySelector('[data-k="alert_sound"]') ? (v('alert_sound') === 'off' ? null : v('alert_sound') || null) : undefined,
+      alert_popup: d.querySelector('[data-popup]') ? (d.querySelector('[data-popup]').checked || null) : undefined,
       alert_channels: !chall || chall.checked ? null : [...d.querySelectorAll('[data-ch]:checked')].map(x => x.dataset.ch),
     },
     ai: {
@@ -1695,7 +1743,7 @@ function validate(d, isNew) {
 function showServerError(d, msg, errBox) {
   let text = msg;
   try { const j = JSON.parse(msg); if (j && j.error) text = j.error; } catch (e) { /* plain text */ }
-  const map = [[/alert window/i, 'alert_schedule'], [/no-motion watch/i, 'no_motion_schedule'], [/arm window|motion schedule/i, 'schedule'], [/^name\b|camera name|name is/i, 'name'], [/sub stream url/i, 'sub_url'], [/stream url|\burl\b/i, 'url'], [/keep copies/i, 'copy_events_keep_days'], [/also save event clips|event copies/i, 'copy_events_to']];
+  const map = [[/alert window/i, 'alert_schedule'], [/night window/i, 'alert_night'], [/one alert per visit/i, 'visit_secs'], [/no-motion watch/i, 'no_motion_schedule'], [/arm window|motion schedule/i, 'schedule'], [/^name\b|camera name|name is/i, 'name'], [/sub stream url/i, 'sub_url'], [/stream url|\burl\b/i, 'url'], [/keep copies/i, 'copy_events_keep_days'], [/also save event clips|event copies/i, 'copy_events_to']];
   for (const [re, k0] of map) {
     const k = k0 === 'url' || k0 === 'sub_url' ? addrErrKey(d, k0) : k0;
     const el = d.querySelector('[data-k="' + k + '"]');

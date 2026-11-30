@@ -4497,6 +4497,10 @@
 "an alert for {name} had just been sent (the pause between alerts)",
 "44870f90"
 ],
+"ai_review.reason_visit": [
+"an alert had already gone out for this visit to {name} (one alert per visit)",
+"64f65d09"
+],
 "ai_review.recheck": [
 "Check these frames again with today's AI",
 "5d748591"
@@ -4612,6 +4616,18 @@
 "ai_review.with_ai_on": [
 "With AI on, the camera's own detection of a person, vehicle or animal counts only when AI sees it too (or cannot look). Doorbell presses, sounds and packages count as always. It is still recorded and labeled.",
 "a85b0ea3"
+],
+"alertfx.close": [
+"Close",
+"cd86acc3"
+],
+"alertfx.motion": [
+"motion",
+"bd73a627"
+],
+"alertfx.region": [
+"Camera alerts",
+"eaa707b1"
 ],
 "armstrip.alert_window_paren": [
 "(camera alert window {schedule})",
@@ -4877,6 +4893,10 @@
 "Alert pop-ups: {state}",
 "5f08c8b4"
 ],
+"auth.alert_sounds": [
+"Alert sounds: {state}",
+"eaef52a2"
+],
 "auth.also_recovery": [
 "You can also enter a recovery code.",
 "7ce9f532"
@@ -4960,6 +4980,14 @@
 "auth.data_saver": [
 "Data saver: {setting}",
 "f4ad7c84"
+],
+"auth.demo_off": [
+"The demo is not available right now.",
+"3fd9038d"
+],
+"auth.demo_too_many": [
+"Too many demo sign-ins from here. Wait a minute and try again.",
+"ee4ccf59"
 ],
 "auth.done": [
 "Done",
@@ -5080,6 +5108,10 @@
 "auth.pem_format": [
 "PEM format",
 "c00cf574"
+],
+"auth.popup_cams": [
+"Pop up cameras on alerts: {state}",
+"606ff690"
 ],
 "auth.pw_changed": [
 "Password changed",
@@ -7517,6 +7549,22 @@
 "New key",
 "5b539ffa"
 ],
+"cameras.night_hint": [
+"Inside this window, the objects below replace \"Notify me for\". Leave it off to use \"Notify me for\" all day.",
+"8ed7a66d"
+],
+"cameras.night_notify": [
+"At night, notify me for",
+"dbca4648"
+],
+"cameras.night_title": [
+"Different objects at night",
+"973d07c5"
+],
+"cameras.night_window": [
+"Night window",
+"aefea52b"
+],
 "cameras.no_alerts_people_vehicles": [
 "No alerts for people and vehicles",
 "917639c1"
@@ -7917,6 +7965,14 @@
 "Other (an off and an on address)",
 "c64cd025"
 ],
+"cameras.popup_hint": [
+"A small live view opens on screens with \"Pop up cameras on alerts\" turned on.",
+"cfb32c82"
+],
+"cameras.popup_title": [
+"Pop up on screens",
+"f2a1a17b"
+],
 "cameras.post_roll": [
 "Post-roll (s)",
 "fa7b805d"
@@ -8185,6 +8241,10 @@
 "Screen",
 "9bd8c631"
 ],
+"cameras.screens_title": [
+"On screens",
+"27a55f65"
+],
 "cameras.sec_alerts": [
 "Alerts",
 "18996e5e"
@@ -8365,9 +8425,21 @@
 "Some cameras failed: {list}",
 "c3a36430"
 ],
+"cameras.sound_chime": [
+"Chime",
+"a8d3e6e7"
+],
+"cameras.sound_hint": [
+"Plays on screens with \"Alert sounds\" turned on, only for alerts that are sent.",
+"cdbb385e"
+],
 "cameras.sound_hint_update": [
 "None picked: any loud sound counts (and is named when it can be).",
 "3502decb"
+],
+"cameras.sound_label": [
+"Sound on screens",
+"780cb5a0"
 ],
 "cameras.sound_level_title": [
 "Sound level now (bar), usual level (gray line), loud from (amber line)",
@@ -8381,9 +8453,17 @@
 "Now {now}, usually {usual}, loud from {from}.",
 "b115c658"
 ],
+"cameras.sound_off": [
+"Off",
+"0dc6b4aa"
+],
 "cameras.sound_only_builtin": [
 "Sound is only heard on cameras using the built-in stream reader.",
 "e07a248b"
+],
+"cameras.sound_voice": [
+"Chime and spoken name",
+"2b31c43f"
 ],
 "cameras.source": [
 "Source",
@@ -8648,6 +8728,18 @@
 "cameras.view_only_account": [
 "view-only account",
 "45985586"
+],
+"cameras.visit_gone": [
+"A new visit starts after it was gone for (s)",
+"90b35d8c"
+],
+"cameras.visit_hint": [
+"While the same kind of object stays in view, you get one alert, not one every few minutes. A different kind (a person while the dog is out) still alerts at once.",
+"3e69ab73"
+],
+"cameras.visit_title": [
+"One alert per visit",
+"6e6f46f5"
 ],
 "cameras.waiting_sender": [
 "Waiting for a sender. Nothing is being received right now.",
@@ -12773,6 +12865,10 @@
 "Smart alerts are off, so every motion is listed.",
 "7b533f44"
 ],
+"index.alert_sounds_tip": [
+"Play a sound on this device for alerts from cameras set to make one",
+"852387d9"
+],
 "index.animal": [
 "Animal",
 "348b6b7d"
@@ -13013,6 +13109,10 @@
 "Person",
 "c36eeba0"
 ],
+"index.popup_cams_tip": [
+"Show a small live view on this device for alerts from cameras set to pop up",
+"d163253b"
+],
 "index.prev_camera": [
 "Previous camera",
 "951aa237"
@@ -13156,6 +13256,10 @@
 "index.trust_server": [
 "Trust this server (HTTPS)…",
 "782458f0"
+],
+"index.try_demo": [
+"Try the demo",
+"3f1c7050"
 ],
 "index.turn_on": [
 "Turn on",

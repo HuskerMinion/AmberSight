@@ -8,6 +8,8 @@
 <p align="center"><strong>Self-hosted camera recording and AI detection, written in Rust.</strong><br>
 Linux · macOS · Windows</p>
 
+<p align="center"><a href="https://ambersight.app">ambersight.app</a> · <a href="https://demo.ambersight.app">Live demo</a></p>
+
 <p align="center">
   <a href="https://github.com/HuskerMinion/AmberSight/releases/latest"><img src="https://img.shields.io/github/v/release/HuskerMinion/AmberSight?label=release&color=e9a23b" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-PolyForm%20Noncommercial-blue" alt="PolyForm Noncommercial license"></a>

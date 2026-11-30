@@ -38,6 +38,7 @@ import * as Prefs from './prefs.js';
 import { initDock, applyDockPrefs, resetDock } from './dock.js';
 import { isSplit, paneId, paneSite, startSplitPage, mountPaneBar } from './split.js';
 import { initWake } from './wake.js';
+import { initAlertFx, alertFxRefresh } from './alertfx.js';
 import { refreshGettingStarted } from './gettingstarted.js';
 import { syncPush } from './push.js';
 import './palette.js';   // Ctrl/Cmd+K command search (installs itself)
@@ -115,6 +116,7 @@ function startPageDlg() {
 function start() {
   state.signedIn = true;
   hideGate();
+  alertFxRefresh();   // (a page opened already signed in starts its alert stream here)
   buildNav();
   applyRole();
   const linked = hashTab();
@@ -247,8 +249,11 @@ function boot() {
   initCameras();
   initSettings();
   initShortcuts();
-  bus.on('signedin', start);
-  bus.on('signedout', stop);
+  // (Split view: only the first pane, on this server, plays alerts, so they sound once. The demo
+  // account gets no alert stream.)
+  if (!paneId || (paneId === 'a' && paneSite === 'here')) initAlertFx({ signedIn: () => !!state.signedIn && !state.demoAccount, cams: () => state.allCams || state.cams || [] });
+  bus.on('signedin', () => { start(); alertFxRefresh(); });
+  bus.on('signedout', () => { stop(); alertFxRefresh(); });
   bus.on('ui-updated', () => {
     if (paneId && paneId !== 'a') return;   // (split view: the first pane says it for both)
     toast(t('main.updated_reload', 'AmberSight was updated. Reload this page to use the new version.'), { action: { label: t('main.reload', 'Reload'), run: () => location.reload() }, dismiss: true, ms: 24 * 3600 * 1000 });

@@ -7,6 +7,7 @@ import { langMenuItem, mountSignInLang } from './lang_ui.js';
 import { keepAwake, setKeepAwake, wakeSupported } from './wake.js';
 import { $, state, bus, api, ApiError, openDlg, msgDlg, toast, esc, raiseDlg, dataSaver, dataSaverSetting, setDataSaver, setTheme, themeMode } from './core.js';
 import { alertPopups, setAlertPopups } from './events.js';
+import { alertSoundOn, setAlertSound, popupCamsOn, setPopupCams } from './alertfx.js';
 import { openPushDlg, dropThisDevice } from './push.js';
 
 export async function whoami() {
@@ -78,6 +79,9 @@ export function applyWho(who) {
   state.perms = who.perms || null;
   state.features = Array.isArray(who.features) ? who.features : [];
   state.limited = !!who.limited;
+  // This server has a working demo account (only that: never its name).
+  state.demo = !!who.demo;
+  state.demoAccount = !!who.demo_account;
   renderUserMenu();
 }
 
@@ -98,6 +102,8 @@ function renderUserMenu() {
   } else info.textContent = '';
   info.hidden = !info.innerHTML;
   for (const id of ['menuAcct', 'menuPw', 'menuOut']) { const b = $(id); if (b) b.hidden = !authed; }
+  // (The demo account gets no alert stream, so no alert sounds or pop-ups.)
+  for (const id of ['menuSound', 'menuPopCams']) { const b = $(id); if (b) b.hidden = !!state.demoAccount; }
 }
 
 export function showGate(msg) {
@@ -108,6 +114,10 @@ export function showGate(msg) {
   const sl = $('signInLang');
   if (sl && !sl.childElementCount && !sl.dataset.mounting) { sl.dataset.mounting = '1'; mountSignInLang(sl); }
   if (msg !== undefined) $('credMsg').textContent = msg;
+  // Try the demo: from what the server said last, then checked again (it may have been
+  // turned off since, or a session that ended was the demo's).
+  showDemo();
+  whoami().then(w => { state.demo = !!w.demo; showDemo(); }).catch(() => {});
   const u = $('credUser');
   if (u && !u.value) u.focus();
 }
@@ -116,6 +126,33 @@ export function hideGate() {
   $('credMsg').textContent = '';
   $('credPass').value = '';
   showStep(null);
+}
+
+// The Try the demo button: only on a server with a working demo account, and not during the code step.
+function showDemo() {
+  const box = $('credDemo');
+  if (box) box.hidden = !state.demo || !!ticket;
+}
+
+// Try the demo: a demo session (POST /api/demo/signin), then Live.
+async function doDemo() {
+  const btn = $('credDemoGo');
+  if (btn.disabled) return;
+  btn.disabled = true;
+  $('credMsg').textContent = '';
+  try {
+    const r = await fetch('/api/demo/signin', { method: 'POST', credentials: 'same-origin' });
+    if (r.status === 404) { state.demo = false; showDemo(); $('credMsg').textContent = t('auth.demo_off', 'The demo is not available right now.'); return; }
+    if (r.status === 429) { $('credMsg').textContent = t('auth.demo_too_many', 'Too many demo sign-ins from here. Wait a minute and try again.'); return; }
+    if (!r.ok) { $('credMsg').textContent = t('auth.signin_failed', 'Sign-in failed ({status}).', { status: r.status }); return; }
+    // (Without firing hashchange: the app opens on the address it finds once signed in.)
+    history.replaceState(null, '', location.pathname + location.search + '#live');
+    await finishSignIn(undefined, true);
+  } catch (e) {
+    $('credMsg').textContent = t('auth.server_unreachable', 'Server unreachable.');
+  } finally {
+    btn.disabled = false;
+  }
 }
 
 // The second sign-in step: the password was right, and the code goes with this ticket.
@@ -130,6 +167,7 @@ function showStep(tk, recoveryOnly) {
   const two = !!tk;
   $('credStep1').hidden = two;
   $('credStep2').hidden = !two;
+  showDemo();
   $('credLinks').hidden = !two;
   $('credCodeBox').hidden = false;
   $('credRecBox').hidden = true;
@@ -388,6 +426,7 @@ export function initAuthUi() {
     try { await (ticket ? doCode() : doLogin()); } finally { submitting = false; }
   };
   $('loginForm').addEventListener('submit', (ev) => { ev.preventDefault(); submitOnce(); });
+  $('credDemoGo').onclick = doDemo;
   $('credUseRec').onclick = toggleRecovery;
   $('credBack').onclick = () => { showStep(null); $('credMsg').textContent = ''; $('credPass').focus(); };
   // Six digits are all there is to a code (and a phone may fill them in by itself).
@@ -417,6 +456,12 @@ export function initAuthUi() {
   const showPopups = () => { const on = alertPopups(); $('menuPopups').textContent = t('auth.alert_popups', 'Alert pop-ups: {state}', { state: on ? t('auth.on', 'On') : t('auth.off', 'Off') }); $('menuPopups').setAttribute('aria-checked', String(on)); };
   showPopups();
   $('menuPopups').onclick = (ev) => { ev.stopPropagation(); setAlertPopups(!alertPopups()); showPopups(); };
+  const showSnd = () => { const on = alertSoundOn(); $('menuSound').textContent = t('auth.alert_sounds', 'Alert sounds: {state}', { state: on ? t('auth.on', 'On') : t('auth.off', 'Off') }); $('menuSound').setAttribute('aria-checked', String(on)); };
+  showSnd();
+  $('menuSound').onclick = (ev) => { ev.stopPropagation(); setAlertSound(!alertSoundOn()); showSnd(); };
+  const showPopCams = () => { const on = popupCamsOn(); $('menuPopCams').textContent = t('auth.popup_cams', 'Pop up cameras on alerts: {state}', { state: on ? t('auth.on', 'On') : t('auth.off', 'Off') }); $('menuPopCams').setAttribute('aria-checked', String(on)); };
+  showPopCams();
+  $('menuPopCams').onclick = (ev) => { ev.stopPropagation(); setPopupCams(!popupCamsOn()); showPopCams(); };
   const showAwake = () => { const on = keepAwake(); $('menuAwake').textContent = t('auth.keep_awake', 'Keep screen awake: {state}', { state: on ? t('auth.on', 'On') : t('auth.off', 'Off') }); $('menuAwake').setAttribute('aria-checked', String(on)); };
   if (wakeSupported()) { showAwake(); $('menuAwake').onclick = (ev) => { ev.stopPropagation(); setKeepAwake(!keepAwake()); showAwake(); }; }
   else $('menuAwake').hidden = true;

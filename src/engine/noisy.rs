@@ -70,12 +70,14 @@ pub fn all_in_areas(areas: &[ZonePoly], conf: &[Conf]) -> bool {
 /// Whether the camera's notification-only areas silence an event with these
 /// labels whose AI review is `detail` (JSON text). Sounds, doorbell presses and
 /// packages have no place in the picture: never silenced.
-pub fn silenced_by_area(cam: &CameraConfig, objects: &[String], detail: &str) -> bool {
+/// `minute_of_day`: local time now, for the camera's night objects.
+pub fn silenced_by_area(cam: &CameraConfig, objects: &[String], detail: &str, minute_of_day: u32) -> bool {
     if cam.alert_ignore_polys.is_empty() || objects.iter().any(|o| crate::config::always_notifies(o)) {
         return false;
     }
     let Ok(v) = serde_json::from_str::<Value>(detail) else { return false };
-    let conf = confirming(&v, &|l| cam.notifies_for(&[l.to_string()]));
+    let labels = cam.labels_at(minute_of_day);
+    let conf = confirming(&v, &|l| cam.notifies_for_labels(labels, &[l.to_string()]));
     all_in_areas(&cam.alert_ignore_polys, &conf)
 }
 
@@ -430,14 +432,22 @@ mod tests {
             {"label": "car", "score": 0.9, "x": 0.4, "y": 0.05, "w": 0.2, "h": 0.1},
             {"label": "person", "score": 0.9, "x": 0.4, "y": 0.6, "w": 0.1, "h": 0.3}], "parked": [false, false]}]})
         .to_string();
-        assert!(!silenced_by_area(&cam, &[], &review), "no areas");
+        assert!(!silenced_by_area(&cam, &[], &review, 720), "no areas");
         cam.alert_ignore_polys = vec![ZonePoly { points: vec![[0.0, 0.0], [1.0, 0.0], [1.0, 0.3], [0.0, 0.3]] }];
-        assert!(!silenced_by_area(&cam, &[], &review), "the person is outside");
+        assert!(!silenced_by_area(&cam, &[], &review, 720), "the person is outside");
         cam.alert_labels = Some(vec!["vehicle".into()]);
-        assert!(silenced_by_area(&cam, &[], &review), "the person would not notify anyway; the car is in the strip");
-        assert!(!silenced_by_area(&cam, &[], "not json"));
+        assert!(silenced_by_area(&cam, &[], &review, 720), "the person would not notify anyway; the car is in the strip");
+        // At night the night objects decide: with the person notifying at night,
+        // the person (outside the strip) keeps the event from being silenced.
+        cam.alert_night = Some("21:00-06:00".into());
+        cam.alert_labels_night = Some(vec!["person".into()]);
+        assert!(silenced_by_area(&cam, &[], &review, 720), "day: the day list (vehicle) still decides");
+        assert!(!silenced_by_area(&cam, &[], &review, 23 * 60), "night: the person counts");
+        cam.alert_night = None;
+        cam.alert_labels_night = None;
+        assert!(!silenced_by_area(&cam, &[], "not json", 720));
         for l in ["visitor", "sound", "package", "package picked up"] {
-            assert!(!silenced_by_area(&cam, &["car".to_string(), l.to_string()], &review), "{l}");
+            assert!(!silenced_by_area(&cam, &["car".to_string(), l.to_string()], &review, 720), "{l}");
         }
     }
 

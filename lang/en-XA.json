@@ -4498,6 +4498,10 @@
 "[àñ àlért för {name} hàd jûšt bééñ šéñt (thé pàûšé bétwééñ àlértš) ········]",
 "44870f90"
 ],
+"ai_review.reason_visit": [
+"[àñ àlért hàd àlréàdý göñé öût för thîš vîšît tö {name} (one àlért pér vîšît) ··········]",
+"64f65d09"
+],
 "ai_review.recheck": [
 "[Çhéçk théšé fràméš àgàîñ wîth tödàý'š ÀÎ ·····]",
 "5d748591"
@@ -4613,6 +4617,18 @@
 "ai_review.with_ai_on": [
 "[Wîth ÀÎ öñ, thé çàmérà'š öwñ détéçtîöñ öf à péršöñ, véhîçlé ör àñîmàl çöûñtš öñlý whéñ ÀÎ šééš ît töö (ör çàññöt löök). Döörbéll préššéš, šöûñdš àñd pàçkàgéš çöûñt àš àlwàýš. Ît îš štîll réçördéd àñd làbéléd. ···························]",
 "a85b0ea3"
+],
+"alertfx.close": [
+"[Çlöšé ·]",
+"cd86acc3"
+],
+"alertfx.motion": [
+"[mötîöñ ·]",
+"bd73a627"
+],
+"alertfx.region": [
+"[Çàmérà àlértš ·]",
+"eaa707b1"
 ],
 "armstrip.alert_window_paren": [
 "[(çàmérà àlért wîñdöw {schedule}) ····]",
@@ -4878,6 +4894,10 @@
 "[Àlért pöp-ûpš: {state} ··]",
 "5f08c8b4"
 ],
+"auth.alert_sounds": [
+"[Àlért šöûñdš: {state} ··]",
+"eaef52a2"
+],
 "auth.also_recovery": [
 "[Ýöû çàñ àlšö éñtér à réçövérý çödé. ····]",
 "7ce9f532"
@@ -4961,6 +4981,14 @@
 "auth.data_saver": [
 "[Dàtà šàvér: {setting} ··]",
 "f4ad7c84"
+],
+"auth.demo_off": [
+"[Thé démö îš ñöt àvàîlàblé rîght ñöw. ····]",
+"3fd9038d"
+],
+"auth.demo_too_many": [
+"[Töö many démö šîgñ-îñš fröm héré. Wàît à mîñûté àñd trý àgàîñ. ········]",
+"ee4ccf59"
 ],
 "auth.done": [
 "[Döñé ·]",
@@ -5081,6 +5109,10 @@
 "auth.pem_format": [
 "[PÉM förmàt ·]",
 "c00cf574"
+],
+"auth.popup_cams": [
+"[Pöp ûp çàméràš öñ àlértš: {state} ····]",
+"606ff690"
 ],
 "auth.pw_changed": [
 "[Pàššwörd çhàñgéd ··]",
@@ -5682,13 +5714,101 @@
 "[Šîréñ öñlý àt ñîght ··]",
 "bdb1ac0b"
 ],
+"cam_controls.siren_sound": [
+"[Šîréñ šöûñd ·]",
+"a7c9d5e1"
+],
+"cam_controls.siren_sound_hint": [
+"[Whàt thé çàmérà'š šîréñ plàýš: îtš bûîlt-îñ šöûñd ör one öf ýöûr öwñ, ûp tö {secs} šéçöñdš. À šöûñd öf ýöûr öwñ îš bröûght ûp tö fûll löûdñéšš béföré ît îš šéñt. ·····················]",
+"de382443"
+],
 "cam_controls.siren_while_armed": [
 "[šîréñ whîlé àrméd ··]",
 "21a79494"
 ],
+"cam_controls.sound_builtin": [
+"[Bûîlt-îñ ·]",
+"be1d82a5"
+],
+"cam_controls.sound_custom": [
+"[Çûštöm ·]",
+"9525b78e"
+],
+"cam_controls.sound_discard": [
+"[Dîšçàrd ·]",
+"1e706c21"
+],
+"cam_controls.sound_https": [
+"[Réçördîñg héré ñéédš thé pàgé övér HTTPŠ (ör öñ löçàlhöšt). Ýöû çàñ štîll ûplöàd à šöûñd fîlé. ············]",
+"bf915086"
+],
+"cam_controls.sound_no_mic": [
+"[Thé mîçröphöñé çöûld ñöt bé ûšéd: {error} ·····]",
+"9560888c"
+],
+"cam_controls.sound_none": [
+"[Ñö çûštöm šöûñd öñ thé çàmérà ýét. ····]",
+"88ecffe9"
+],
+"cam_controls.sound_read_failed": [
+"[Çöûld ñöt réàd thé šîréñ šöûñd: {error} ·····]",
+"3eba208a"
+],
+"cam_controls.sound_rec_stop": [
+"[Štöp ({n} š) ·]",
+"2be88955"
+],
+"cam_controls.sound_record": [
+"[Réçörd ·]",
+"9f4565ec"
+],
+"cam_controls.sound_recording": [
+"[Ýöûr réçördîñg ·]",
+"32b40c6d"
+],
+"cam_controls.sound_send": [
+"[Šéñd tö çàmérà ·]",
+"4b740283"
+],
+"cam_controls.sound_send_hint": [
+"[{name}. Lîštéñ fîršt: šéñdîñg réplàçéš thé çàmérà'š çûštöm šöûñd àñd šwîtçhéš thé šîréñ tö ît. ············]",
+"e0736769"
+],
+"cam_controls.sound_sending": [
+"[Šéñdîñg… ·]",
+"967aa5dd"
+],
+"cam_controls.sound_sent": [
+"[Šîréñ šöûñd šéñt ··]",
+"0aa95ff5"
+],
 "cam_controls.sound_siren": [
 "[Šöûñd thé šîréñ whîlé àrméd ···]",
 "cab2a89c"
+],
+"cam_controls.sound_stored": [
+"[Çûštöm šöûñd öñ thé çàmérà: {kb} KB. ····]",
+"1d0521e4"
+],
+"cam_controls.sound_to_builtin": [
+"[Šîréñ šöûñd: bûîlt-îñ ··]",
+"1f195943"
+],
+"cam_controls.sound_to_custom": [
+"[Šîréñ šöûñd: çûštöm ··]",
+"e2156400"
+],
+"cam_controls.sound_too_big": [
+"[Thàt fîlé îš töö bîg: àt möšt 10 MB. ····]",
+"63563b76"
+],
+"cam_controls.sound_unknown": [
+"[Thé çàmérà dîd ñöt šàý whîçh ît ûšéš. ····]",
+"f7a722d8"
+],
+"cam_controls.sound_upload": [
+"[Ûplöàd à šöûñd fîlé ··]",
+"4c3ec442"
 ],
 "cam_controls.spotlight": [
 "[Špötlîght ·]",
@@ -7430,6 +7550,22 @@
 "[Ñéw kéý ·]",
 "5b539ffa"
 ],
+"cameras.night_hint": [
+"[Îñšîdé thîš wîñdöw, thé öbjéçtš bélöw réplàçé \"Ñötîfý mé för\". Léàvé ît öff tö ûšé \"Ñötîfý mé för\" àll dàý. ··············]",
+"8ed7a66d"
+],
+"cameras.night_notify": [
+"[Àt ñîght, ñötîfý mé för ···]",
+"dbca4648"
+],
+"cameras.night_title": [
+"[Dîfféréñt öbjéçtš àt ñîght ···]",
+"973d07c5"
+],
+"cameras.night_window": [
+"[Ñîght wîñdöw ·]",
+"aefea52b"
+],
 "cameras.no_alerts_people_vehicles": [
 "[Ñö àlértš för péöplé àñd véhîçléš ····]",
 "917639c1"
@@ -7830,6 +7966,14 @@
 "[Öthér (àñ öff àñd àñ öñ àddréšš) ····]",
 "c64cd025"
 ],
+"cameras.popup_hint": [
+"[À šmàll lîvé vîéw öpéñš öñ šçrééñš wîth \"Pöp ûp çàméràš öñ àlértš\" tûrñéd öñ. ··········]",
+"cfb32c82"
+],
+"cameras.popup_title": [
+"[Pöp ûp öñ šçrééñš ··]",
+"f2a1a17b"
+],
 "cameras.post_roll": [
 "[Pöšt-röll (š) ·]",
 "fa7b805d"
@@ -8098,6 +8242,10 @@
 "[Šçrééñ ·]",
 "9bd8c631"
 ],
+"cameras.screens_title": [
+"[Öñ šçrééñš ·]",
+"27a55f65"
+],
 "cameras.sec_alerts": [
 "[Àlértš ·]",
 "18996e5e"
@@ -8278,9 +8426,21 @@
 "[Šömé çàméràš fàîléd: {list} ···]",
 "c3a36430"
 ],
+"cameras.sound_chime": [
+"[Çhîmé ·]",
+"a8d3e6e7"
+],
+"cameras.sound_hint": [
+"[Plàýš öñ šçrééñš wîth \"Àlért šöûñdš\" tûrñéd öñ, öñlý för àlértš thàt àré šéñt. ··········]",
+"cdbb385e"
+],
 "cameras.sound_hint_update": [
 "[Ñöñé pîçkéd: àñý löûd šöûñd çöûñtš (àñd îš ñàméd whéñ ît çàñ bé). ········]",
 "3502decb"
+],
+"cameras.sound_label": [
+"[Šöûñd öñ šçrééñš ··]",
+"780cb5a0"
 ],
 "cameras.sound_level_title": [
 "[Šöûñd lévél ñöw (bàr), ûšûàl lévél (gràý lîñé), löûd fröm (àmbér lîñé) ·········]",
@@ -8294,9 +8454,17 @@
 "[Ñöw {now}, ûšûàllý {usual}, löûd fröm {from}. ······]",
 "b115c658"
 ],
+"cameras.sound_off": [
+"[Öff ·]",
+"0dc6b4aa"
+],
 "cameras.sound_only_builtin": [
 "[Šöûñd îš öñlý héàrd öñ çàméràš ûšîñg thé bûîlt-îñ štréàm réàdér. ········]",
 "e07a248b"
+],
+"cameras.sound_voice": [
+"[Çhîmé àñd špökéñ ñàmé ··]",
+"2b31c43f"
 ],
 "cameras.source": [
 "[Šöûrçé ·]",
@@ -8561,6 +8729,18 @@
 "cameras.view_only_account": [
 "[vîéw-öñlý àççöûñt ··]",
 "45985586"
+],
+"cameras.visit_gone": [
+"[À ñéw vîšît štàrtš àftér ît wàš göñé för (š) ·····]",
+"90b35d8c"
+],
+"cameras.visit_hint": [
+"[Whîlé thé šàmé kîñd öf öbjéçt štàýš îñ vîéw, ýöû gét one àlért, ñöt one évérý few mîñûtéš. À dîfféréñt kîñd (à péršöñ whîlé thé dög îš öût) štîll àlértš àt öñçé. ·····················]",
+"3e69ab73"
+],
+"cameras.visit_title": [
+"[Öñé àlért pér vîšît ··]",
+"6e6f46f5"
 ],
 "cameras.waiting_sender": [
 "[Wàîtîñg för à šéñdér. Ñöthîñg îš béîñg réçéîvéd rîght ñöw. ·······]",
@@ -12686,6 +12866,10 @@
 "[Šmàrt àlértš àré öff, šö évérý mötîöñ îš lîštéd. ······]",
 "7b533f44"
 ],
+"index.alert_sounds_tip": [
+"[Plàý à šöûñd öñ thîš dévîçé för àlértš fröm çàméràš šét tö màké one ········]",
+"852387d9"
+],
 "index.animal": [
 "[Àñîmàl ·]",
 "348b6b7d"
@@ -12926,6 +13110,10 @@
 "[Péršöñ ·]",
 "c36eeba0"
 ],
+"index.popup_cams_tip": [
+"[Šhöw à šmàll lîvé vîéw öñ thîš dévîçé för àlértš fröm çàméràš šét tö pöp ûp ··········]",
+"d163253b"
+],
 "index.prev_camera": [
 "[Prévîöûš çàmérà ··]",
 "951aa237"
@@ -13069,6 +13257,10 @@
 "index.trust_server": [
 "[Trûšt thîš šérvér (HTTPŠ)… ···]",
 "782458f0"
+],
+"index.try_demo": [
+"[Trý thé démö ·]",
+"3f1c7050"
 ],
 "index.turn_on": [
 "[Tûrñ öñ ·]",
@@ -17069,6 +17261,14 @@
 "status_page.clock_right": [
 "[rîght ·]",
 "78e32de5"
+],
+"status_page.clock_right_zone": [
+"[rîght (štréàm tîméš îñ löçàl tîmé, {zone}) ·····]",
+"262844e3"
+],
+"status_page.clock_zone_title": [
+"[Thé çàmérà'š çlöçk îš rîght (réàd övér ÖÑVÎF); ît šéñdš îtš štréàm tîméš îñ îtš öwñ löçàl tîmé, whîçh döéš ñöt àfféçt réçördîñgš. ·················]",
+"c9daacb2"
 ],
 "status_page.clocks_hint": [
 "[Çàmérà çlöçkš: thé tîmé éàçh çàmérà štàmpš öñ îtš pîçtûré. Šýñç tûrñš öñ éàçh çàmérà'š öwñ tîmé šýñç (ÑTP) àñd šétš îtš çlöçk tö thîš çömpûtér'š ñöw. ···················]",

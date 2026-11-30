@@ -13,7 +13,8 @@
 # The packages install /usr/bin/ambersight, /etc/ambersight/config.toml
 # (data_dir /var/lib/ambersight), the system service "ambersight" running as
 # the user "ambersight" (enabled and started on install), and the
-# AmberSight menu entry and icon. Removing them keeps the recordings.
+# AmberSight menu entry and icon (and, in the .deb, a rule that keeps
+# needrestart from restarting the service). Removing them keeps the recordings.
 set -eu
 # Package files and folders: no group or other write.
 umask 022
@@ -69,6 +70,11 @@ deb_control() {
   mkdir -p "$root/DEBIAN"
   cp scripts/linux/deb/postinst scripts/linux/deb/prerm scripts/linux/deb/postrm "$root/DEBIAN/"
   chmod 755 "$root/DEBIAN/postinst" "$root/DEBIAN/prerm" "$root/DEBIAN/postrm"
+  # needrestart (Debian, Ubuntu; not on Fedora, whose tools never restart services by
+  # themselves) would restart AmberSight after unattended library updates, dropping every
+  # camera: this keeps it from doing so. A conffile, so a change made to it is kept.
+  install -D -m 644 scripts/linux/deb/needrestart.conf "$root/etc/needrestart/conf.d/ambersight.conf"
+  echo /etc/needrestart/conf.d/ambersight.conf > "$root/DEBIAN/conffiles"
   size=$(du -sk --exclude=DEBIAN "$root" | cut -f1)
   # Intel's compute driver lets the AI run on Intel graphics (OpenVINO, amd64 only).
   suggests="intel-media-va-driver, libmfx-gen1.2"

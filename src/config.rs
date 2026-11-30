@@ -754,6 +754,26 @@ pub struct CameraConfig {
     /// Detection, events, search and MQTT are not affected.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub alert_labels: Option<Vec<String>>,
+    /// One alert per visit: after an alert for an object type (person, vehicle,
+    /// animal, motion), no further alert for that type goes out until this many
+    /// seconds pass without an event of that type on this camera. Unset or 0 = off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alert_visit_secs: Option<u32>,
+    /// A "HH:MM-HH:MM" window (may cross midnight) in which `alert_labels_night`
+    /// replaces `alert_labels` as the objects that notify.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alert_night: Option<String>,
+    /// The objects that notify inside `alert_night` (empty = every object).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alert_labels_night: Option<Vec<String>>,
+    /// A sound the screens play for this camera's alerts: "off", "chime" or
+    /// "voice" (the chime, then the camera and object spoken). Each device
+    /// decides whether it plays it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alert_sound: Option<String>,
+    /// Screens may pop up a small live view of this camera on an alert.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alert_popup: Option<bool>,
     /// Areas that never send a notification: an ordinary alert is skipped when
     /// every object that confirmed the event stood inside one of them (passing
     /// traffic on a street-facing camera). Detection, events, search and MQTT
@@ -1557,7 +1577,21 @@ impl CameraConfig {
     /// ("Notify only for" objects). "vehicle" and "animal" stand for the
     /// usual kinds. Sounds, doorbell presses and packages always may.
     pub fn notifies_for(&self, objects: &[String]) -> bool {
-        let Some(want) = self.alert_labels.as_ref().filter(|l| !l.is_empty()) else { return true };
+        self.notifies_for_labels(self.alert_labels.as_ref(), objects)
+    }
+
+    /// The objects that notify at this minute of the local day: the night list
+    /// inside the night window (when both are set), else the usual one.
+    pub fn labels_at(&self, minute_of_day: u32) -> Option<&Vec<String>> {
+        let night = self.alert_night.as_deref().and_then(parse_schedule);
+        match (night, self.alert_labels_night.as_ref()) {
+            (Some(w), Some(l)) if schedule_active(Some(w), minute_of_day) => Some(l),
+            _ => self.alert_labels.as_ref(),
+        }
+    }
+
+    pub fn notifies_for_labels(&self, want: Option<&Vec<String>>, objects: &[String]) -> bool {
+        let Some(want) = want.filter(|l| !l.is_empty()) else { return true };
         if objects.iter().any(|o| always_notifies(o)) {
             return true;
         }
@@ -1575,8 +1609,8 @@ impl CameraConfig {
     /// `notifies_for` for a whole event. With AI off, nothing could have named
     /// an object, so an event without one is not silenced; with AI on, one
     /// without an object is what AI found nothing in.
-    pub fn notifies_for_event(&self, objects: &[String], ai_on: bool) -> bool {
-        self.notifies_for(objects) || (!ai_on && objects.iter().all(|o| crate::tracker::is_tag_label(o)))
+    pub fn notifies_for_event(&self, objects: &[String], ai_on: bool, minute_of_day: u32) -> bool {
+        self.notifies_for_labels(self.labels_at(minute_of_day), objects) || (!ai_on && objects.iter().all(|o| crate::tracker::is_tag_label(o)))
     }
 
     /// Whether `channel` may notify for this camera.
@@ -3307,6 +3341,30 @@ smtp_tls = "tls"
     }
 
     #[test]
+    fn night_objects_replace_the_usual_ones_inside_the_night_window() {
+        let cam = |extra: &str| toml::from_str::<Config>(&format!("[[cameras]]\nname = \"A\"\nurl = \"rtsp://x/a\"\n{extra}\n")).unwrap().cameras.remove(0);
+        let o = |l: &[&str]| l.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let (noon, late, early) = (12 * 60, 23 * 60, 3 * 60);
+        // Crossing midnight: person only by day, everything at night (empty list).
+        let c = cam("alert_labels = [\"person\"]\nalert_night = \"21:00-06:00\"\nalert_labels_night = []");
+        assert!(!c.notifies_for_event(&o(&["dog"]), true, noon));
+        assert!(c.notifies_for_event(&o(&["dog"]), true, late) && c.notifies_for_event(&o(&["dog"]), true, early));
+        // A different list at night.
+        let c = cam("alert_labels = [\"person\", \"dog\"]\nalert_night = \"21:00-06:00\"\nalert_labels_night = [\"person\"]");
+        assert!(c.notifies_for_event(&o(&["dog"]), true, noon));
+        assert!(!c.notifies_for_event(&o(&["dog"]), true, late) && c.notifies_for_event(&o(&["person"]), true, late));
+        // A window that does not cross midnight, edges included.
+        let c = cam("alert_labels = [\"person\"]\nalert_night = \"01:00-05:00\"\nalert_labels_night = [\"car\"]");
+        assert!(c.notifies_for_event(&o(&["car"]), true, 3 * 60) && c.notifies_for_event(&o(&["car"]), true, 60));
+        assert!(!c.notifies_for_event(&o(&["car"]), true, noon) && c.notifies_for_event(&o(&["person"]), true, noon));
+        // Unset or half set: as before.
+        for extra in ["alert_labels = [\"person\"]", "alert_labels = [\"person\"]\nalert_night = \"21:00-06:00\"", "alert_labels = [\"person\"]\nalert_labels_night = []"] {
+            let c = cam(extra);
+            assert!(!c.notifies_for_event(&o(&["dog"]), true, late) && c.notifies_for_event(&o(&["person"]), true, late), "{extra}");
+        }
+    }
+
+    #[test]
     fn notify_only_for_objects_filters_alerts() {
         let cfg: Config = toml::from_str(
             "[[cameras]]\nname = \"A\"\nurl = \"rtsp://x/a\"\n\n[[cameras]]\nname = \"B\"\nurl = \"rtsp://x/b\"\nalert_labels = [\"Person\", \"vehicle\"]\n\n[[cameras]]\nname = \"C\"\nurl = \"rtsp://x/c\"\nalert_labels = []\n",
@@ -3326,9 +3384,9 @@ smtp_tls = "tls"
             assert!(b.notifies_for(&o(l)), "{l:?}");
         }
         // AI off: no object can be named, so the filter has nothing to go on.
-        assert!(b.notifies_for_event(&[], false) && b.notifies_for_event(&o(&["unusual"]), false));
-        assert!(!b.notifies_for_event(&[], true), "AI on and nothing found stays silent");
-        assert!(!b.notifies_for_event(&o(&["dog"]), false) && !b.notifies_for_event(&o(&["dog"]), true), "an object that was named still counts");
+        assert!(b.notifies_for_event(&[], false, 0) && b.notifies_for_event(&o(&["unusual"]), false, 0));
+        assert!(!b.notifies_for_event(&[], true, 0), "AI on and nothing found stays silent");
+        assert!(!b.notifies_for_event(&o(&["dog"]), false, 0) && !b.notifies_for_event(&o(&["dog"]), true, 0), "an object that was named still counts");
         // Not written back when unset.
         assert!(!toml::to_string(&cfg.cameras[0]).unwrap().contains("alert_labels"));
     }

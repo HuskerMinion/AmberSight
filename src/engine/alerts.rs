@@ -7,6 +7,9 @@ pub struct Throttle {
     last_any: Option<i64>,
     /// Alerts held back since the last one that went out (reported with it).
     pub held: u32,
+    /// Each (camera, object type)'s visit, for alert_visit_secs: when the type
+    /// was last seen, and whether an alert went out during this visit.
+    visits: std::collections::HashMap<(String, String), (i64, bool)>,
 }
 
 impl Throttle {
@@ -23,6 +26,79 @@ impl Throttle {
     }
 }
 
+/// The kinds of thing an event shows, for "one alert per visit": the kinds of
+/// car, truck... are one "vehicle", dog, cat... one "animal", other labels as
+/// named, and an event without any object is "motion".
+pub fn visit_types(objects: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for o in objects.iter().filter(|o| !crate::tracker::is_tag_label(o)) {
+        let o = o.trim().to_lowercase();
+        let t = if ["car", "truck", "bus", "motorcycle", "bicycle", "van", "vehicle"].contains(&o.as_str()) {
+            "vehicle".to_string()
+        } else if ["dog", "cat", "bird", "horse", "cow", "sheep", "bear", "deer", "fox", "raccoon", "squirrel", "rabbit", "animal"].contains(&o.as_str()) {
+            "animal".to_string()
+        } else {
+            o
+        };
+        if !t.is_empty() && !out.contains(&t) {
+            out.push(t);
+        }
+    }
+    // ("unusual" is a tag, but an unusual event is a visit of its own: an unusual
+    // person alerts even while a person's visit has alerted.)
+    if objects.iter().any(|o| o.trim().eq_ignore_ascii_case("unusual")) {
+        out.push("unusual".into());
+    }
+    if out.is_empty() {
+        out.push("motion".into());
+    }
+    out
+}
+
+impl Throttle {
+    /// One alert per visit: whether an event with these types on `camera` at
+    /// `now` (seconds) may alert, because the visit of one of its types has not
+    /// alerted yet. A type unseen for `window` seconds starts a new visit; every
+    /// event extends its types' visits (one the visit holds too). Only
+    /// `visit_sent` marks a visit as alerted, so an alert the interval holds back
+    /// leaves the visit free for the next event. `window` 0 = off.
+    pub fn visit(&mut self, camera: &str, types: &[String], now: i64, window: u32) -> bool {
+        if window == 0 {
+            return true;
+        }
+        let mut fresh = false;
+        for t in types {
+            let v = self.visits.entry((camera.to_string(), t.clone())).or_insert((now, false));
+            if now - v.0 >= i64::from(window) {
+                v.1 = false;
+            }
+            v.0 = now;
+            fresh |= !v.1;
+        }
+        // (Forget visits long over, so the map does not grow with every type seen.)
+        if self.visits.len() > 256 {
+            self.visits.retain(|_, v| now - v.0 < 86_400);
+        }
+        fresh
+    }
+
+    /// Whether the visit of one of these types on `camera` has not alerted yet
+    /// (checked again when the alert goes out: another event of the camera may
+    /// have used the visit meanwhile).
+    pub fn visit_open(&self, camera: &str, types: &[String]) -> bool {
+        types.iter().any(|t| self.visits.get(&(camera.to_string(), t.clone())).is_none_or(|v| !v.1))
+    }
+
+    /// The alert for an event with these types went out: their visits have alerted.
+    pub fn visit_sent(&mut self, camera: &str, types: &[String]) {
+        for t in types {
+            if let Some(v) = self.visits.get_mut(&(camera.to_string(), t.clone())) {
+                v.1 = true;
+            }
+        }
+    }
+}
+
 /// How an alert rule's alert differs from an ordinary one.
 pub struct AlertOver {
     pub title: String,
@@ -30,6 +106,12 @@ pub struct AlertOver {
     pub rule_id: String,
     /// The rule's name (the title without the camera).
     pub name: String,
+}
+
+/// The minute of the local day now.
+fn local_minute_of_day() -> u32 {
+    let now = chrono::Local::now();
+    chrono::Timelike::hour(&now) * 60 + chrono::Timelike::minute(&now)
 }
 
 impl Engine {
@@ -105,19 +187,38 @@ impl Engine {
         // zone events say their own thing and skip it.)
         if over.is_none() && !ev.objects.first().is_some_and(|o| crate::tracker::is_zone_tag(o)) {
             if let Some(c) = &cam {
-                if !c.notifies_for_event(&ev.objects, super::ai_check::ai_active(self, c)) {
+                if !c.notifies_for_event(&ev.objects, super::ai_check::ai_active(self, c), local_minute_of_day()) {
                     tracing::debug!("alert for event {} on {} skipped: not one of its notify-only objects", ev.id, ev.camera);
                     not_sent("notify_objects");
                     return;
                 }
                 // Areas that never notify: everything that confirmed the event stood in one.
                 if !c.alert_ignore_polys.is_empty() {
-                    let silenced = self.db.ai_review(&ev.id).ok().flatten().is_some_and(|d| super::noisy::silenced_by_area(c, &ev.objects, &d));
+                    let silenced = self.db.ai_review(&ev.id).ok().flatten().is_some_and(|d| super::noisy::silenced_by_area(c, &ev.objects, &d, local_minute_of_day()));
                     if silenced {
                         tracing::debug!("alert for event {} on {} skipped: inside an area that does not notify", ev.id, ev.camera);
                         not_sent("notify_area");
                         return;
                     }
+                }
+            }
+        }
+        // One alert per visit: a type whose visit already alerted does not alert
+        // again (every event extends the visit). Like the interval, rules,
+        // deliveries and zone events skip it, and so do doorbell presses and
+        // sounds, which always notify.
+        let mut visit = None;
+        if let Some(secs) = cam.as_ref().and_then(|c| c.alert_visit_secs).filter(|s| *s > 0) {
+            let zone_event = ev.objects.first().is_some_and(|o| crate::tracker::is_zone_tag(o));
+            let always = ev.objects.iter().any(|o| crate::config::always_notifies(o));
+            if over.is_none() && !super::packages::is_package_event(ev) && !zone_event && !always {
+                let types = visit_types(&ev.objects);
+                let starts = self.alert_throttle.lock().unwrap().visit(&ev.camera, &types, chrono::Utc::now().timestamp(), secs);
+                visit = Some(types);
+                if !starts {
+                    tracing::debug!("alert for event {} on {} skipped: the visit already alerted", ev.id, ev.camera);
+                    not_sent("alert_visit");
+                    return;
                 }
             }
         }
@@ -128,11 +229,23 @@ impl Engine {
             // (Deliveries and zone events skip it: a loitering alert right
             // after a motion alert must still be told.)
             let zone_event = ev.objects.first().is_some_and(|o| crate::tracker::is_zone_tag(o));
+            // (Two events of one camera may pass the visit gate at once: only the
+            // first to get here uses the visit.)
+            if visit.as_ref().is_some_and(|types| !th.visit_open(&ev.camera, types)) {
+                tracing::debug!("alert for event {} on {} skipped: the visit already alerted", ev.id, ev.camera);
+                drop(th);
+                not_sent("alert_visit");
+                return;
+            }
             if over.is_none() && !super::packages::is_package_event(ev) && !zone_event && !th.allow(&ev.camera, chrono::Utc::now().timestamp(), per_camera, alerts.group_interval) {
                 tracing::debug!("alert for event {} on {} held back by the alert interval", ev.id, ev.camera);
                 drop(th);
                 not_sent("alert_interval");
                 return;
+            }
+            // (The visit has alerted only now that the alert goes out.)
+            if let Some(types) = &visit {
+                th.visit_sent(&ev.camera, types);
             }
             std::mem::take(&mut th.held)
         };
@@ -432,5 +545,79 @@ mod tests {
         assert!(t.allow("A", 0, 60, 0));
         assert!(!t.allow("A", 50, 60, 0));
         assert!(t.allow("A", 61, 60, 0));
+    }
+}
+
+#[cfg(test)]
+mod visit_tests {
+    use super::*;
+
+    fn t(l: &[&str]) -> Vec<String> {
+        visit_types(&l.iter().map(|x| x.to_string()).collect::<Vec<_>>())
+    }
+
+    /// An event as notify_event handles it with no alert interval: the visit
+    /// gate, and the alert going out when it lets the event through.
+    fn go(th: &mut Throttle, cam: &str, types: &[String], now: i64, window: u32) -> bool {
+        let ok = th.visit(cam, types, now, window);
+        if ok {
+            th.visit_sent(cam, types);
+        }
+        ok
+    }
+
+    #[test]
+    fn a_visit_holds_the_same_type_and_every_event_extends_it() {
+        let mut th = Throttle::default();
+        let person = t(&["person"]);
+        assert!(go(&mut th, "Yard", &person, 1000, 120), "the first one starts a visit");
+        assert!(!go(&mut th, "Yard", &person, 1060, 120), "within the window: held");
+        // The held event moved "last seen" to 1060, so 1170 is still the same visit
+        // (110 s after it, though 170 s after the alert).
+        assert!(!go(&mut th, "Yard", &person, 1170, 120));
+        assert!(go(&mut th, "Yard", &person, 1290, 120), "120 s without the type: a new visit");
+        assert!(go(&mut th, "Gate", &person, 1291, 120), "another camera has its own visits");
+    }
+
+    #[test]
+    fn another_type_alerts_at_once_and_an_event_with_one_new_type_goes_out() {
+        let mut th = Throttle::default();
+        assert!(go(&mut th, "Yard", &t(&["person"]), 1000, 120));
+        assert!(go(&mut th, "Yard", &t(&["dog"]), 1010, 120), "a dog while the person is out");
+        assert!(!go(&mut th, "Yard", &t(&["cat"]), 1020, 120), "cat and dog are one animal type");
+        assert!(go(&mut th, "Yard", &t(&["person", "car"]), 1030, 120), "the car is new");
+        assert!(!go(&mut th, "Yard", &t(&["truck", "person"]), 1040, 120));
+        assert!(go(&mut th, "Yard", &t(&[]), 1050, 120), "plain motion is a type of its own");
+        assert!(go(&mut th, "Yard", &t(&["unusual"]), 1060, 120), "an unusual event is not plain motion");
+        assert!(go(&mut th, "Gate", &t(&["person"]), 1000, 120));
+        assert!(go(&mut th, "Gate", &t(&["person", "unusual"]), 1010, 120), "an unusual person alerts during a person's visit");
+    }
+
+    #[test]
+    fn an_alert_the_interval_held_back_leaves_the_visit_free() {
+        // alert_interval 60: a person alerts at 1000; a car at 1020 is new for the
+        // visit rule but the interval holds it, so its visit has not alerted.
+        let mut th = Throttle::default();
+        let car = t(&["car"]);
+        assert!(go(&mut th, "Yard", &t(&["person"]), 1000, 120) && th.allow("Yard", 1000, 60, 0));
+        assert!(th.visit("Yard", &car, 1020, 120) && !th.allow("Yard", 1020, 60, 0), "the interval holds the car");
+        // The next car event may still alert, and does once the interval allows it.
+        assert!(th.visit("Yard", &car, 1070, 120) && th.allow("Yard", 1070, 60, 0));
+        th.visit_sent("Yard", &car);
+        assert!(!th.visit("Yard", &car, 1100, 120), "now the car's visit has alerted");
+        // Two events that passed the gate together: the second finds the visit used.
+        assert!(th.visit("Yard", &t(&["dog"]), 1110, 120) && th.visit("Yard", &t(&["dog"]), 1110, 120));
+        assert!(th.visit_open("Yard", &t(&["dog"])));
+        th.visit_sent("Yard", &t(&["dog"]));
+        assert!(!th.visit_open("Yard", &t(&["dog"])), "the second one is held");
+    }
+
+    #[test]
+    fn off_by_default() {
+        let mut th = Throttle::default();
+        for now in [1000, 1001, 1002] {
+            assert!(go(&mut th, "Yard", &t(&["person"]), now, 0));
+        }
+        assert!(th.visits.is_empty(), "nothing is tracked while it is off");
     }
 }

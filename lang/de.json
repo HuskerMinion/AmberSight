@@ -4498,6 +4498,10 @@
 "für {name} war gerade ein Alarm gesendet worden (die Pause zwischen Alarmen)",
 "44870f90"
 ],
+"ai_review.reason_visit": [
+"für diesen Besuch bei {name} war schon eine Meldung rausgegangen (eine Meldung pro Besuch)",
+"64f65d09"
+],
 "ai_review.recheck": [
 "Diese Bilder mit der heutigen KI erneut prüfen",
 "5d748591"
@@ -4613,6 +4617,18 @@
 "ai_review.with_ai_on": [
 "Bei aktiver KI zählt die eigene Erkennung der Kamera von Person, Fahrzeug oder Tier nur, wenn die KI es auch sieht (oder nicht hinsehen kann). Türklingeln, Geräusche und Pakete zählen immer. Es wird trotzdem aufgezeichnet und beschriftet.",
 "a85b0ea3"
+],
+"alertfx.close": [
+"Schließen",
+"cd86acc3"
+],
+"alertfx.motion": [
+"Bewegung",
+"bd73a627"
+],
+"alertfx.region": [
+"Kamera-Alarme",
+"eaa707b1"
 ],
 "armstrip.alert_window_paren": [
 "(Alarmzeitfenster der Kamera {schedule})",
@@ -4878,6 +4894,10 @@
 "Alarm-Pop-ups: {state}",
 "5f08c8b4"
 ],
+"auth.alert_sounds": [
+"Alarmtöne: {state}",
+"eaef52a2"
+],
 "auth.also_recovery": [
 "Du kannst auch einen Wiederherstellungscode eingeben.",
 "7ce9f532"
@@ -4961,6 +4981,14 @@
 "auth.data_saver": [
 "Datensparen: {setting}",
 "f4ad7c84"
+],
+"auth.demo_off": [
+"Die Demo ist gerade nicht verfügbar.",
+"3fd9038d"
+],
+"auth.demo_too_many": [
+"Zu viele Demo-Anmeldungen von hier. Warte eine Minute und versuch es dann erneut.",
+"ee4ccf59"
 ],
 "auth.done": [
 "Fertig",
@@ -5081,6 +5109,10 @@
 "auth.pem_format": [
 "PEM-Format",
 "c00cf574"
+],
+"auth.popup_cams": [
+"Kameras bei Alarm einblenden: {state}",
+"606ff690"
 ],
 "auth.pw_changed": [
 "Passwort geändert",
@@ -7430,6 +7462,22 @@
 "Neuer Schlüssel",
 "5b539ffa"
 ],
+"cameras.night_hint": [
+"In diesem Zeitfenster ersetzen die Objekte unten \"Benachrichtige mich bei\". Lass es aus, um \"Benachrichtige mich bei\" den ganzen Tag zu nutzen.",
+"8ed7a66d"
+],
+"cameras.night_notify": [
+"Nachts benachrichtige mich bei",
+"dbca4648"
+],
+"cameras.night_title": [
+"Andere Objekte nachts",
+"973d07c5"
+],
+"cameras.night_window": [
+"Nachtfenster",
+"aefea52b"
+],
 "cameras.no_alerts_people_vehicles": [
 "Keine Alarme für Personen und Fahrzeuge",
 "917639c1"
@@ -7830,6 +7878,14 @@
 "Andere (eine Adresse für Aus und eine für An)",
 "c64cd025"
 ],
+"cameras.popup_hint": [
+"Ein kleines Live-Bild öffnet sich auf Bildschirmen, bei denen \"Kameras bei Alarm einblenden\" an ist.",
+"cfb32c82"
+],
+"cameras.popup_title": [
+"Auf Bildschirmen einblenden",
+"f2a1a17b"
+],
 "cameras.post_roll": [
 "Nachlauf (s)",
 "fa7b805d"
@@ -8098,6 +8154,10 @@
 "Bildschirm",
 "9bd8c631"
 ],
+"cameras.screens_title": [
+"Auf Bildschirmen",
+"27a55f65"
+],
 "cameras.sec_alerts": [
 "Alarme",
 "18996e5e"
@@ -8278,9 +8338,21 @@
 "Einige Kameras sind fehlgeschlagen: {list}",
 "c3a36430"
 ],
+"cameras.sound_chime": [
+"Signalton",
+"a8d3e6e7"
+],
+"cameras.sound_hint": [
+"Spielt auf Bildschirmen mit eingeschalteten \"Alarmtönen\", nur bei Alarmen, die gesendet werden.",
+"cdbb385e"
+],
 "cameras.sound_hint_update": [
 "Nichts gewählt: Jedes laute Geräusch zählt (und wird benannt, wenn es geht).",
 "3502decb"
+],
+"cameras.sound_label": [
+"Ton auf Bildschirmen",
+"780cb5a0"
 ],
 "cameras.sound_level_title": [
 "Aktuelle Lautstärke (Balken), übliche Lautstärke (graue Linie), laut ab (bernsteinfarbene Linie)",
@@ -8294,9 +8366,17 @@
 "Jetzt {now}, üblich {usual}, laut ab {from}.",
 "b115c658"
 ],
+"cameras.sound_off": [
+"Aus",
+"0dc6b4aa"
+],
 "cameras.sound_only_builtin": [
 "Ton wird nur bei Kameras gehört, die den eingebauten Stream-Reader nutzen.",
 "e07a248b"
+],
+"cameras.sound_voice": [
+"Signalton und gesprochener Name",
+"2b31c43f"
 ],
 "cameras.source": [
 "Quelle",
@@ -8561,6 +8641,18 @@
 "cameras.view_only_account": [
 "Konto nur zum Ansehen",
 "45985586"
+],
+"cameras.visit_gone": [
+"Ein neuer Besuch beginnt, nachdem es weg war für (s)",
+"90b35d8c"
+],
+"cameras.visit_hint": [
+"Solange dasselbe Objekt im Bild bleibt, bekommst du einen Alarm statt alle paar Minuten einen. Eine andere Art (eine Person, während der Hund draußen ist) löst sofort Alarm aus.",
+"3e69ab73"
+],
+"cameras.visit_title": [
+"Ein Alarm pro Besuch",
+"6e6f46f5"
 ],
 "cameras.waiting_sender": [
 "Warte auf einen Sender. Gerade wird nichts empfangen.",
@@ -12686,6 +12778,10 @@
 "Smarte Alarme sind aus, daher wird jede Bewegung gelistet.",
 "7b533f44"
 ],
+"index.alert_sounds_tip": [
+"Spielt auf diesem Gerät einen Ton bei Alarmen von Kameras, die einen abspielen sollen",
+"852387d9"
+],
 "index.animal": [
 "Tier",
 "348b6b7d"
@@ -12926,6 +13022,10 @@
 "Person",
 "c36eeba0"
 ],
+"index.popup_cams_tip": [
+"Zeigt auf diesem Gerät ein kleines Live-Bild bei Alarmen von Kameras, die einblenden sollen",
+"d163253b"
+],
 "index.prev_camera": [
 "Vorherige Kamera",
 "951aa237"
@@ -13069,6 +13169,10 @@
 "index.trust_server": [
 "Diesem Server vertrauen (HTTPS)…",
 "782458f0"
+],
+"index.try_demo": [
+"Demo ausprobieren",
+"3f1c7050"
 ],
 "index.turn_on": [
 "Einschalten",
