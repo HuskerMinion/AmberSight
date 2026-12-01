@@ -3419,8 +3419,8 @@
 "80ce6718"
 ],
 "admin_system.all_operator_rights": [
-"Alla operatörsrättigheter, även sirenen och omstarter",
-"eb398022"
+"Alla operatörsrättigheter, även sirenen, omstarter och att radera händelser",
+"8de8ae89"
 ],
 "admin_system.all_users": [
 "Alla användare",
@@ -3742,6 +3742,10 @@
 "Aktivera och avaktivera, byta profil, pausa aviseringar (en operatör som är begränsad till vissa kameror kan bara pausa sina egna: aktivering och profiler ändrar alla kameror)",
 "568e2c0b"
 ],
+"admin_system.perm_delete_events": [
+"Radera händelser med deras klipp och bild (av om du inte kryssar i det; att spara en händelse för alltid hindrar inte detta)",
+"f5f8a2c8"
+],
 "admin_system.perm_detection": [
 "Ändra detekterings- och aviseringsinställningar för sina kameror (zoner, känslighet, AI, aviseringstider)",
 "165ac448"
@@ -3771,8 +3775,8 @@
 "7a52991b"
 ],
 "admin_system.perms_default": [
-"Ikryssat som standard, utom sirenen och omstart av kameror. Spara positioner, andra inställningar, användare och lagring stannar hos administratörer.",
-"40166b02"
+"Ikryssat som standard, utom sirenen, omstart av kameror och radering av händelser. Spara positioner, andra inställningar, användare och lagring stannar hos administratörer.",
+"17b95593"
 ],
 "admin_system.phone_signin": [
 "Telefoninloggning",
@@ -4015,8 +4019,8 @@
 "1c08d4d9"
 ],
 "admin_system.usual_operator_rights": [
-"De vanliga operatörsrättigheterna (ingen siren, inga omstarter)",
-"6ce2cead"
+"De vanliga operatörsrättigheterna (ingen siren, inga omstarter, ingen radering av händelser)",
+"7cd40e4b"
 ],
 "admin_system.watch_only": [
 "bara titta",
@@ -4497,6 +4501,10 @@
 "ai_review.reason_recent_alert": [
 "en avisering för {name} hade just skickats (pausen mellan aviseringar)",
 "44870f90"
+],
+"ai_review.reason_recent_alert_other": [
+"en annan kamera hade just skickat en avisering (pausen mellan aviseringar för alla kameror)",
+"cf4647ce"
 ],
 "ai_review.reason_visit": [
 "en avisering hade redan skickats för det här besöket vid {name} (en avisering per besök)",
@@ -10122,6 +10130,62 @@
 "Anpassad",
 "9525b78e"
 ],
+"events.delete": [
+"Radera",
+"5797ea6a"
+],
+"events.delete_body": [
+"Händelsen från {camera} kl. {time} raderas från den här servern med sitt klipp ({len}) och sin bild.",
+"cd8e08a4"
+],
+"events.delete_body_no_clip": [
+"Händelsen från {camera} kl. {time} raderas från den här servern med sin bild.",
+"5e5a99fb"
+],
+"events.delete_body_stays": [
+"Det går inte att ångra. Inspelningarna på tidslinjen finns kvar, och så gör kopior som redan gjorts till en annan mapp.",
+"c682a694"
+],
+"events.delete_failed": [
+"Händelsen gick inte att radera. Försök igen.",
+"db9f612b"
+],
+"events.delete_finishing": [
+"Händelsen håller fortfarande på att slutföras. Försök igen om en minut.",
+"f012a40b"
+],
+"events.delete_gone": [
+"Händelsen var redan raderad",
+"1c3a809d"
+],
+"events.delete_kept_refused": [
+"Händelsen behålls för alltid. Sluta behålla den först och radera den sedan.",
+"b69fc9b5"
+],
+"events.delete_kept_tip": [
+"Behålls för alltid: sluta behålla den först för att radera den",
+"61efd167"
+],
+"events.delete_not_allowed": [
+"Ditt konto får inte radera händelser.",
+"67d4a7a5"
+],
+"events.delete_tip": [
+"Radera den här händelsen, dess klipp och bild",
+"51ba2623"
+],
+"events.delete_title": [
+"Radera den här händelsen?",
+"55a25a03"
+],
+"events.deleted": [
+"Händelsen raderad",
+"4b87ed52"
+],
+"events.deleted_files_left": [
+"Händelsen är raderad, men några av dess filer gick inte att ta bort: {files}. Serverloggen säger varför.",
+"e2f51cc8"
+],
 "events.dot_tip": [
 "Blå prick: du har inte tittat på den här händelsen än",
 "99e897e1"
@@ -11107,8 +11171,8 @@
 "67443806"
 ],
 "help.admin_users_accounts_and_what": [
-"Konton och vad de får göra. Varje har en <b>roll</b>. En <b>tittare</b> ser livevideo, händelser och inspelningar. En <b>operatör</b> kan också göra de vardagliga saker som är ikryssade för dem: flytta PTZ-kameror, prata och spela in klipp, aktivera och avaktivera (och byta profil och pausa aviseringar), behålla händelser och markera dem, och ändra detekterings- och aviseringsinställningarna för sina kameror. Kryssa ur det någon inte ska få göra. En <b>administratör</b> kan göra allt, inklusive inställningar och användare. Tittare och operatörer kan begränsas till vissa kameror (ingen ikryssad = alla); en operatör styr då bara dem, och kan inte aktivera, avaktivera eller byta profil (de ändrar alla kameror). Att göra någon till operatör, eller ge en fler rättigheter, kräver ditt eget lösenord, och varje ändring en operatör gör på en kamera rapporteras till administratörerna. En <b>inloggningskod</b> låter en enhet logga in en gång utan att skriva lösenordet (en användning, 10 minuter). Det måste alltid finnas minst en administratör.",
-"912bf410"
+"Konton och vad de får göra. Varje har en <b>roll</b>. En <b>tittare</b> ser livevideo, händelser och inspelningar. En <b>operatör</b> kan också göra de vardagliga saker som är ikryssade för dem: flytta PTZ-kameror, prata och spela in klipp, aktivera och avaktivera (och byta profil och pausa aviseringar), behålla händelser och markera dem, och ändra detekterings- och aviseringsinställningarna för sina kameror. Kryssa ur det någon inte ska få göra. Tre rättigheter är av tills du kryssar i dem: att låta en kameras <b>siren</b> ljuda, att <b>starta om</b> en kamera och att <b>radera händelser</b>. En <b>administratör</b> kan göra allt, inklusive inställningar och användare. Tittare och operatörer kan begränsas till vissa kameror (ingen ikryssad = alla); en operatör styr då bara dem, och kan inte aktivera, avaktivera eller byta profil (de ändrar alla kameror). Att göra någon till operatör, eller ge en fler rättigheter, kräver ditt eget lösenord, och varje ändring en operatör gör på en kamera, och varje händelse en operatör raderar, rapporteras till administratörerna. En <b>inloggningskod</b> låter en enhet logga in en gång utan att skriva lösenordet (en användning, 10 minuter). Det måste alltid finnas minst en administratör.",
+"36d121e1"
 ],
 "help.admin_users_title": [
 "Användare",

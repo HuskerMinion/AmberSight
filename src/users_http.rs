@@ -113,13 +113,14 @@ pub struct PermsReq {
     lights: Option<bool>,
     siren: Option<bool>,
     reboot: Option<bool>,
+    delete_events: Option<bool>,
 }
 
 impl From<PermsReq> for crate::config::OperatorPerms {
     fn from(p: PermsReq) -> Self {
         let on = |x: Option<bool>| x.unwrap_or(true);
-        // (The siren and restarting cameras are off unless asked for.)
-        crate::config::OperatorPerms { ptz: on(p.ptz), talk_clip: on(p.talk_clip), arm: on(p.arm), events: on(p.events), camera_detection: on(p.camera_detection), lights: on(p.lights), siren: p.siren.unwrap_or(false), reboot: p.reboot.unwrap_or(false) }
+        // (The siren, restarting cameras and deleting events are off unless asked for.)
+        crate::config::OperatorPerms { ptz: on(p.ptz), talk_clip: on(p.talk_clip), arm: on(p.arm), events: on(p.events), camera_detection: on(p.camera_detection), lights: on(p.lights), siren: p.siren.unwrap_or(false), reboot: p.reboot.unwrap_or(false), delete_events: p.delete_events.unwrap_or(false) }
     }
 }
 
@@ -213,7 +214,14 @@ fn operator_gain(cfg: &crate::config::Config, name: &str, w: &Wanted, disabled: 
     let target = cfg.server.users.iter().find(|u| u.username.trim() == name);
     let was_admin = legacy || target.is_some_and(|u| u.admin);
     let was_op = !legacy && target.is_some_and(|u| u.is_operator());
-    // Making an admin is needs_my_proof's; an admin made an operator has less.
+    // A disabled account left enabled and an operator, whatever it was before
+    // (a disabled admin made an enabled operator too): a way back in.
+    let was_disabled = !legacy && target.is_some_and(|u| u.disabled);
+    let ends_op = !w.admin.unwrap_or(was_admin) && w.operator.unwrap_or(was_op && !was_admin);
+    if was_disabled && disabled == Some(false) && ends_op && was_admin {
+        return OperatorGain::Enabled;
+    }
+    // Making an admin is needs_my_proof's; an enabled admin made an operator has less.
     if w.admin.unwrap_or(was_admin) || was_admin {
         return OperatorGain::None;
     }
@@ -225,7 +233,7 @@ fn operator_gain(cfg: &crate::config::Config, name: &str, w: &Wanted, disabled: 
     }
     let old = target.map(|u| u.perms).unwrap_or_default();
     let new = w.perms.unwrap_or(old);
-    let gained = (new.ptz && !old.ptz) || (new.talk_clip && !old.talk_clip) || (new.arm && !old.arm) || (new.events && !old.events) || (new.camera_detection && !old.camera_detection) || (new.lights && !old.lights) || (new.siren && !old.siren) || (new.reboot && !old.reboot);
+    let gained = (new.ptz && !old.ptz) || (new.talk_clip && !old.talk_clip) || (new.arm && !old.arm) || (new.events && !old.events) || (new.camera_detection && !old.camera_detection) || (new.lights && !old.lights) || (new.siren && !old.siren) || (new.reboot && !old.reboot) || (new.delete_events && !old.delete_events);
     // More cameras: limits taken away, or a camera added to them.
     let old_cams = target.map(|u| u.cameras.clone()).unwrap_or_default();
     let wider = w.cameras.as_ref().is_some_and(|c| (c.is_empty() && !old_cams.is_empty()) || (!old_cams.is_empty() && c.iter().any(|x| !old_cams.contains(x))));
@@ -862,7 +870,7 @@ mod tests {
         };
         let needs = |name: &str, x: Wanted, disabled: Option<bool>| needs_proof(&cfg, "boss", name, &x, false, disabled);
         let no_arm = Some(OperatorPerms { arm: false, ..Default::default() });
-        let none = Some(OperatorPerms { ptz: false, talk_clip: false, arm: false, events: false, camera_detection: false, lights: false, siren: false, reboot: false });
+        let none = Some(OperatorPerms { ptz: false, talk_clip: false, arm: false, events: false, camera_detection: false, lights: false, siren: false, reboot: false, delete_events: false });
         assert!(needs("new", w(Some("operator"), None, None), None), "a new operator");
         assert!(needs("new", w(Some("operator"), None, none), None), "even with no rights: it is made an operator");
         assert!(needs("view", w(Some("operator"), None, None), None), "a viewer made an operator");
@@ -884,6 +892,24 @@ mod tests {
         assert!(!needs("lim", cams(&["Porch"]), None), "the same");
         assert!(needs("lim", cams(&["Porch", "Gate"]), None), "one more");
         assert!(needs("lim", cams(&[]), None), "all of them");
+        // A disabled account left enabled and an operator, whatever it was before.
+        let off: crate::config::Config = toml::from_str(
+            "[[server.users]]\nusername = \"boss\"\npassword = \"x\"\n\
+             [[server.users]]\nusername = \"adm2\"\npassword = \"x\"\ndisabled = true\n\
+             [[server.users]]\nusername = \"vwoff\"\npassword = \"x\"\nadmin = false\ndisabled = true\n",
+        )
+        .unwrap();
+        let off_needs = |name: &str, x: Wanted, disabled: Option<bool>| needs_proof(&off, "boss", name, &x, false, disabled);
+        assert!(off_needs("adm2", w(Some("operator"), None, Some(OperatorPerms::default())), Some(false)), "a disabled admin made an enabled operator");
+        assert!(off_needs("adm2", w(Some("operator"), None, none), Some(false)), "even with no rights");
+        assert_eq!(super::operator_gain(&off, "adm2", &w(Some("operator"), None, None), Some(false)), super::OperatorGain::Enabled);
+        assert!(off_needs("vwoff", w(Some("operator"), None, None), Some(false)), "a disabled viewer made an enabled operator");
+        assert!(off_needs("adm2", w(Some("admin"), None, None), Some(false)), "a disabled admin enabled as an admin");
+        assert!(off_needs("adm2", w(None, None, None), Some(false)), "a disabled admin enabled");
+        assert!(!off_needs("adm2", w(Some("operator"), None, None), None), "made an operator, still disabled");
+        assert!(!off_needs("adm2", w(Some("operator"), None, None), Some(true)), "made an operator and kept disabled");
+        assert!(!off_needs("adm2", w(Some("viewer"), None, None), Some(false)), "enabled as a viewer");
+        assert!(!off_needs("adm2", w(None, Some(false), None), Some(false)), "an older page: enabled, no longer an admin, a viewer");
         assert_eq!(super::operator_gain(&cfg, "opoff", &w(None, None, None), Some(false)), super::OperatorGain::Enabled);
         assert_eq!(super::operator_gain(&cfg, "op", &w(None, None, Some(OperatorPerms::default())), None), super::OperatorGain::More);
         // A server with no accounts: nothing to prove.

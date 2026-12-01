@@ -112,11 +112,15 @@ pub struct OperatorPerms {
     /// camera is offline for a minute or so and its recording has a gap.
     #[serde(default = "no")]
     pub reboot: bool,
+    /// Delete an event of a camera they may see, with its clip and picture.
+    /// Off unless an admin turns it on (keeping an event does not stop it).
+    #[serde(default = "no")]
+    pub delete_events: bool,
 }
 
 impl Default for OperatorPerms {
     fn default() -> Self {
-        OperatorPerms { ptz: true, talk_clip: true, arm: true, events: true, camera_detection: true, lights: true, siren: false, reboot: false }
+        OperatorPerms { ptz: true, talk_clip: true, arm: true, events: true, camera_detection: true, lights: true, siren: false, reboot: false, delete_events: false }
     }
 }
 
@@ -142,8 +146,8 @@ pub fn account_warnings(text: &str) -> Vec<String> {
             Some(r) => out.push(format!("account {name} has role = \"{r}\", which is not one: it is a viewer (the role can be \"operator\")")),
         }
         if let Some(p) = u.get("perms").and_then(|x| x.as_table()) {
-            for k in p.keys().filter(|k| !matches!(k.as_str(), "ptz" | "talk_clip" | "arm" | "events" | "camera_detection" | "lights" | "siren" | "reboot")) {
-                out.push(format!("account {name}: \"{k}\" in perms is not a right (ptz, talk_clip, arm, events, camera_detection, lights, siren, reboot); it does nothing"));
+            for k in p.keys().filter(|k| !matches!(k.as_str(), "ptz" | "talk_clip" | "arm" | "events" | "camera_detection" | "lights" | "siren" | "reboot" | "delete_events")) {
+                out.push(format!("account {name}: \"{k}\" in perms is not a right (ptz, talk_clip, arm, events, camera_detection, lights, siren, reboot, delete_events); it does nothing"));
             }
         }
     }

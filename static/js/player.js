@@ -47,8 +47,9 @@ export function liveStream(info, q) {
 // Plays /api/live/:id/ws?q=main|sub (a WebSocket carrying fragmented MP4) into <video>.
 // A WebSocket, not a streaming fetch: browsers allow only six HTTP connections per
 // server, and a grid of streams would take them all and stall every other request.
-// onFallback() is called when MSE playback is impossible (unsupported codec, stream
-// not running) on the first attempt. Authentication is the session cookie, which the
+// onFallback(why) is called when MSE playback is impossible on the first attempt:
+// why 'unplayable' (this browser cannot play the stream: trying again cannot help) or
+// 'unavailable' (the stream did not start: camera not ready, connection dropped). Authentication is the session cookie, which the
 // WebSocket handshake carries.
 export function startLive(video, camId, q, onFallback) {
   const st = { stopped: false, ctrl: null, url: null, first: true, tries: 0, cur: null, now: false, errs: 0, lastErr: 0, wait: 0, ac: null };
@@ -93,7 +94,13 @@ export function startLive(video, camId, q, onFallback) {
     if (noAudio) badAudio.add(key);
     if (noAudio && !video.muted) window.dispatchEvent(new CustomEvent('ambersight:nosound', { detail: { cam: camId } }));
     const mime = quiet ? s.video_mime : (s && s.mime);
-    if (!s || !MSEClass || !MSEClass.isTypeSupported(mime)) return st.first ? 'fallback' : 'retry';
+    // (A stream still starting may say no codecs yet: that is not one this browser cannot play.)
+    const hasMime = !!(mime && !/codecs="\s*"/.test(mime));
+    if (!s || !MSEClass || !hasMime || !MSEClass.isTypeSupported(mime)) {
+      st.why = !MSEClass || (s && hasMime) ? 'unplayable' : 'unavailable';
+      return st.first ? 'fallback' : 'retry';
+    }
+    st.why = 'unavailable';
     camStep(camId, 'info', { q: wq, size: s.width ? s.width + 'x' + s.height : '?' });
     if (s.width && s.height) video.style.aspectRatio = s.width + ' / ' + s.height;
     const ms = new MSEClass();
@@ -102,7 +109,12 @@ export function startLive(video, camId, q, onFallback) {
     video.src = st.url;
     await new Promise(res => ms.addEventListener('sourceopen', res, { once: true }));
     if (st.stopped) return 'stop';
-    const sb = ms.addSourceBuffer(mime);
+    let sb;
+    try { sb = ms.addSourceBuffer(mime); } catch (e) {
+      // The browser said it plays this type, then would not take it: trying again cannot help.
+      if (e && e.name === 'NotSupportedError') { st.why = 'unplayable'; return st.first ? 'fallback' : 'retry'; }
+      throw e;
+    }
     const queue = [];
     let gotData = false;
     const sock = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/live/' + camId + '/ws?q=' + wq + (quiet ? '&audio=0' : ''));
@@ -124,6 +136,9 @@ export function startLive(video, camId, q, onFallback) {
       if (!quiet && s.audio && s.video_mime && (code === 3 || code === 4 || again)) {
         badAudio.add(key); st.now = true;
         window.dispatchEvent(new CustomEvent('ambersight:nosound', { detail: { cam: camId } }));
+      } else if (st.first && !gotData && code === 4) {
+        // The first try, before anything played: this browser cannot decode the stream.
+        st.why = 'unplayable';
       } else {
         // Anything else (the picture-only stream failing too, a server without picture-only
         // streams): try again, waiting longer each time it fails again soon after.
@@ -241,7 +256,7 @@ export function startLive(video, camId, q, onFallback) {
         if (queue.length > 500) sock.close();   // consumer far behind: reconnect
       };
       sock.onerror = () => {};
-      sock.onclose = () => resolve(st.stopped ? 'stop' : (!any && st.first && !st.now ? 'fallback' : 'retry'));
+      sock.onclose = () => resolve(st.stopped ? 'stop' : ((!any || st.why === 'unplayable') && st.first && !st.now ? 'fallback' : 'retry'));
     });
   }
   (async () => {
@@ -255,7 +270,7 @@ export function startLive(video, camId, q, onFallback) {
       if (st.now && r === 'retry') { st.now = false; st.tries = 0; continue; }
       if (r === 'waking') { await sleep(1000); continue; }
       if (r === 'retry' && st.first && st.tries >= 3) r = 'fallback';
-      if (r === 'fallback') { video.removeAttribute('src'); onFallback(); return; }
+      if (r === 'fallback') { video.removeAttribute('src'); onFallback(st.why || 'unavailable'); return; }
       const pause = Math.max(Math.min(10000, 500 * Math.pow(2, st.tries++)), st.wait);
       st.wait = 0;
       await sleep(pause);
@@ -269,7 +284,39 @@ export function startLive(video, camId, q, onFallback) {
 // already decoded for motion detection), so a grid of many cameras stays light
 // for the browser and costs the server nothing extra. Reconnects by itself.
 export function startJpeg(img, camId) {
-  const st = { stopped: false, sock: null, url: null, pending: null, tries: 0, timer: 0 };
+  // Each frame is decoded off screen and only then shown: setting a frame still
+  // being decoded straight on the picture blanks it on slower browsers (a TV
+  // stick's flickered on every frame, issue #20). One decode at a time; frames
+  // arriving meanwhile replace each other, so a slow device shows fewer frames
+  // instead of falling behind.
+  const st = { stopped: false, sock: null, url: null, busy: false, next: null, tries: 0, timer: 0, guard: 0, decoding: null };
+  // A frame whose decode neither ends nor fails in this long is given up (a browser
+  // that never settles it must not stop the picture for good).
+  const DECODE_MAX_MS = 3000;
+  const show = (blob) => {
+    st.busy = true;
+    const url = URL.createObjectURL(blob);
+    st.decoding = url;
+    let pre = new Image();
+    const ready = new Promise((res, rej) => { pre.onload = res; pre.onerror = rej; });
+    const late = new Promise((res, rej) => { st.guard = setTimeout(() => rej(new Error('decode timeout')), DECODE_MAX_MS); });
+    pre.src = url;
+    Promise.race([pre.decode ? pre.decode().catch(() => ready) : ready, late]).then(() => {
+      if (st.stopped) return;
+      img.src = url;
+      if (st.url) URL.revokeObjectURL(st.url);
+      st.url = url;
+      markFirstFrame(); camStep(camId, 'jpeg');
+    }, () => { URL.revokeObjectURL(url); }).finally(() => {
+      clearTimeout(st.guard); st.guard = 0;
+      if (st.decoding === url) st.decoding = null;
+      // (The off-screen copy is not needed any more: let it be freed.)
+      pre.onload = pre.onerror = null; pre.removeAttribute('src'); pre = null;
+      st.busy = false;
+      if (st.stopped || !st.next) return;
+      const b = st.next; st.next = null; show(b);
+    });
+  };
   const open = () => {
     if (st.stopped) return;
     const sock = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/live/' + camId + '/jpeg?fps=6');
@@ -278,21 +325,17 @@ export function startJpeg(img, camId) {
     sock.onmessage = (m) => {
       if (st.stopped) return;
       st.tries = 0;
-      const url = URL.createObjectURL(m.data);
-      // (A frame still loading when the next arrives is dropped and freed.)
-      if (st.pending) URL.revokeObjectURL(st.pending);
-      st.pending = url;
-      img.onload = () => { if (st.url && st.url !== url) URL.revokeObjectURL(st.url); st.url = url; if (st.pending === url) st.pending = null; markFirstFrame(); camStep(camId, 'jpeg'); };
-      img.src = url;
+      if (st.busy) st.next = m.data; else show(m.data);
     };
     sock.onerror = () => {};
     sock.onclose = () => { if (!st.stopped) st.timer = setTimeout(open, Math.min(10000, 500 * Math.pow(2, st.tries++))); };
   };
   open();
   return { stop() {
-    st.stopped = true; clearTimeout(st.timer);
+    st.stopped = true; clearTimeout(st.timer); clearTimeout(st.guard); st.next = null;
     if (st.sock) { try { st.sock.close(); } catch (e) { /* closed */ } }
     if (st.url) { URL.revokeObjectURL(st.url); st.url = null; }
-    if (st.pending) { URL.revokeObjectURL(st.pending); st.pending = null; }
+    // (A frame still being decoded: its URL too, also when its decode never settles.)
+    if (st.decoding) { URL.revokeObjectURL(st.decoding); st.decoding = null; }
   } };
 }

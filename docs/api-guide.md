@@ -51,6 +51,7 @@ All examples use the placeholder `https://nvr.example:8090`. 8090 is the default
 | GET | `/api/events` | viewer | Event (alert) list with filters and paging |
 | GET | `/api/events/:id/thumb` | viewer | Event thumbnail (JPEG) |
 | POST | `/api/events/:id/review` | **admin**, operator (`events`) | Mark an event a false alarm / OK, or clear the mark |
+| DELETE | `/api/events/:id` | **admin**, operator (`delete_events`) | Delete one event with its clip and picture (recordings stay) |
 | GET | `/api/clips/:id` | viewer | Event clip (MP4, Range supported) |
 | GET | `/api/timeline/events` | viewer | Compact event marks for a timeline |
 | GET | `/api/bookmarks` | viewer (their cameras) | Timeline bookmarks: moments with a note |
@@ -322,13 +323,13 @@ can do the same to notice that the server was updated, or ignore it.
 | `user` | Account name (`""` in open mode or when not signed in) |
 | `admin` | Admin rights (always `true` in open mode). Operators are `false`: an app that reads only this flag shows them a viewer's buttons, and everything still works for them as for a viewer |
 | `role` | `"viewer"`, `"operator"` or `"admin"` (`"admin"` in open mode); `null` when not signed in. Older servers do not send it: take `admin` then |
-| `perms` | **What this session may do now**, beyond watching, each `true` or `false`: `ptz`, `talk_clip`, `arm` (arming, disarming, profiles), `pause` (pausing a camera's notifications), `events`, `camera_detection`, `lights`, `siren`, `reboot` (restarting a camera). All `true` for an admin's session, all `false` for a viewer. They are the account's rights as they are now, less what this session cannot do: a camera-limited operator has `arm: false` (and `pause` as their right says); with a device token `talk_clip`, `camera_detection`, `siren` and `reboot` are `false`, because those never work with a token; `POST /api/clips/record` still works with a device token of the `"admin"` (control) scope when the account has the right, so do not hide a record-clip button on `talk_clip` alone for a token. Show a control only when its right is on; the server checks again either way. `null` when not signed in |
+| `perms` | **What this session may do now**, beyond watching, each `true` or `false`: `ptz`, `talk_clip`, `arm` (arming, disarming, profiles), `pause` (pausing a camera's notifications), `events`, `camera_detection`, `lights`, `siren`, `reboot` (restarting a camera), `delete_events` (deleting an event). All `true` for an admin's session, all `false` for a viewer. They are the account's rights as they are now, less what this session cannot do: a camera-limited operator has `arm: false` (and `pause` as their right says); with a device token `talk_clip`, `camera_detection`, `siren` and `reboot` are `false`, because those never work with a token; `POST /api/clips/record` still works with a device token of the `"admin"` (control) scope when the account has the right, so do not hide a record-clip button on `talk_clip` alone for a token. Show a control only when its right is on; the server checks again either way. `null` when not signed in |
 | `limited` | The account sees only some cameras (never for an admin) |
 | `auth_required` | `true` when the server has accounts |
 | `session_cookie` | Whether any `as_session` cookie arrived (for troubleshooting) |
 | `two_step_required` | The request had the right password in Basic, for an account that needs a device token instead |
 | `by_token` | The request was let in by a device token |
-| `features` | What this server can do, also before sign-in, e.g. `["caps", "operator", "event_copy"]`: `caps` = transcoding for players (see [Best quality on every device](#best-quality-on-every-device-caps)), `operator` = operator accounts, `event_copy` = event clips saved to a folder (`copy_events_*` camera settings, see section 6). `fit_recordings` = converted clips and playback carry their length in the MP4 header (mvhd, tkhd, mdhd and mvex/mehd), so players such as ExoPlayer show the right duration and position; older servers send 0 there. `alert_search` = `GET /api/smart/search` (section 5), `fit_download` = playback downloads made to fit the device (`download=1&caps`, section 6), `battery` = the `battery` field in `GET /api/cameras` (battery cameras behind a Reolink hub too, read while the camera is awake), `events_latest` = `GET /api/events?latest_per_camera=1` (the newest event per camera, section 5), `apple_plain_mp4` = to Apple's players (User-Agent `AppleCoreMedia`, or WebKit that is not Chrome or Android) a playback window or an event clip made from recordings is a plain MP4 (one `moov` with the whole sample table; converted answers stay fragmented), so AVFoundation starts without reading every fragment and long windows are fine, `alerts_ws` = notifications over `GET /api/alerts/ws` (section 5, Notifications over a WebSocket), `events_keyset` = keyset paging and the `cams` JSON camera list on `GET /api/events` (`after`, `before`, section 5), `alert_visits` / `alert_night` / `alert_sound` / `alert_popup` = the camera settings `alert_visit_secs` (one alert per visit), `alert_night` with `alert_labels_night` (other objects at night), `alert_sound` and `alert_popup` (see the changelog), `siren_sound` = `/api/cameras/:id/siren-sound` (a Reolink camera's own siren sound, section 4), `camera_reboot` = operators with the `reboot` right may restart a camera (`POST /api/cameras/:id/reboot`; older servers: admins only), `snapshot_no_wake` = `GET /api/snapshot/:id` never wakes a battery camera, a linked server's too: one asleep on an older linked server gets a 503 with `x-camera-asleep: 1` instead of a picture (older servers wake it for every picture request). Names may be added; ignore ones you do not know. Test for a feature here, not by the version string. |
+| `features` | What this server can do, also before sign-in, e.g. `["caps", "operator", "event_copy"]`: `caps` = transcoding for players (see [Best quality on every device](#best-quality-on-every-device-caps)), `operator` = operator accounts, `event_copy` = event clips saved to a folder (`copy_events_*` camera settings, see section 6). `fit_recordings` = converted clips and playback carry their length in the MP4 header (mvhd, tkhd, mdhd and mvex/mehd), so players such as ExoPlayer show the right duration and position; older servers send 0 there. `alert_search` = `GET /api/smart/search` (section 5), `fit_download` = playback downloads made to fit the device (`download=1&caps`, section 6), `battery` = the `battery` field in `GET /api/cameras` (battery cameras behind a Reolink hub too, read while the camera is awake), `events_latest` = `GET /api/events?latest_per_camera=1` (the newest event per camera, section 5), `apple_plain_mp4` = to Apple's players (User-Agent `AppleCoreMedia`, or WebKit that is not Chrome or Android) a playback window or an event clip made from recordings is a plain MP4 (one `moov` with the whole sample table; converted answers stay fragmented), so AVFoundation starts without reading every fragment and long windows are fine, `alerts_ws` = notifications over `GET /api/alerts/ws` (section 5, Notifications over a WebSocket), `events_keyset` = keyset paging and the `cams` JSON camera list on `GET /api/events` (`after`, `before`, section 5), `alert_visits` / `alert_night` / `alert_sound` / `alert_popup` = the camera settings `alert_visit_secs` (one alert per visit), `alert_night` with `alert_labels_night` (other objects at night), `alert_sound` and `alert_popup` (see the changelog), `siren_sound` = `/api/cameras/:id/siren-sound` (a Reolink camera's own siren sound, section 4), `camera_reboot` = operators with the `reboot` right may restart a camera (`POST /api/cameras/:id/reboot`; older servers: admins only), `event_delete` = `DELETE /api/events/:id` (one event deleted by hand, section 5), `snapshot_no_wake` = `GET /api/snapshot/:id` never wakes a battery camera, a linked server's too: one asleep on an older linked server gets a 503 with `x-camera-asleep: 1` instead of a picture (older servers wake it for every picture request). Names may be added; ignore ones you do not know. Test for a feature here, not by the version string. |
 
 ### Password sign-in: `POST /api/login`
 
@@ -622,7 +623,7 @@ gets **403** `sign in with a password for this`.
 | Scope | Allowed |
 |---|---|
 | `"viewer"` (default) | `GET`: `/api/cameras`, `/status`, `/live/:id` and `/live/:id/info`, `/stream`, `/ws`, `/jpeg`, `/snapshot/:id`, `/events`, `/events/:id/thumb`, `/timeline/events`, `/bookmarks`, `/clips`, `/clips/:id`, `/recordings`, `/playback`, `/playback/picture`, `/seek`, `/still`, `/preview`, `/filmstrip`, `/smart/search`, `/smart/pic/:pic`. `POST`: `/cameras/:id/wake`, `/signals`. Also RTSP. |
-| `"admin"` (only for an admin or operator account; "day-to-day control") | All of the above except RTSP, plus `POST`: `/shield`, `/profile`, `/cameras/:id/ptz` (moves and go-to-preset; **403** for `set_preset`, `remove_preset` and `tour`), `/cameras/:id/ptz/aim`, `/cameras/:id/pause`, `/clips/record`, `/events/:id/review`, `/events/:id/protect`. `GET`: `/profiles`, `/cameras/:id/ptz/presets`, `/cameras/:id/ptz/caps`. A token holds a profile or a pause for 24 hours at most, whatever it asks. Admins get a system alert when a token disarms, pauses or sets a profile, and the audit log names the token. An operator's token can do only what the operator's rights allow (**403** for the rest), on the operator's cameras. |
+| `"admin"` (only for an admin or operator account; "day-to-day control") | All of the above except RTSP, plus `POST`: `/shield`, `/profile`, `/cameras/:id/ptz` (moves and go-to-preset; **403** for `set_preset`, `remove_preset` and `tour`), `/cameras/:id/ptz/aim`, `/cameras/:id/pause`, `/clips/record`, `/events/:id/review`, `/events/:id/protect`; `DELETE /events/:id` (admins, and operators with the `delete_events` right, on their cameras). `GET`: `/profiles`, `/cameras/:id/ptz/presets`, `/cameras/:id/ptz/caps`. A token holds a profile or a pause for 24 hours at most, whatever it asks. Admins get a system alert when a token disarms, pauses or sets a profile, and the audit log names the token. An operator's token can do only what the operator's rights allow (**403** for the rest), on the operator's cameras. |
 
 `GET /api/whoami` also answers a token (`"by_token": true`).
 
@@ -762,7 +763,7 @@ with a valid session cookie is never blocked.
 | **Viewer** (non-admin) | All `GET` endpoints in this guide. The only writes allowed are waking a camera (`POST /api/cameras/:id/wake`), opening a linked server (`POST /api/links/:id/open`), reporting and removing their own phones' presence (`POST /api/presence`, `DELETE /api/presence/:device_id`), turning notifications on and off for their own devices and sending them a test (`POST /api/push/subscribe`, `POST /api/push/unsubscribe`, `POST /api/push/test`), sending a signal (`POST /api/signals`), and a few personal-settings endpoints. Every other `POST`/`PUT`/`DELETE`, including PTZ moves, arm/disarm, profile switching, alert pause and manual record, returns **403** `admin access required for changes`. Admin-only reads (settings, logs, health, users, faces, ...) return **403** `admin access required`. Talk (two-way audio) is for admins and operators. |
 
 **Operators.** An operator account is a viewer with rights, each on unless an admin turns it off,
-except `siren` and `reboot`, which are off unless an admin turns them on (`GET /api/whoami` `perms`):
+except `siren`, `reboot` and `delete_events`, which are off unless an admin turns them on (`GET /api/whoami` `perms`):
 
 | Right | Allows |
 |---|---|
@@ -773,7 +774,11 @@ except `siren` and `reboot`, which are off unless an admin turns them on (`GET /
 | `lights` | `POST /api/cameras/:id/controls` `light_on`, `light_off`, `siren_stop` |
 | `siren` | `POST /api/cameras/:id/controls` `siren` and `siren_stop`. **Off** unless an admin turns it on; never with a device token (`perms.siren` is then `false`) |
 | `reboot` | `POST /api/cameras/:id/reboot` for a camera the account may see. **Off** unless an admin turns it on (the camera is offline for a minute or two and records nothing meanwhile); never with a device token (`perms.reboot` is then `false`). `POST /api/cameras/:id/powercycle` stays admin only |
+| `delete_events` | `DELETE /api/events/:id` for an event of a camera the account may see. **Off** unless an admin turns it on. A device token with control rights may use it |
 | `camera_detection` | `PUT /api/cameras/:id` changing only these fields: `motion`, `sensitivity`, `min_object`, `max_object`, `contrast`, `min_travel`, `min_frames`, `break_time`, `motion_algorithm`, `schedule`, `zones`, `ignore_zones`, `zone_polys`, `ignore_polys`, `named_zones`, `alerts`, `alert_interval`, `alert_schedule`, `alert_labels`, `alert_visit_secs`, `alert_night`, `alert_labels_night`, `alert_sound`, `alert_popup`, `alert_ignore_polys`, `alert_priority`, `no_motion_minutes`, `no_motion_schedule`, `audio_trigger`, `audio_margin_db`, `audio_min_db`, `audio_sounds`, `ai`, `ai_labels`, `ai_min_score`, `ai_ignore_parked`, `ai_strict`, `ai_hide_unconfirmed`, `ai_confirm_camera`. Any other field sent with a different value than it has gets **403** `{"error": "only an admin can change these settings of a camera: url, ...", "fields": [...]}` and nothing is saved (the same value sent back is fine, but **send only the fields you change**: some values `GET /api/cameras` shows, such as `url` or the live `motion` flag, are not the stored ones). Also refused: turning `motion` off on a camera that records only on motion (**403**); a change that would restart the camera when operators' changes restarted it 3 times in the last 10 minutes (**429**, with `retry_after` in seconds; admins are told once); and **409** when the camera's settings changed while the request was checked (load and send again). A camera of a linked server: **403**. Every operator change is reported to admins (one message per camera every few minutes, naming the changed settings in plain words), as is marking an event "not a <object>"; the audit log names the fields. |
+
+A device token follows its account's rights as they are now: a right given later also works on
+tokens made earlier, and a right taken away stops working on them at once.
 
 A change a right does not cover gets **403** `this account may not do that: an admin can allow it in
 Settings, Users`; anything else an admin does gets **403** as for a viewer. Operators read what
@@ -1849,6 +1854,58 @@ Sending `"false_alarm"` again with another `label` adds that one. `"ok"` or `nul
 event's marks back. A label that is not a plain object name is **400**. Each mark is written to
 the audit log.
 
+### `DELETE /api/events/:id` (admin, operator with `delete_events`)
+
+Operators need the `delete_events` right, which is off unless an admin turns it on. An operator who has
+it and the `events` right can stop keeping an event and then delete it: keeping an event protects it from
+cleanup and from a delete by mistake, not from such an operator.
+
+Deletes one event for good: its row, its picture, its saved clip file (kept events and older
+recorders have one; other clips are cut from the recordings when played), the frames AI checked,
+its AI review, its search fingerprints, and the faces and plate readings seen in it (except faces
+someone named and readings of a known plate, as when retention deletes an event). The recordings
+stay: the timeline still plays that time. Also left as they are:
+
+- copies already made to the camera's copy folder (event copy);
+- copies already sent off-site, until those off-site snapshots are pruned;
+- notifications already sent, and digests that named the event;
+- MQTT's retained messages: `<prefix>/<camera>/snapshot` keeps the event's picture (and the
+  retained `objects`, `faces` and `plates` payloads what it saw) in Home Assistant and other
+  subscribers until the camera's next event replaces them.
+
+Admins, and operators with the `delete_events` right for events of their cameras; also with a
+device token made with the `"admin"` (control) scope by such an account. Viewers, operators without
+the right, display sessions, the demo account and other tokens get **403**, whether the event
+exists or not. An event of a camera the caller may not see is **404**, as if it did not exist.
+When an operator deletes an event, admins are told who deleted which camera's event and when (the
+first at once, more by the same operator gathered into one message every few minutes).
+Servers that have it list `event_delete` in `features`.
+
+A deleted event's AI review goes with it, so it no longer counts on the AI review page, in the
+noisy-camera suggestions or in the morning summary.
+
+| Answer | When |
+|---|---|
+| **200** `{"result": "deleted", "id": "porch-1762166380", "files_left": []}` | Deleted |
+| **404** `{"error": "no such event"}` | No such event (or a camera the caller may not see) |
+| **409** `{"error": "this event is kept (Keep forever): ...", "code": "kept"}` | The event is kept: unkeep it first (`POST /api/events/:id/protect` with `{"protect": false}`), then delete it |
+| **409** `{"error": "this event is still being finished: ...", "code": "finishing"}` | The event ended less than a minute ago, or is still being finished (its faces, plates and AI review may still be written; an event caught up from a battery camera's card too): try again in a minute |
+| **400** `{"error": "bad event id"}` | Characters other than letters, digits, `_` and `-` |
+
+The row is deleted even when a file cannot be removed (no permission, a folder that cannot be
+reached): `files_left` then names those files (names only, no paths), and the server log says
+why. File paths come from the data folder and the event id only, never from a path stored with the
+event: a clip path an older recorder stored outside the clips folder is not removed and is named in
+`files_left` instead. A link in the data folder is removed itself, never what it points to.
+A leftover picture or clip file in the data folder has no event any more: the regular folder sweep
+(every 6 hours) removes it once it is older than the retention age; leftover AI frames go within
+the hour.
+
+Each deletion is written to the audit log (`GET /api/audit`): action `event deleted`, with the
+user, the address, and the event id, camera and time range in the detail. It is written as the
+row goes, also when the caller hung up before the answer came. Pages and apps that
+listed the event keep showing it until they load the list again; a `GET` of it is then **404**.
+
 ### `GET /api/events/:id/thumb`
 
 Returns a JPEG. 404 `no thumbnail`, or 400 `bad event id` if the id has characters other than
@@ -2846,7 +2903,8 @@ the others). A skipped notification is recorded in the event's AI review: `alert
 `notify_area` (inside an area that does not notify; never for doorbell presses, sounds or packages) or
 `notify_objects` ("Notify me for" objects), and `summary.kind` says the same. `paused`, `alert_window`
 and `alert_interval` say a pause, the camera's alert window or the alert interval held it back
-(`alert.sent` is false; `summary.kind` is `alerts_off`). Only notifications that were not held back count
+(`alert.sent` is false; `summary.kind` is `alerts_off`); with `alert_interval`, `alert.across` true means
+the pause across all cameras (`group_interval`) held it because another camera had just alerted. Only notifications that were not held back count
 in `sent` and in the AI review's `alerted`. The answer can be up to a minute old, unless a camera's
 notification settings or a "Not now" changed it. The morning summary carries a `notes` list with the same text.
 
@@ -3608,6 +3666,17 @@ GET  /api/playback?camera=Front%20Door&from=1762166380000&to=1762166980000
 ---
 
 ## 12. Changelog
+
+**New in 0.13.12**
+
+- `DELETE /api/events/:id` (admins, and operators with the new `delete_events` right, off by default): deletes one event with its picture, saved clip, AI review and
+  AI frames; recordings, copies in the copy folder, copies sent off-site (until pruned) and MQTT's
+  retained snapshot stay. **409** for a kept event (`code` `kept`) or one that ended less than a minute
+  ago (`code` `finishing`), **404** for one of a camera the caller may not see. `files_left` names files that could not be removed. Written to the
+  audit log as `event deleted`. Feature `event_delete`. See section 5.
+- AI review: `alert.why` `alert_interval` may come with `alert.across: true` when the pause across all
+  cameras (`[alerts] group_interval`) held the alert back because another camera had just alerted.
+  Without it, the camera's own alert interval held it.
 
 **New in 0.13.11**
 

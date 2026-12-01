@@ -3419,8 +3419,8 @@
 "80ce6718"
 ],
 "admin_system.all_operator_rights": [
-"Tous les droits d’opérateur, y compris la sirène et les redémarrages",
-"eb398022"
+"Tous les droits d’opérateur, y compris la sirène, les redémarrages et la suppression d’événements",
+"8de8ae89"
 ],
 "admin_system.all_users": [
 "Tous les utilisateurs",
@@ -3742,6 +3742,10 @@
 "Armer et désarmer, changer de profil, mettre en pause les notifications (un opérateur autorisé uniquement sur certaines caméras ne peut mettre en pause que celles-ci : l’armement et les profils varient selon chaque caméra).",
 "568e2c0b"
 ],
+"admin_system.perm_delete_events": [
+"Supprimer des événements avec leur clip et leur image (désactivé sauf si coché ; conserver un événement pour toujours ne l’empêche pas)",
+"f5f8a2c8"
+],
 "admin_system.perm_detection": [
 "Modifier les réglages de détection et d’alerte de leurs caméras (zones, sensibilité, IA, horaires d’alerte)",
 "165ac448"
@@ -3771,8 +3775,8 @@
 "7a52991b"
 ],
 "admin_system.perms_default": [
-"Coché par défaut, sauf la sirène et le redémarrage des caméras. Enregistrer des positions, les autres réglages, les utilisateurs et le stockage restent réservés aux admins.",
-"40166b02"
+"Coché par défaut, sauf la sirène, le redémarrage des caméras et la suppression d’événements. Enregistrer des positions, les autres réglages, les utilisateurs et le stockage restent réservés aux admins.",
+"17b95593"
 ],
 "admin_system.phone_signin": [
 "Connexion par téléphone",
@@ -4015,8 +4019,8 @@
 "1c08d4d9"
 ],
 "admin_system.usual_operator_rights": [
-"Droits d’opérateur habituels (pas de sirène, pas de redémarrage)",
-"6ce2cead"
+"Droits d’opérateur habituels (pas de sirène, pas de redémarrage, pas de suppression d’événements)",
+"7cd40e4b"
 ],
 "admin_system.watch_only": [
 "visionnage uniquement",
@@ -4497,6 +4501,10 @@
 "ai_review.reason_recent_alert": [
 "une alerte pour {name} venait d’être envoyée (le délai entre les alertes)",
 "44870f90"
+],
+"ai_review.reason_recent_alert_other": [
+"une autre caméra venait d’envoyer une alerte (le délai entre les alertes, toutes caméras confondues)",
+"cf4647ce"
 ],
 "ai_review.reason_visit": [
 "une alerte était déjà partie pour cette visite à {name} (une alerte par visite)",
@@ -10122,6 +10130,62 @@
 "Personnalisé",
 "9525b78e"
 ],
+"events.delete": [
+"Supprimer",
+"5797ea6a"
+],
+"events.delete_body": [
+"L’événement de {camera} à {time} est supprimé de ce serveur avec son clip ({len}) et son image.",
+"cd8e08a4"
+],
+"events.delete_body_no_clip": [
+"L’événement de {camera} à {time} est supprimé de ce serveur avec son image.",
+"5e5a99fb"
+],
+"events.delete_body_stays": [
+"Cette action est irréversible. Les enregistrements de la chronologie restent, ainsi que les copies déjà faites dans un autre dossier.",
+"c682a694"
+],
+"events.delete_failed": [
+"L’événement n’a pas pu être supprimé. Réessayez.",
+"db9f612b"
+],
+"events.delete_finishing": [
+"Cet événement est encore en cours de finalisation. Réessayez dans une minute.",
+"f012a40b"
+],
+"events.delete_gone": [
+"Cet événement était déjà supprimé",
+"1c3a809d"
+],
+"events.delete_kept_refused": [
+"Cet événement est conservé à jamais. Arrêtez d’abord de le conserver, puis supprimez-le.",
+"b69fc9b5"
+],
+"events.delete_kept_tip": [
+"Conservé à jamais : arrêtez d’abord de le conserver pour le supprimer",
+"61efd167"
+],
+"events.delete_not_allowed": [
+"Votre compte ne peut pas supprimer d’événements.",
+"67d4a7a5"
+],
+"events.delete_tip": [
+"Supprimer cet événement, son clip et son image",
+"51ba2623"
+],
+"events.delete_title": [
+"Supprimer cet événement ?",
+"55a25a03"
+],
+"events.deleted": [
+"Événement supprimé",
+"4b87ed52"
+],
+"events.deleted_files_left": [
+"L’événement est supprimé, mais certains de ses fichiers n’ont pas pu être retirés : {files}. Le journal du serveur indique pourquoi.",
+"e2f51cc8"
+],
 "events.dot_tip": [
 "Point bleu : vous n’avez pas encore consulté cet événement",
 "99e897e1"
@@ -11107,8 +11171,8 @@
 "67443806"
 ],
 "help.admin_users_accounts_and_what": [
-"Les comptes et leurs autorisations. Chacun possède un <b>rôle</b>. Un <b>visionneur</b> peut regarder le flux vidéo en direct, les événements et les enregistrements. Un <b>opérateur</b> peut également effectuer les actions précisées : déplacer les caméras PTZ, parler et enregistrer des clips, armer et désarmer (changer de profil et mettre les notifications en pause), conserver des événements et les marquer, et modifier les réglages de détection et d’alerte de ses caméras. Décochez ce qu’une personne ne doit pas faire. Un <b>administrateur</b> dispose de tous les droits, y compris les réglages et les utilisateurs. Les lecteurs et opérateurs peuvent être limités à certaines caméras (aucune sélection = toutes) ; dans ce cas, l’opérateur ne peut ni armer, ni désarmer, ni changer de profil (ces actions concernent toutes les caméras). Pour créer un opérateur ou lui accorder davantage de droits, il faut saisir votre propre mot de passe ; toute modification effectuée par un opérateur est signalée aux administrateurs. Un <b>code de connexion</b> permet à un appareil de se connecter une seule fois sans saisir de mot de passe (utilisation unique, durée de 10 minutes). Il doit toujours exister au moins un administrateur.",
-"912bf410"
+"Les comptes et leurs autorisations. Chacun possède un <b>rôle</b>. Un <b>visionneur</b> peut regarder le flux vidéo en direct, les événements et les enregistrements. Un <b>opérateur</b> peut également effectuer les actions précisées : déplacer les caméras PTZ, parler et enregistrer des clips, armer et désarmer (changer de profil et mettre les notifications en pause), conserver des événements et les marquer, et modifier les réglages de détection et d’alerte de ses caméras. Décochez ce qu’une personne ne doit pas faire. Trois droits restent désactivés tant que vous ne les cochez pas : faire retentir la <b>sirène</b> d’une caméra, <b>redémarrer</b> une caméra et <b>supprimer des événements</b>. Un <b>administrateur</b> dispose de tous les droits, y compris les réglages et les utilisateurs. Les lecteurs et opérateurs peuvent être limités à certaines caméras (aucune sélection = toutes) ; dans ce cas, l’opérateur ne peut ni armer, ni désarmer, ni changer de profil (ces actions concernent toutes les caméras). Pour créer un opérateur ou lui accorder davantage de droits, il faut saisir votre propre mot de passe ; toute modification effectuée par un opérateur sur une caméra, ainsi que tout événement qu’il supprime, est signalée aux administrateurs. Un <b>code de connexion</b> permet à un appareil de se connecter une seule fois sans saisir de mot de passe (utilisation unique, durée de 10 minutes). Il doit toujours exister au moins un administrateur.",
+"36d121e1"
 ],
 "help.admin_users_title": [
 "Utilisateurs",

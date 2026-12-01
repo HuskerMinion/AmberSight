@@ -297,21 +297,86 @@ function updateTile(c) {
 
 // Live pictures into `frame`: JPEG frames ('light'), or video ('sub' / 'main') falling back to
 // JPEG frames when the browser cannot play the stream. setMedia(el) is told each element shown.
+// A video stream that did not start (camera not ready yet) shows pictures meanwhile and
+// tries video again later, so the tile does not stay on pictures for good (issue #20); one
+// this browser cannot play stays on pictures. The video tried again plays unseen under the
+// pictures, which keep showing until it shows a frame; one that fails again goes quietly.
+// Tried after 1 minute, then 2, 4 and 8, then every 10 minutes.
+const TRIAL_MS = 30000;
+const VIDEO_RETRY_MS = [60000, 120000, 240000, 480000, 600000];
 function mountPlayer(frame, c, q, setMedia) {
-  const holder = { player: null, stop() { if (this.player) this.player.stop(); this.player = null; } };
+  // player: what is shown; trial: a video tried again, not shown yet.
+  const holder = {
+    player: null, trial: null, timer: 0, stopped: false,
+    stop() {
+      this.stopped = true;
+      clearTimeout(this.timer); this.timer = 0;
+      if (this.trial) { this.trial.stop(); this.trial = null; }
+      if (this.player) this.player.stop();
+      this.player = null;
+    },
+  };
+  let fails = 0;
   const jpeg = () => {
     const img = document.createElement('img');
-    img.className = 'dsp-media'; img.alt = c.name; img.decoding = 'async';
+    img.className = 'dsp-media'; img.alt = c.name;
     frame.appendChild(img);
     setMedia(img);
     holder.player = startJpeg(img, c.id);
+    return img;
   };
   if (q === 'light') { jpeg(); return holder; }
-  const v = document.createElement('video');
-  v.className = 'dsp-media'; v.muted = true; v.autoplay = true; v.playsInline = true;
-  frame.appendChild(v);
-  setMedia(v);
-  holder.player = startLive(v, c.id, q, () => { v.remove(); jpeg(); });
+  const later = (img) => {
+    if (holder.stopped) return;
+    const wait = VIDEO_RETRY_MS[Math.min(fails++, VIDEO_RETRY_MS.length - 1)];
+    holder.timer = setTimeout(() => { holder.timer = 0; video(img); }, wait);
+  };
+  // `img`: the pictures showing while a video is tried again (null: the first try).
+  const video = (img) => {
+    if (holder.stopped) return;
+    const v = document.createElement('video');
+    v.className = 'dsp-media'; v.muted = true; v.autoplay = true; v.playsInline = true;
+    if (img) v.classList.add('dsp-trial');
+    frame.appendChild(v);
+    if (!img) setMedia(v);
+    const p = startLive(v, c.id, q, (why) => {
+      v.remove();
+      if (holder.stopped) return;
+      if (img) {
+        // Failed again: the pictures stay, nothing changes on screen.
+        if (holder.trial === p) holder.trial = null;
+        p.stop();
+        if (why !== 'unplayable') later(img);
+        return;
+      }
+      const shown = jpeg();
+      if (why !== 'unplayable') later(shown);
+    });
+    if (!img) { holder.player = p; return; }
+    holder.trial = p;
+    // A try that shows no frame within 30 s (a camera asleep, a stalled stream, a
+    // browser that does not play hidden video) is given up like a failed one.
+    const giveUp = setTimeout(() => {
+      if (holder.stopped || holder.trial !== p) return;
+      holder.trial = null;
+      p.stop();
+      v.remove();
+      later(img);
+    }, TRIAL_MS);
+    v.addEventListener('playing', () => {
+      clearTimeout(giveUp);
+      if (holder.stopped || holder.trial !== p) return;
+      // Showing a frame: the video takes over from the pictures.
+      holder.trial = null;
+      if (holder.player) holder.player.stop();
+      holder.player = p;
+      img.remove();
+      v.classList.remove('dsp-trial');
+      setMedia(v);
+      fails = 0;
+    }, { once: true });
+  };
+  video(null);
   return holder;
 }
 

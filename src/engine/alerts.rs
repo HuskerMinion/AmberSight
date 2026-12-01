@@ -4,7 +4,8 @@ use super::*;
 #[derive(Default)]
 pub struct Throttle {
     per_camera: std::collections::HashMap<String, i64>,
-    last_any: Option<i64>,
+    /// The last alert of any camera: when, and which camera sent it.
+    last_any: Option<(i64, String)>,
     /// Alerts held back since the last one that went out (reported with it).
     pub held: u32,
     /// Each (camera, object type)'s visit, for alert_visit_secs: when the type
@@ -12,17 +13,46 @@ pub struct Throttle {
     visits: std::collections::HashMap<(String, String), (i64, bool)>,
 }
 
+/// What the alert interval says about an alert (Throttle::check).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Hold {
+    Go,
+    /// This camera alerted within its own interval.
+    Camera,
+    /// Another camera alerted within [alerts] group_interval.
+    Across,
+}
+
 impl Throttle {
     /// Whether an alert for `camera` at `now` (seconds) may go out; records it if so.
+    #[cfg(test)]
     pub fn allow(&mut self, camera: &str, now: i64, per_camera: u32, group: u32) -> bool {
+        self.check(camera, now, per_camera, group) == Hold::Go
+    }
+
+    /// Like `allow`, and which pause held it back: this camera's own, or the
+    /// one across all cameras (another camera alerted just before). The pause
+    /// across all cameras after this camera's own alert is its own.
+    pub fn check(&mut self, camera: &str, now: i64, per_camera: u32, group: u32) -> Hold {
         let recent = |last: Option<i64>, gap: u32| gap > 0 && last.is_some_and(|t| now - t < i64::from(gap));
-        if recent(self.per_camera.get(camera).copied(), per_camera) || recent(self.last_any, group) {
+        let held = if recent(self.per_camera.get(camera).copied(), per_camera) {
+            Hold::Camera
+        } else if recent(self.last_any.as_ref().map(|l| l.0), group) {
+            if self.last_any.as_ref().is_some_and(|l| l.1 == camera) {
+                Hold::Camera
+            } else {
+                Hold::Across
+            }
+        } else {
+            Hold::Go
+        };
+        if held != Hold::Go {
             self.held += 1;
-            return false;
+            return held;
         }
         self.per_camera.insert(camera.to_string(), now);
-        self.last_any = Some(now);
-        true
+        self.last_any = Some((now, camera.to_string()));
+        Hold::Go
     }
 }
 
@@ -237,10 +267,18 @@ impl Engine {
                 not_sent("alert_visit");
                 return;
             }
-            if over.is_none() && !super::packages::is_package_event(ev) && !zone_event && !th.allow(&ev.camera, chrono::Utc::now().timestamp(), per_camera, alerts.group_interval) {
-                tracing::debug!("alert for event {} on {} held back by the alert interval", ev.id, ev.camera);
+            let hold = if over.is_none() && !super::packages::is_package_event(ev) && !zone_event {
+                th.check(&ev.camera, chrono::Utc::now().timestamp(), per_camera, alerts.group_interval)
+            } else {
+                Hold::Go
+            };
+            if hold != Hold::Go {
+                tracing::debug!("alert for event {} on {} held back by the alert interval ({hold:?})", ev.id, ev.camera);
                 drop(th);
-                not_sent("alert_interval");
+                // (The AI review says which pause: "across" when another camera's alert used it.)
+                if let Err(e) = self.db.set_ai_review_alert_with(&ev.id, false, "alert_interval", hold == Hold::Across) {
+                    tracing::warn!("could not update the AI review of {}: {e:#}", ev.id);
+                }
                 return;
             }
             // (The visit has alerted only now that the alert goes out.)
@@ -537,6 +575,18 @@ mod tests {
         assert!(!t.allow("C", 19, 0, 20));
         assert!(t.allow("C", 20, 0, 20));
         assert_eq!(t.held, 2);
+    }
+
+    #[test]
+    fn the_group_gap_after_a_cameras_own_alert_is_its_own() {
+        use super::Hold;
+        let mut t = Throttle::default();
+        assert_eq!(t.check("A", 0, 0, 20), Hold::Go);
+        assert_eq!(t.check("A", 10, 0, 20), Hold::Camera, "A's own alert holds it");
+        assert_eq!(t.check("B", 10, 0, 20), Hold::Across, "another camera's alert holds B");
+        assert_eq!(t.check("B", 20, 0, 20), Hold::Go);
+        assert_eq!(t.check("A", 25, 0, 20), Hold::Across, "now B sent the last one");
+        assert_eq!(t.check("B", 25, 0, 20), Hold::Camera);
     }
 
     #[test]

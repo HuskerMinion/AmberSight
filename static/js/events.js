@@ -4,7 +4,7 @@
 
 import { t } from './i18n.js';
 import { renderVerdict, aiFrames } from './ai_review.js';
-import { $, state, api, esc, fmtTime, stillWaiting, openDlg, msgDlg, toast, lowQ, enc, topDlgOpen, overlayOpen, backLayer, overlaysChanged, afterOverlayClose, returnOnBack, viewOnlyNote, downloadUrl, speedOptions, applySpeed, safeRate, MAX_RATE, can, objName } from './core.js';
+import { $, state, api, esc, fmtTime, stillWaiting, openDlg, msgDlg, toast, lowQ, enc, topDlgOpen, overlayOpen, backLayer, overlaysChanged, afterOverlayClose, returnOnBack, viewOnlyNote, downloadUrl, speedOptions, applySpeed, safeRate, MAX_RATE, can, objName, confirmDialog, noteDlg } from './core.js';
 import { isActive, showTab } from './nav.js';
 import { openFullCam, closeFull, addOverlayText, paintOverlayText } from './live.js';
 import { burnTextSwitch, wireBurnText, burnTextQuery } from './export.js';
@@ -636,7 +636,9 @@ function paintActions(e) {
     (!can('events') ? '' : '<button type="button" class="btn fa' + (fa ? ' on' : '') + '" data-a="fa" aria-pressed="' + fa + '" title="' + (fa ? t('events.fa_on_tip', 'Marked as not a real alert. Click to undo (X)') : t('events.fa_tip', 'Nothing was there: mark as not a real alert (X)')) + '">' + ico('x') + '<span>' + t('events.not_a_real_alert', 'Not a real alert') + '</span></button>') +
     (!cam ? '' : '<button type="button" class="btn' + (cam.alerts_paused ? ' on' : '') + '" data-a="np" aria-pressed="' + !!cam.alerts_paused + '" title="' + (cam.alerts_paused ? t('events.np_on_tip', 'Notifications from this camera are paused; it is still recording. Click to resume.') : t('events.np_tip', 'Stop notifications from this camera for an hour. It keeps recording and detecting.')) + '">' + ico('belloff') + '<span>' + (cam.alerts_paused ? t('events.resume_notifications', 'Resume notifications') : t('events.pause_notifications', 'Pause notifications 1 h')) + '</span></button>') +
     (smartOn && classesOf(e).some(c => c === 'person' || c === 'vehicle') ? '<button type="button" class="btn" data-a="fw" title="' + t('events.follow_tip', 'Find this person or vehicle on other cameras around this time') + '">' + ico('person') + '<span>' + t('events.follow', 'Follow') + '</span></button>' : '') +
-    '<button type="button" class="btn" data-a="tl" title="' + t('events.timeline_tip', 'Play the recording around this event (Enter)') + '">' + ico('timeline') + '<span>' + t('events.open_timeline', 'Open on timeline') + '</span></button>';
+    '<button type="button" class="btn" data-a="tl" title="' + t('events.timeline_tip', 'Play the recording around this event (Enter)') + '">' + ico('timeline') + '<span>' + t('events.open_timeline', 'Open on timeline') + '</span></button>' +
+    // (Deleting: admins, and operators with the delete_events right; a kept event first has to be let go.)
+    (!(can('delete_events') && state.whoKnown) ? '' : '<button type="button" class="btn danger" data-a="del"' + (e.protect ? ' disabled' : '') + ' title="' + (e.protect ? t('events.delete_kept_tip', 'Kept forever: stop keeping it first to delete it') : t('events.delete_tip', 'Delete this event, its clip and its picture')) + '">' + ico('trash') + '<span>' + t('events.delete', 'Delete') + '</span></button>');
   // The download's option, under the buttons.
   if (e.clip) {
     a.insertAdjacentHTML('beforeend', '<div class="evp-burn">' + burnTextSwitch(true) + '</div>');
@@ -653,6 +655,39 @@ function paintActions(e) {
   if (fb) fb.onclick = () => toggleReview(e, 'false_alarm');
   a.querySelector('[data-a=ok]').onclick = () => toggleReview(e, 'ok');
   a.querySelector('[data-a=tl]').onclick = () => openOnTimeline(e);
+  const del = a.querySelector('[data-a=del]');
+  if (del) del.onclick = () => deleteEvent(e);
+}
+// Delete one event for good (admins, operators with the delete_events right): its clip and picture go, the recordings stay.
+async function deleteEvent(e) {
+  if (!can('delete_events') || !state.whoKnown || e.protect) return;
+  const cam = camOf(e);
+  const roll = cam ? (cam.pre_roll || 0) + (cam.post_roll || 0) : 0;
+  const len = fmtDur(Math.max(0, e.end - e.start) + roll);
+  const body = (e.clip
+    ? t('events.delete_body', 'The event from {camera} at {time} is deleted from this server with its clip ({len}) and its picture.', { camera: e.camera, time: fmtTime(e.start), len })
+    : t('events.delete_body_no_clip', 'The event from {camera} at {time} is deleted from this server with its picture.', { camera: e.camera, time: fmtTime(e.start) })) +
+    ' ' + t('events.delete_body_stays', 'This cannot be undone. Recordings on the timeline stay, and so do copies already made to another folder.');
+  if (!await confirmDialog({ title: t('events.delete_title', 'Delete this event?'), body, ok: t('events.delete', 'Delete'), danger: true })) return;
+  let r, gone = false;
+  try { r = await api('/api/events/' + enc(e.id), { method: 'DELETE' }); } catch (x) {
+    let code = '';
+    try { code = JSON.parse(x.body || '{}').code || ''; } catch (y) { /* not JSON */ }
+    if (x.status === 404) gone = true;   // deleted already (another page, another admin): it goes here too
+    else if (x.status === 409 && code === 'finishing') { msgDlg(t('events.delete_finishing', 'This event is still being finished. Try again in a minute.')); return; }
+    else if (x.status === 409) { e.protect = true; paintActions(e); msgDlg(t('events.delete_kept_refused', 'This event is kept forever. Stop keeping it first, then delete it.')); return; }
+    else { msgDlg(x.status === 403 ? t('events.delete_not_allowed', 'Your account may not delete events.') : t('events.delete_failed', 'The event could not be deleted. Try again.')); return; }
+  }
+  // Gone from the list, and the player closes.
+  const i = items.findIndex(x => x.id === e.id);
+  if (i >= 0) items.splice(i, 1);
+  byId.delete(e.id); checks.delete(e.id); rawIds.delete(e.id);
+  if (selId === e.id) { selId = ''; F.ev = ''; paintPlayer(null); writeHash(); }
+  lastRender = ''; render();
+  const left = (r && r.files_left) || [];
+  if (gone) toast(t('events.delete_gone', 'This event was already deleted'), { kind: 'ok', ms: 2500 });
+  else if (left.length) noteDlg(t('events.deleted_files_left', 'The event is deleted, but some of its files could not be removed: {files}. The server log says why.', { files: left.join(', ') }));
+  else toast(t('events.deleted', 'Event deleted'), { kind: 'ok', ms: 2500 });
 }
 // Share: the phone's share sheet where there is one, else the clip's link goes to the clipboard.
 // Phones share the video itself, so it reaches people who cannot sign in to this server. Fetching it

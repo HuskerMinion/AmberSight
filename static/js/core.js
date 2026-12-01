@@ -7,8 +7,9 @@ export const state = {
   signedIn: false,
   user: '',
   isAdmin: true,        // refined by /api/whoami
+  whoKnown: false,      // /api/whoami has answered (isAdmin and role are then real)
   role: 'admin',        // 'viewer' | 'operator' | 'admin' (from /api/whoami)
-  perms: null,          // an operator's rights (/api/whoami perms): { ptz, talk_clip, arm, events, camera_detection, lights, siren, reboot, ... }
+  perms: null,          // an operator's rights (/api/whoami perms): { ptz, talk_clip, arm, events, camera_detection, lights, siren, reboot, delete_events, ... }
   features: [],         // what the server can do (/api/whoami features)
   authRequired: false,  // false = open-LAN mode: no sign-in UI
   cams: [],             // last /api/cameras result
@@ -485,6 +486,11 @@ export function openDlg(title, html, small) {
 export function msgDlg(text) {
   const d = openDlg('AmberSight', '<div>' + esc(text) + '</div>', true);
   setTimeout(() => { if (d.parentNode) d.__close(); }, 6000);
+}
+// As msgDlg, but it stays until it is closed (something to read and act on).
+export function noteDlg(text) {
+  const d = openDlg('AmberSight', '<p class="cfm-body">' + esc(text) + '</p><div class="row cfm-row"><button type="button" class="primary" data-note-ok>' + esc(t('core.ok', 'OK')) + '</button></div>', true);
+  d.querySelector('[data-note-ok]').onclick = () => d.__close();
 }
 // Tabbed dialogs: give every pane the height of the tallest, so switching tabs does
 // not resize (and re-center) the window. Capped by the dialog's own max height.

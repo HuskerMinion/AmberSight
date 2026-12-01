@@ -818,10 +818,11 @@ fn placed_start(header: chrono::NaiveDateTime, offsets: &[Option<i64>], listed_m
 /// recording's address.
 fn set_clip_of_events(engine: &Engine, name: &str, start_s: i64, end_s: i64) {
     let q = crate::db::EventQuery { camera: Some(name.to_string()), since: Some(start_s - 120), until: Some(end_s + 30), limit: 8, ..Default::default() };
-    for mut ev in engine.db.query_events(&q).unwrap_or_default() {
+    for ev in engine.db.query_events(&q).unwrap_or_default() {
         if ev.clip.is_none() && ev.end >= start_s - 30 {
-            ev.clip = Some(format!("/api/clips/{}", ev.id));
-            if let Err(e) = engine.db.insert_event(&ev) {
+            // (Only the clip, of a row still there and still without one: an
+            // event deleted or kept meanwhile stays as it is now.)
+            if let Err(e) = engine.db.set_event_clip_if_none(&ev.id, &format!("/api/clips/{}", ev.id)) {
                 warn!("could not update event {}: {e:#}", ev.id);
             }
         }

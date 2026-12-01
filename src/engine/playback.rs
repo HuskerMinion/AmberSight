@@ -1135,10 +1135,11 @@ impl Engine {
         let cache = CACHE.get_or_init(Default::default);
         let key = (id.to_string(), part);
         let cached = || cache.lock().unwrap().iter().find(|(k, _)| *k == key).map(|(_, t)| (t.0, t.1.clone()));
+        // (The event first: one deleted by hand is not answered from the cache.)
+        let Some(ev) = self.db.get_event(id)? else { return Ok(None) };
         if let Some(t) = cached() {
             return Ok(Some(t));
         }
-        let Some(ev) = self.db.get_event(id)? else { return Ok(None) };
         let (from, to) = track_window(ev.start, ev.end);
         let parts = ((to - from + TRACK_PART_MS - 1) / TRACK_PART_MS) as u32;
         if part >= parts {

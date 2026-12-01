@@ -3419,8 +3419,8 @@
 "80ce6718"
 ],
 "admin_system.all_operator_rights": [
-"Alle operatorrechten, ook voor de sirene en herstarten",
-"eb398022"
+"Alle operatorrechten, ook voor de sirene, herstarten en gebeurtenissen verwijderen",
+"8de8ae89"
 ],
 "admin_system.all_users": [
 "Alle gebruikers",
@@ -3742,6 +3742,10 @@
 "Alarm in- en uitschakelen, profielen wisselen, notificaties pauzeren (een operator die tot enkele camera’s is beperkt, kan alleen de eigen camera’s pauzeren: in- en uitschakelen en profielen gelden voor alle camera’s)",
 "568e2c0b"
 ],
+"admin_system.perm_delete_events": [
+"Gebeurtenissen met hun clip en afbeelding verwijderen (uit tenzij je het aanvinkt; een gebeurtenis voor altijd bewaren houdt dit niet tegen)",
+"f5f8a2c8"
+],
 "admin_system.perm_detection": [
 "Detectie- en meldingsinstellingen van hun camera’s wijzigen (zones, gevoeligheid, AI, meldingstijden)",
 "165ac448"
@@ -3771,8 +3775,8 @@
 "7a52991b"
 ],
 "admin_system.perms_default": [
-"Standaard aangevinkt, behalve de sirene en camera's herstarten. Posities opslaan, andere instellingen, gebruikers en opslag blijven voor beheerders.",
-"40166b02"
+"Standaard aangevinkt, behalve de sirene, camera's herstarten en gebeurtenissen verwijderen. Posities opslaan, andere instellingen, gebruikers en opslag blijven voor beheerders.",
+"17b95593"
 ],
 "admin_system.phone_signin": [
 "Telefooninloggen",
@@ -4015,8 +4019,8 @@
 "1c08d4d9"
 ],
 "admin_system.usual_operator_rights": [
-"De gebruikelijke operatorrechten (geen sirene, geen herstarts)",
-"6ce2cead"
+"De gebruikelijke operatorrechten (geen sirene, geen herstarts, geen gebeurtenissen verwijderen)",
+"7cd40e4b"
 ],
 "admin_system.watch_only": [
 "alleen bekijken",
@@ -4497,6 +4501,10 @@
 "ai_review.reason_recent_alert": [
 "er was net een melding voor {name} verstuurd (de pauze tussen meldingen)",
 "44870f90"
+],
+"ai_review.reason_recent_alert_other": [
+"een andere camera had net een melding verstuurd (de pauze tussen meldingen over alle camera’s samen)",
+"cf4647ce"
 ],
 "ai_review.reason_visit": [
 "er was al een melding verstuurd voor dit bezoek bij {name} (één melding per bezoek)",
@@ -10122,6 +10130,62 @@
 "Aangepast",
 "9525b78e"
 ],
+"events.delete": [
+"Verwijderen",
+"5797ea6a"
+],
+"events.delete_body": [
+"De gebeurtenis van {camera} om {time} wordt met de clip ({len}) en de afbeelding van deze server verwijderd.",
+"cd8e08a4"
+],
+"events.delete_body_no_clip": [
+"De gebeurtenis van {camera} om {time} wordt met de afbeelding van deze server verwijderd.",
+"5e5a99fb"
+],
+"events.delete_body_stays": [
+"Dit kan niet ongedaan worden gemaakt. Opnamen op de tijdlijn blijven, net als kopieën die al naar een andere map zijn gemaakt.",
+"c682a694"
+],
+"events.delete_failed": [
+"De gebeurtenis kon niet worden verwijderd. Probeer het opnieuw.",
+"db9f612b"
+],
+"events.delete_finishing": [
+"Deze gebeurtenis wordt nog afgerond. Probeer het over een minuut opnieuw.",
+"f012a40b"
+],
+"events.delete_gone": [
+"Deze gebeurtenis was al verwijderd",
+"1c3a809d"
+],
+"events.delete_kept_refused": [
+"Deze gebeurtenis wordt voor altijd bewaard. Stop eerst met bewaren en verwijder haar dan.",
+"b69fc9b5"
+],
+"events.delete_kept_tip": [
+"Voor altijd bewaard: stop eerst met bewaren om het te verwijderen",
+"61efd167"
+],
+"events.delete_not_allowed": [
+"Je account mag geen gebeurtenissen verwijderen.",
+"67d4a7a5"
+],
+"events.delete_tip": [
+"Deze gebeurtenis, de clip en de afbeelding verwijderen",
+"51ba2623"
+],
+"events.delete_title": [
+"Deze gebeurtenis verwijderen?",
+"55a25a03"
+],
+"events.deleted": [
+"Gebeurtenis verwijderd",
+"4b87ed52"
+],
+"events.deleted_files_left": [
+"De gebeurtenis is verwijderd, maar sommige bestanden konden niet worden verwijderd: {files}. Het serverlogboek zegt waarom.",
+"e2f51cc8"
+],
 "events.dot_tip": [
 "Blauwe stip: je hebt deze gebeurtenis nog niet bekeken",
 "99e897e1"
@@ -11107,8 +11171,8 @@
 "67443806"
 ],
 "help.admin_users_accounts_and_what": [
-"Accounts en wat ze mogen doen. Elk heeft een <b>rol</b>. Een <b>kijker</b> bekijkt live video, gebeurtenissen en opnames. Een <b>operator</b> kan bovendien de dagelijkse taken uitvoeren: PTZ-camera’s bedienen, praten en clips opnemen, inschakelen en uitschakelen (en profielen wisselen en notificaties pauzeren), gebeurtenissen bewaren en markeren en de detectie- en meldingsinstellingen van camera’s aanpassen. Haal het vinkje weg voor dingen die iemand niet mag doen. Een <b>beheerder</b> mag alles, inclusief instellingen en gebruikers beheren. Kijkers en operators kunnen beperkt worden tot bepaalde camera’s (geen vinkje = allemaal); dan beheert een operator alleen die camera’s en kan hij niet inschakelen, uitschakelen of profielen wisselen (die gelden voor alle camera’s). Om een operator aan te maken of extra rechten te geven, moet je je eigen wachtwoord invoeren; elke wijziging die een operator aan een camera doet, wordt aan de beheerders gemeld. Met een <b>inlogcode</b> kan een apparaat één keer inloggen zonder wachtwoord te typen (één keer gebruiken, 10 minuten geldig). Er moet altijd minstens één beheerder zijn.",
-"912bf410"
+"Accounts en wat ze mogen doen. Elk heeft een <b>rol</b>. Een <b>kijker</b> bekijkt live video, gebeurtenissen en opnames. Een <b>operator</b> kan bovendien de dagelijkse taken uitvoeren: PTZ-camera’s bedienen, praten en clips opnemen, inschakelen en uitschakelen (en profielen wisselen en notificaties pauzeren), gebeurtenissen bewaren en markeren en de detectie- en meldingsinstellingen van camera’s aanpassen. Haal het vinkje weg voor dingen die iemand niet mag doen. Drie rechten staan uit tot je ze aanvinkt: de <b>sirene</b> van een camera laten afgaan, een camera <b>herstarten</b> en <b>gebeurtenissen verwijderen</b>. Een <b>beheerder</b> mag alles, inclusief instellingen en gebruikers beheren. Kijkers en operators kunnen beperkt worden tot bepaalde camera’s (geen vinkje = allemaal); dan beheert een operator alleen die camera’s en kan hij niet inschakelen, uitschakelen of profielen wisselen (die gelden voor alle camera’s). Om een operator aan te maken of extra rechten te geven, moet je je eigen wachtwoord invoeren; elke wijziging die een operator aan een camera doet, en elke gebeurtenis die een operator verwijdert, wordt aan de beheerders gemeld. Met een <b>inlogcode</b> kan een apparaat één keer inloggen zonder wachtwoord te typen (één keer gebruiken, 10 minuten geldig). Er moet altijd minstens één beheerder zijn.",
+"36d121e1"
 ],
 "help.admin_users_title": [
 "Gebruikers",

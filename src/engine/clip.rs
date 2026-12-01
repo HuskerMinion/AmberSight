@@ -46,15 +46,32 @@ impl Engine {
     }
 
     /// Write the event's clip to `clips/<id>.mp4` (if not there already) so
-    /// it survives the recordings being deleted. Returns the path.
+    /// it survives the recordings being deleted. Returns the path. For an
+    /// event already in the database (one being kept): the file stays only
+    /// while its row is still there, so an event deleted by hand while its
+    /// clip was written gets no clip back.
     pub fn save_clip_file(&self, ev: &Event) -> anyhow::Result<std::path::PathBuf> {
+        self.save_clip_file_as(ev, true)
+    }
+
+    /// As [`Engine::save_clip_file`], for an event still being finished, whose
+    /// row is written after this (an alert action that wants `{clip}`). A hand
+    /// delete waits until it is finished (`Engine::is_finalizing`).
+    pub fn save_new_clip_file(&self, ev: &Event) -> anyhow::Result<std::path::PathBuf> {
+        self.save_clip_file_as(ev, false)
+    }
+
+    fn save_clip_file_as(&self, ev: &Event, row_must_stay: bool) -> anyhow::Result<std::path::PathBuf> {
         let dest = self.clip_file_path(&ev.id);
         if dest.exists() {
             return Ok(dest);
         }
         match self.virtual_clip(ev)? {
             Some(clip) => {
-                clip.write_file(&dest)?;
+                let wanted = || !row_must_stay || !matches!(self.db.get_event(&ev.id), Ok(None));
+                if !clip.write_file_while(&dest, &wanted)? {
+                    anyhow::bail!("event {} was deleted meanwhile", ev.id);
+                }
                 Ok(dest)
             }
             None => anyhow::bail!("no recordings cover event {}", ev.id),
@@ -88,6 +105,8 @@ pub(super) fn finalize_event(
     thumbs_dir: &std::path::Path,
     card: Option<CardImport>,
 ) {
+    // (A hand delete waits until all of it is written; a card import comes here too.)
+    let _finishing = engine.finalizing(&format!("{}-{}", slug_name, start));
     // Recordings the index knows are finished, with their exact times
     // (recordings that just closed are indexed on their own thread: give
     // it a moment to catch up).
@@ -293,7 +312,8 @@ pub(super) fn finalize_event(
         .as_deref()
         .is_some_and(|c| c.contains("{clip}"));
     if native && wants_file {
-        if let Err(e) = engine.save_clip_file(&ev) {
+        // (Its row is written below: the file must not wait for it.)
+        if let Err(e) = engine.save_new_clip_file(&ev) {
             warn!("could not save clip for {id}: {e:#}");
         }
     }
@@ -663,5 +683,68 @@ mod tests {
         let files = vec![f("office_wyze-1794849248-seg000000.mp4", 500), f("office_wyze-1794849300123-seg000000.mp4", 510)];
         let got = select_segments(&files, "office_wyze", 10, 495, 505, 0, 0, 1000);
         assert_eq!(got, vec!["office_wyze-1794849248-seg000000.mp4", "office_wyze-1794849300123-seg000000.mp4"]);
+    }
+}
+
+#[cfg(test)]
+mod save_tests {
+    use super::*;
+    use crate::ingest::fmp4::{TrackInfo, TrackKind};
+    use crate::ingest::recorder::SegmentWriter;
+
+    /// An engine with its own data folder, 10 s recorded for camera "Clip
+    /// Test" (indexed), and an event in the middle of it (no row yet).
+    fn recorded(tag: &str) -> (Arc<Engine>, std::path::PathBuf, Event) {
+        let dir = std::env::temp_dir().join(format!("ambersight-clipsave-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("clips")).unwrap();
+        std::fs::create_dir_all(dir.join("rec")).unwrap();
+        let mut e = Engine::for_test(toml::from_str("[[cameras]]\nname = \"Clip Test\"\nurl = \"rtsp://192.168.1.20/s\"\n").unwrap());
+        Arc::get_mut(&mut e).unwrap().data_dir = dir.clone();
+        let mut entry = vec![0, 0, 0, 16];
+        entry.extend_from_slice(b"avc1");
+        entry.extend_from_slice(&[0; 8]);
+        let track = TrackInfo { kind: TrackKind::Video, timescale: 90000, sample_entry: entry, width: 64, height: 48 };
+        let mut w = SegmentWriter::new(&dir.join("rec"), "clip_test-1", vec![track], 3).unwrap();
+        for i in 0..100i64 {
+            w.push_video(i * 9000, vec![(i % 251) as u8; 40 + (i as usize % 7)], i % 10 == 0).unwrap();
+        }
+        w.finish().unwrap();
+        let segs = w.take_closed();
+        let t0 = segs[0].start_ms;
+        for s in &segs {
+            let name = s.path.file_name().unwrap().to_string_lossy().into_owned();
+            let row = crate::db::SegmentRow { path: format!("rec/{name}"), start_ms: s.start_ms, end_ms: s.end_ms, bytes: s.bytes as i64, video_frames: s.video_frames as i64, kind: "continuous".into(), folder: String::new() };
+            e.db.insert_segment(&slug("Clip Test"), &row).unwrap();
+        }
+        let start = t0 / 1000 + 3;
+        let ev = Event { id: format!("clip_test-{start}"), camera_id: 0, camera: "Clip Test".into(), start, end: start + 3, score: 0.5, clip: None, thumb: None, objects: vec![], protect: false };
+        (e, dir, ev)
+    }
+
+    #[test]
+    fn a_new_event_gets_its_clip_before_its_row_is_written() {
+        // An alert action that wants {clip} runs before the event's row is
+        // written: the file must be there for it.
+        let (e, dir, ev) = recorded("new");
+        assert!(e.db.get_event(&ev.id).unwrap().is_none());
+        let p = e.save_new_clip_file(&ev).unwrap();
+        assert_eq!(p, dir.join("clips").join(format!("{}.mp4", ev.id)));
+        assert!(p.exists() && std::fs::metadata(&p).unwrap().len() > 0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_kept_event_deleted_meanwhile_gets_no_clip_back() {
+        let (e, dir, ev) = recorded("kept");
+        let p = e.clip_file_path(&ev.id);
+        // No row (deleted by hand before the queue came to it): no file.
+        assert!(e.save_clip_file(&ev).is_err());
+        assert!(!p.exists() && !p.with_extension("part").exists());
+        // Its row there: written.
+        e.db.insert_event(&ev).unwrap();
+        assert_eq!(e.save_clip_file(&ev).unwrap(), p);
+        assert!(p.exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

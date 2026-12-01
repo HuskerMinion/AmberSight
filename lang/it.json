@@ -3419,8 +3419,8 @@
 "80ce6718"
 ],
 "admin_system.all_operator_rights": [
-"Tutti i permessi di operatore, compresi la sirena e i riavvii",
-"eb398022"
+"Tutti i permessi di operatore, compresi la sirena, i riavvii e l’eliminazione degli eventi",
+"8de8ae89"
 ],
 "admin_system.all_users": [
 "Tutti gli utenti",
@@ -3742,6 +3742,10 @@
 "Inserire e disinserire, cambiare profilo, mettere in pausa le notifiche (un operatore limitato ad alcune telecamere può mettere in pausa solo le sue: inserimento e profili cambiano tutte le telecamere)",
 "568e2c0b"
 ],
+"admin_system.perm_delete_events": [
+"Elimina gli eventi con il loro clip e la loro immagine (disattivato se non lo selezioni; conservare un evento per sempre non lo impedisce)",
+"f5f8a2c8"
+],
 "admin_system.perm_detection": [
 "Modifica le impostazioni di rilevamento e avviso delle proprie telecamere (zone, sensibilità, AI, orari degli avvisi)",
 "165ac448"
@@ -3771,8 +3775,8 @@
 "7a52991b"
 ],
 "admin_system.perms_default": [
-"Spuntato per impostazione predefinita, tranne la sirena e il riavvio delle telecamere. Salvare posizioni, altre impostazioni, utenti e archiviazione restano agli amministratori.",
-"40166b02"
+"Spuntato per impostazione predefinita, tranne la sirena, il riavvio delle telecamere e l’eliminazione degli eventi. Salvare posizioni, altre impostazioni, utenti e archiviazione restano agli amministratori.",
+"17b95593"
 ],
 "admin_system.phone_signin": [
 "Accesso dal telefono",
@@ -4015,8 +4019,8 @@
 "1c08d4d9"
 ],
 "admin_system.usual_operator_rights": [
-"I soliti permessi di operatore (senza sirena, senza riavvii)",
-"6ce2cead"
+"I soliti permessi di operatore (senza sirena, senza riavvii, senza eliminare eventi)",
+"7cd40e4b"
 ],
 "admin_system.watch_only": [
 "solo visualizzazione",
@@ -4497,6 +4501,10 @@
 "ai_review.reason_recent_alert": [
 "era appena stato inviato un avviso per {name} (la pausa tra gli avvisi)",
 "44870f90"
+],
+"ai_review.reason_recent_alert_other": [
+"un’altra telecamera aveva appena inviato un avviso (la pausa tra gli avvisi di tutte le telecamere)",
+"cf4647ce"
 ],
 "ai_review.reason_visit": [
 "era già partito un avviso per questa visita a {name} (un avviso per visita)",
@@ -10122,6 +10130,62 @@
 "Personalizzato",
 "9525b78e"
 ],
+"events.delete": [
+"Elimina",
+"5797ea6a"
+],
+"events.delete_body": [
+"L’evento di {camera} delle {time} viene eliminato da questo server con la sua clip ({len}) e la sua immagine.",
+"cd8e08a4"
+],
+"events.delete_body_no_clip": [
+"L’evento di {camera} delle {time} viene eliminato da questo server con la sua immagine.",
+"5e5a99fb"
+],
+"events.delete_body_stays": [
+"Non si può annullare. Le registrazioni sulla timeline restano, così come le copie già fatte in un’altra cartella.",
+"c682a694"
+],
+"events.delete_failed": [
+"Non è stato possibile eliminare l’evento. Riprova.",
+"db9f612b"
+],
+"events.delete_finishing": [
+"Questo evento è ancora in fase di completamento. Riprova tra un minuto.",
+"f012a40b"
+],
+"events.delete_gone": [
+"Questo evento era già stato eliminato",
+"1c3a809d"
+],
+"events.delete_kept_refused": [
+"Questo evento è conservato per sempre. Smetti prima di conservarlo, poi eliminalo.",
+"b69fc9b5"
+],
+"events.delete_kept_tip": [
+"Conservato per sempre: smetti prima di conservarlo per eliminarlo",
+"61efd167"
+],
+"events.delete_not_allowed": [
+"Il tuo account non può eliminare eventi.",
+"67d4a7a5"
+],
+"events.delete_tip": [
+"Elimina questo evento, la sua clip e la sua immagine",
+"51ba2623"
+],
+"events.delete_title": [
+"Eliminare questo evento?",
+"55a25a03"
+],
+"events.deleted": [
+"Evento eliminato",
+"4b87ed52"
+],
+"events.deleted_files_left": [
+"L’evento è stato eliminato, ma alcuni dei suoi file non si sono potuti rimuovere: {files}. Il log del server spiega perché.",
+"e2f51cc8"
+],
 "events.dot_tip": [
 "Punto blu: non hai ancora guardato questo evento",
 "99e897e1"
@@ -11107,8 +11171,8 @@
 "67443806"
 ],
 "help.admin_users_accounts_and_what": [
-"Gli account e cosa possono fare. Ognuno ha un <b>ruolo</b>. Un <b>visualizzatore</b> guarda video live, eventi e registrazioni. Un <b>operatore</b> può fare anche le cose di tutti i giorni che gli vengono spuntate: muovere le telecamere PTZ, parlare e registrare clip, inserire e disinserire (e cambiare profilo e mettere in pausa le notifiche), conservare gli eventi e segnarli, e cambiare le impostazioni di rilevamento e avvisi delle sue telecamere. Togli la spunta a ciò che una persona non deve fare. Un <b>amministratore</b> può fare tutto, comprese le impostazioni e gli utenti. Visualizzatori e operatori possono essere limitati ad alcune telecamere (nessuna spuntata = tutte); un operatore allora controlla solo quelle e non può inserire, disinserire né cambiare profilo (queste azioni valgono per tutte le telecamere). Creare un operatore, o dargli più permessi, richiede la tua password, e ogni modifica che un operatore fa a una telecamera viene segnalata agli amministratori. Un <b>codice di accesso</b> permette a un dispositivo di accedere una volta senza digitare la password (un solo uso, 10 minuti). Deve esserci sempre almeno un amministratore.",
-"912bf410"
+"Gli account e cosa possono fare. Ognuno ha un <b>ruolo</b>. Un <b>visualizzatore</b> guarda video live, eventi e registrazioni. Un <b>operatore</b> può fare anche le cose di tutti i giorni che gli vengono spuntate: muovere le telecamere PTZ, parlare e registrare clip, inserire e disinserire (e cambiare profilo e mettere in pausa le notifiche), conservare gli eventi e segnarli, e cambiare le impostazioni di rilevamento e avvisi delle sue telecamere. Togli la spunta a ciò che una persona non deve fare. Tre permessi restano disattivati finché non li selezioni: attivare la <b>sirena</b> di una telecamera, <b>riavviare</b> una telecamera ed <b>eliminare gli eventi</b>. Un <b>amministratore</b> può fare tutto, comprese le impostazioni e gli utenti. Visualizzatori e operatori possono essere limitati ad alcune telecamere (nessuna spuntata = tutte); un operatore allora controlla solo quelle e non può inserire, disinserire né cambiare profilo (queste azioni valgono per tutte le telecamere). Creare un operatore, o dargli più permessi, richiede la tua password, e ogni modifica che un operatore fa a una telecamera, e ogni evento che un operatore elimina, viene segnalato agli amministratori. Un <b>codice di accesso</b> permette a un dispositivo di accedere una volta senza digitare la password (un solo uso, 10 minuti). Deve esserci sempre almeno un amministratore.",
+"36d121e1"
 ],
 "help.admin_users_title": [
 "Utenti",

@@ -3419,8 +3419,8 @@
 "80ce6718"
 ],
 "admin_system.all_operator_rights": [
-"Todos os direitos de operador, inclusive o da sirene e o de reiniciar",
-"eb398022"
+"Todos os direitos de operador, inclusive o da sirene, o de reiniciar e o de excluir eventos",
+"8de8ae89"
 ],
 "admin_system.all_users": [
 "Todos os usuários",
@@ -3742,6 +3742,10 @@
 "Armar e desarmar, trocar perfis, pausar notificações (um operador limitado a algumas câmeras só pode pausar as notificações delas: armar e perfis valem para todas as câmeras)",
 "568e2c0b"
 ],
+"admin_system.perm_delete_events": [
+"Excluir eventos com o clipe e a imagem (desativado, a menos que você marque; manter um evento para sempre não impede isso)",
+"f5f8a2c8"
+],
 "admin_system.perm_detection": [
 "Alterar as configurações de detecção e de alertas das câmeras dele (zonas, sensibilidade, IA, horários de alerta)",
 "165ac448"
@@ -3771,8 +3775,8 @@
 "7a52991b"
 ],
 "admin_system.perms_default": [
-"Marcado por padrão, exceto a sirene e reiniciar câmeras. Salvar posições, outras configurações, usuários e armazenamento ficam com os administradores.",
-"40166b02"
+"Marcado por padrão, exceto a sirene, reiniciar câmeras e excluir eventos. Salvar posições, outras configurações, usuários e armazenamento ficam com os administradores.",
+"17b95593"
 ],
 "admin_system.phone_signin": [
 "Acesso pelo celular",
@@ -4015,8 +4019,8 @@
 "1c08d4d9"
 ],
 "admin_system.usual_operator_rights": [
-"Os direitos usuais do operador (sem sirene, sem reiniciar)",
-"6ce2cead"
+"Os direitos usuais do operador (sem sirene, sem reiniciar, sem excluir eventos)",
+"7cd40e4b"
 ],
 "admin_system.watch_only": [
 "apenas visualização",
@@ -4497,6 +4501,10 @@
 "ai_review.reason_recent_alert": [
 "um alerta para {name} acabou de ser enviado (o intervalo entre alertas)",
 "44870f90"
+],
+"ai_review.reason_recent_alert_other": [
+"outra câmera acabou de enviar um alerta (o intervalo entre alertas de todas as câmeras)",
+"cf4647ce"
 ],
 "ai_review.reason_visit": [
 "um alerta já tinha sido enviado para esta visita a {name} (um alerta por visita)",
@@ -10122,6 +10130,62 @@
 "Personalizado",
 "9525b78e"
 ],
+"events.delete": [
+"Excluir",
+"5797ea6a"
+],
+"events.delete_body": [
+"O evento de {camera} às {time} é excluído deste servidor com seu clipe ({len}) e sua imagem.",
+"cd8e08a4"
+],
+"events.delete_body_no_clip": [
+"O evento de {camera} às {time} é excluído deste servidor com sua imagem.",
+"5e5a99fb"
+],
+"events.delete_body_stays": [
+"Isso não pode ser desfeito. As gravações na linha do tempo continuam, assim como as cópias já feitas em outra pasta.",
+"c682a694"
+],
+"events.delete_failed": [
+"Não foi possível excluir o evento. Tente de novo.",
+"db9f612b"
+],
+"events.delete_finishing": [
+"Este evento ainda está sendo finalizado. Tente de novo em um minuto.",
+"f012a40b"
+],
+"events.delete_gone": [
+"Este evento já tinha sido excluído",
+"1c3a809d"
+],
+"events.delete_kept_refused": [
+"Este evento é mantido para sempre. Pare de mantê-lo primeiro e depois exclua-o.",
+"b69fc9b5"
+],
+"events.delete_kept_tip": [
+"Mantido para sempre: pare de mantê-lo primeiro para excluí-lo",
+"61efd167"
+],
+"events.delete_not_allowed": [
+"Sua conta não pode excluir eventos.",
+"67d4a7a5"
+],
+"events.delete_tip": [
+"Excluir este evento, seu clipe e sua imagem",
+"51ba2623"
+],
+"events.delete_title": [
+"Excluir este evento?",
+"55a25a03"
+],
+"events.deleted": [
+"Evento excluído",
+"4b87ed52"
+],
+"events.deleted_files_left": [
+"O evento foi excluído, mas alguns dos seus arquivos não puderam ser removidos: {files}. O log do servidor diz por quê.",
+"e2f51cc8"
+],
 "events.dot_tip": [
 "Ponto azul: você ainda não visualizou este evento",
 "99e897e1"
@@ -11107,8 +11171,8 @@
 "67443806"
 ],
 "help.admin_users_accounts_and_what": [
-"Contas e o que cada uma pode fazer. Cada uma tem uma <b>função</b>. Um <b>visualizador</b> assiste a vídeo ao vivo, eventos e gravações. Um <b>operador</b> também pode realizar as ações permitidas: mover câmeras PTZ, falar e gravar clipes, armar e desarmar (além de trocar de perfil e pausar notificações), manter eventos e marcá-los, e alterar as configurações de detecção e alerta das câmeras. Desmarque o que não se deseja permitir. Um <b>administrador</b> pode fazer tudo, inclusive as configurações e os usuários. Visualizadores e operadores podem ter acesso limitado a algumas câmeras (nenhuma marcada = todas); nesse caso, o operador controla apenas essas e não pode armar, desarmar ou trocar de perfil (isso afeta todas as câmeras). Para criar um operador ou dar mais permissões, é preciso informar sua própria senha; além disso, toda alteração feita por um operador nas câmeras é reportada aos administradores. Um <b>código de entrada</b> permite que um dispositivo entre uma única vez sem precisar digitar a senha (uso único, válido por 10 minutos). Deve haver sempre pelo menos um administrador.",
-"912bf410"
+"Contas e o que cada uma pode fazer. Cada uma tem uma <b>função</b>. Um <b>visualizador</b> assiste a vídeo ao vivo, eventos e gravações. Um <b>operador</b> também pode realizar as ações permitidas: mover câmeras PTZ, falar e gravar clipes, armar e desarmar (além de trocar de perfil e pausar notificações), manter eventos e marcá-los, e alterar as configurações de detecção e alerta das câmeras. Desmarque o que não se deseja permitir. Três permissões ficam desativadas até que você as marque: acionar a <b>sirene</b> de uma câmera, <b>reiniciar</b> uma câmera e <b>excluir eventos</b>. Um <b>administrador</b> pode fazer tudo, inclusive as configurações e os usuários. Visualizadores e operadores podem ter acesso limitado a algumas câmeras (nenhuma marcada = todas); nesse caso, o operador controla apenas essas e não pode armar, desarmar ou trocar de perfil (isso afeta todas as câmeras). Para criar um operador ou dar mais permissões, é preciso informar sua própria senha; além disso, toda alteração feita por um operador nas câmeras, e todo evento que um operador exclui, é reportado aos administradores. Um <b>código de entrada</b> permite que um dispositivo entre uma única vez sem precisar digitar a senha (uso único, válido por 10 minutos). Deve haver sempre pelo menos um administrador.",
+"36d121e1"
 ],
 "help.admin_users_title": [
 "Usuários",

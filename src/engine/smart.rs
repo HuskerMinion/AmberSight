@@ -308,7 +308,10 @@ fn index_event(engine: &Engine, m: &smart::SmartModels, id: &str, camera: &str, 
             rows.push((camera.to_string(), at, rel.clone(), bx, Some(d.label.clone()), smart::to_bytes(&m.embed_image(&crop)?)));
         }
     }
-    engine.db.smart_store(id, &rows)?;
+    // (Deleted by hand while its pictures were read: nothing is stored for it.)
+    if !engine.db.smart_store_if_event(id, &rows)? {
+        return Ok(0);
+    }
     // Alert rules look at the new fingerprints (and a held alert is decided).
     let embs: Vec<&[u8]> = rows.iter().map(|r| r.5.as_slice()).collect();
     engine.apply_rules(m, id, &embs);
@@ -379,7 +382,7 @@ fn smart_loop_on(engine: Arc<Engine>) {
                         let n = failures.entry(id.clone()).or_insert(0);
                         *n += 1;
                         if *n >= 3 {
-                            let _ = engine.db.smart_store(id, &[]);
+                            let _ = engine.db.smart_store_if_event(id, &[]);
                             failures.remove(id);
                         }
                     }
@@ -440,5 +443,22 @@ mod tests {
         assert_eq!(engine.smart_pic(id, &|c| c == "Gate").unwrap().as_deref(), Some(&b"jpeg"[..]));
         assert_eq!(engine.smart_pic(id, &|c| c == "Porch").unwrap(), None, "another camera's account (or token) gets nothing");
         let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn an_event_deleted_while_it_was_read_gets_no_fingerprints() {
+        let engine = Engine::for_test(toml::from_str("").unwrap());
+        let row = || vec![("Gate".to_string(), 1000, "gate-5.jpg".to_string(), None, None, vec![0u8; 8])];
+        let count = |ev: &str| {
+            let mut n = 0;
+            engine.db.smart_scan(0, i64::MAX, &mut |_, e, _, _, _, _, _| if e == ev { n += 1 }).unwrap();
+            n
+        };
+        assert!(!engine.db.smart_store_if_event("gate-5", &row()).unwrap(), "no row: nothing stored");
+        assert_eq!(count("gate-5"), 0);
+        let ev = Event { id: "gate-6".into(), camera_id: 0, camera: "Gate".into(), start: 1_700_000_000, end: 1_700_000_010, score: 0.5, clip: None, thumb: None, objects: vec![], protect: false };
+        engine.db.insert_event(&ev).unwrap();
+        assert!(engine.db.smart_store_if_event("gate-6", &row()).unwrap());
+        assert_eq!(count("gate-6"), 1);
     }
 }

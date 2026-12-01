@@ -139,6 +139,7 @@ port = 8090
 # role = "operator"         # arm and disarm, PTZ, talk, keep events, detection settings of its cameras
 # cameras = ["Front Door"]  # (viewers and operators can be limited to some cameras)
 # perms = { talk_clip = false }   # any right left out is on: ptz, talk_clip, arm, events, camera_detection
+#                                 # (siren, reboot and delete_events are off unless set to true)
 
 [storage]
 data_dir = "amberdata"

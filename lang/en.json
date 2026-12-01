@@ -3418,8 +3418,8 @@
 "80ce6718"
 ],
 "admin_system.all_operator_rights": [
-"All operator rights, the siren and reboots too",
-"eb398022"
+"All operator rights, the siren, reboots and deleting events too",
+"8de8ae89"
 ],
 "admin_system.all_users": [
 "All users",
@@ -3741,6 +3741,10 @@
 "Arm and disarm, switch profiles, pause notifications (an operator limited to some cameras can only pause theirs: arming and profiles change every camera)",
 "568e2c0b"
 ],
+"admin_system.perm_delete_events": [
+"Delete events with their clip and picture (off unless you tick it; keeping an event forever does not stop it)",
+"f5f8a2c8"
+],
 "admin_system.perm_detection": [
 "Change detection and alert settings of their cameras (zones, sensitivity, AI, alert times)",
 "165ac448"
@@ -3770,8 +3774,8 @@
 "7a52991b"
 ],
 "admin_system.perms_default": [
-"Ticked by default, except the siren and restarting cameras. Saving presets, other settings, users and storage stay with admins.",
-"40166b02"
+"Ticked by default, except the siren, restarting cameras and deleting events. Saving presets, other settings, users and storage stay with admins.",
+"17b95593"
 ],
 "admin_system.phone_signin": [
 "Phone sign-in",
@@ -4014,8 +4018,8 @@
 "1c08d4d9"
 ],
 "admin_system.usual_operator_rights": [
-"The usual operator rights (no siren, no reboots)",
-"6ce2cead"
+"The usual operator rights (no siren, no reboots, no deleting events)",
+"7cd40e4b"
 ],
 "admin_system.watch_only": [
 "watch only",
@@ -4496,6 +4500,10 @@
 "ai_review.reason_recent_alert": [
 "an alert for {name} had just been sent (the pause between alerts)",
 "44870f90"
+],
+"ai_review.reason_recent_alert_other": [
+"another camera had just sent an alert (the pause between alerts across all cameras)",
+"cf4647ce"
 ],
 "ai_review.reason_visit": [
 "an alert had already gone out for this visit to {name} (one alert per visit)",
@@ -10209,6 +10217,62 @@
 "Custom",
 "9525b78e"
 ],
+"events.delete": [
+"Delete",
+"5797ea6a"
+],
+"events.delete_body": [
+"The event from {camera} at {time} is deleted from this server with its clip ({len}) and its picture.",
+"cd8e08a4"
+],
+"events.delete_body_no_clip": [
+"The event from {camera} at {time} is deleted from this server with its picture.",
+"5e5a99fb"
+],
+"events.delete_body_stays": [
+"This cannot be undone. Recordings on the timeline stay, and so do copies already made to another folder.",
+"c682a694"
+],
+"events.delete_failed": [
+"The event could not be deleted. Try again.",
+"db9f612b"
+],
+"events.delete_finishing": [
+"This event is still being finished. Try again in a minute.",
+"f012a40b"
+],
+"events.delete_gone": [
+"This event was already deleted",
+"1c3a809d"
+],
+"events.delete_kept_refused": [
+"This event is kept forever. Stop keeping it first, then delete it.",
+"b69fc9b5"
+],
+"events.delete_kept_tip": [
+"Kept forever: stop keeping it first to delete it",
+"61efd167"
+],
+"events.delete_not_allowed": [
+"Your account may not delete events.",
+"67d4a7a5"
+],
+"events.delete_tip": [
+"Delete this event, its clip and its picture",
+"51ba2623"
+],
+"events.delete_title": [
+"Delete this event?",
+"55a25a03"
+],
+"events.deleted": [
+"Event deleted",
+"4b87ed52"
+],
+"events.deleted_files_left": [
+"The event is deleted, but some of its files could not be removed: {files}. The server log says why.",
+"e2f51cc8"
+],
 "events.dot_tip": [
 "Blue dot: you have not looked at this event yet",
 "99e897e1"
@@ -11194,8 +11258,8 @@
 "67443806"
 ],
 "help.admin_users_accounts_and_what": [
-"Accounts and what they may do. Each has a <b>role</b>. A <b>viewer</b> watches live video, events and recordings. An <b>operator</b> can also do the day-to-day things ticked for them: move PTZ cameras, talk and record clips, arm and disarm (and switch profiles and pause notifications), keep events and mark them, and change the detection and alert settings of their cameras. Untick what someone should not do. An <b>admin</b> can do everything, including settings and users. Viewers and operators can be limited to some cameras (none ticked = all); an operator then controls only those, and cannot arm, disarm or switch profiles (those change every camera). Making an operator, or giving one more rights, asks for your own password, and every change an operator makes to a camera is reported to the admins. A <b>sign-in code</b> lets a device sign in once without typing the password (one use, 10 minutes). There must always be at least one admin.",
-"912bf410"
+"Accounts and what they may do. Each has a <b>role</b>. A <b>viewer</b> watches live video, events and recordings. An <b>operator</b> can also do the day-to-day things ticked for them: move PTZ cameras, talk and record clips, arm and disarm (and switch profiles and pause notifications), keep events and mark them, and change the detection and alert settings of their cameras. Untick what someone should not do. Three rights are off until you tick them: sounding the <b>siren</b> of a camera, <b>restarting</b> a camera, and <b>deleting events</b>. An <b>admin</b> can do everything, including settings and users. Viewers and operators can be limited to some cameras (none ticked = all); an operator then controls only those, and cannot arm, disarm or switch profiles (those change every camera). Making an operator, or giving one more rights, asks for your own password, and every change an operator makes to a camera, and every event an operator deletes, is reported to the admins. A <b>sign-in code</b> lets a device sign in once without typing the password (one use, 10 minutes). There must always be at least one admin.",
+"36d121e1"
 ],
 "help.admin_users_title": [
 "Users",

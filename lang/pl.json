@@ -3419,8 +3419,8 @@
 "80ce6718"
 ],
 "admin_system.all_operator_rights": [
-"Wszystkie prawa operatora, także syrena i ponowne uruchamianie kamer",
-"eb398022"
+"Wszystkie prawa operatora, także syrena, ponowne uruchamianie kamer i usuwanie zdarzeń",
+"8de8ae89"
 ],
 "admin_system.all_users": [
 "Wszyscy użytkownicy",
@@ -3742,6 +3742,10 @@
 "Uzbrajanie i rozbrajanie, przełączanie profili, wstrzymywanie powiadomień (operator ograniczony do niektórych kamer może wstrzymywać tylko ich powiadomienia: uzbrajanie i profile zmieniają wszystkie kamery)",
 "568e2c0b"
 ],
+"admin_system.perm_delete_events": [
+"Usuwanie zdarzeń z ich klipem i obrazem (wyłączone, chyba że zaznaczysz; zachowanie zdarzenia na zawsze tego nie blokuje)",
+"f5f8a2c8"
+],
 "admin_system.perm_detection": [
 "Zmiana ustawień wykrywania i alertów swoich kamer (strefy, czułość, AI, godziny alertów)",
 "165ac448"
@@ -3771,8 +3775,8 @@
 "7a52991b"
 ],
 "admin_system.perms_default": [
-"Domyślnie zaznaczone, oprócz syreny i ponownego uruchamiania kamer. Zapisywanie pozycji, inne ustawienia, użytkownicy i pamięć pozostają dla administratorów.",
-"40166b02"
+"Domyślnie zaznaczone, oprócz syreny, ponownego uruchamiania kamer i usuwania zdarzeń. Zapisywanie pozycji, inne ustawienia, użytkownicy i pamięć pozostają dla administratorów.",
+"17b95593"
 ],
 "admin_system.phone_signin": [
 "Logowanie z telefonu",
@@ -4015,8 +4019,8 @@
 "1c08d4d9"
 ],
 "admin_system.usual_operator_rights": [
-"Zwykłe prawa operatora (bez syreny i ponownego uruchamiania kamer)",
-"6ce2cead"
+"Zwykłe prawa operatora (bez syreny, ponownego uruchamiania kamer i usuwania zdarzeń)",
+"7cd40e4b"
 ],
 "admin_system.watch_only": [
 "tylko oglądanie",
@@ -4497,6 +4501,10 @@
 "ai_review.reason_recent_alert": [
 "właśnie wysłano alert dla {name} (przerwa między alertami)",
 "44870f90"
+],
+"ai_review.reason_recent_alert_other": [
+"inna kamera właśnie wysłała alert (przerwa między alertami ze wszystkich kamer)",
+"cf4647ce"
 ],
 "ai_review.reason_visit": [
 "dla tej wizyty przy {name} powiadomienie zostało już wysłane (jedno powiadomienie na wizytę)",
@@ -10122,6 +10130,62 @@
 "Niestandardowe",
 "9525b78e"
 ],
+"events.delete": [
+"Usuń",
+"5797ea6a"
+],
+"events.delete_body": [
+"Zdarzenie z {camera} o {time} zostanie usunięte z tego serwera razem z klipem ({len}) i zdjęciem.",
+"cd8e08a4"
+],
+"events.delete_body_no_clip": [
+"Zdarzenie z {camera} o {time} zostanie usunięte z tego serwera razem ze zdjęciem.",
+"5e5a99fb"
+],
+"events.delete_body_stays": [
+"Tego nie można cofnąć. Nagrania na osi czasu zostają, podobnie jak kopie już zrobione w innym folderze.",
+"c682a694"
+],
+"events.delete_failed": [
+"Nie udało się usunąć zdarzenia. Spróbuj ponownie.",
+"db9f612b"
+],
+"events.delete_finishing": [
+"To zdarzenie jest jeszcze kończone. Spróbuj ponownie za minutę.",
+"f012a40b"
+],
+"events.delete_gone": [
+"To zdarzenie było już usunięte",
+"1c3a809d"
+],
+"events.delete_kept_refused": [
+"To zdarzenie jest zachowane na zawsze. Najpierw przestań je zachowywać, a potem je usuń.",
+"b69fc9b5"
+],
+"events.delete_kept_tip": [
+"Zachowane na zawsze: najpierw przestań je zachowywać, aby je usunąć",
+"61efd167"
+],
+"events.delete_not_allowed": [
+"Twoje konto nie może usuwać zdarzeń.",
+"67d4a7a5"
+],
+"events.delete_tip": [
+"Usuń to zdarzenie, jego klip i zdjęcie",
+"51ba2623"
+],
+"events.delete_title": [
+"Usunąć to zdarzenie?",
+"55a25a03"
+],
+"events.deleted": [
+"Zdarzenie usunięte",
+"4b87ed52"
+],
+"events.deleted_files_left": [
+"Zdarzenie zostało usunięte, ale niektórych jego plików nie udało się usunąć: {files}. Dziennik serwera podaje przyczynę.",
+"e2f51cc8"
+],
 "events.dot_tip": [
 "Niebieska kropka: to zdarzenie nie zostało jeszcze obejrzane",
 "99e897e1"
@@ -11107,8 +11171,8 @@
 "67443806"
 ],
 "help.admin_users_accounts_and_what": [
-"Konta i to, co mogą robić. Każde ma <b>rolę</b>. <b>Widz</b> ogląda obraz na żywo, zdarzenia i nagrania. <b>Operator</b> może też wykonywać codzienne czynności, które mu zaznaczono: poruszać kamerami PTZ, mówić i nagrywać klipy, uzbrajać i rozbrajać (oraz przełączać profile i wstrzymywać powiadomienia), zachowywać zdarzenia i je oznaczać oraz zmieniać ustawienia wykrywania i alertów swoich kamer. Odznacz to, czego ktoś nie powinien robić. <b>Administrator</b> może wszystko, także ustawienia i użytkowników. Widzów i operatorów można ograniczyć do wybranych kamer (nic nie zaznaczono = wszystkie); operator steruje wtedy tylko nimi i nie może uzbrajać, rozbrajać ani przełączać profili (te zmieniają każdą kamerę). Utworzenie operatora lub nadanie mu większych uprawnień wymaga Twojego własnego hasła, a każda zmiana kamery wykonana przez operatora jest zgłaszana administratorom. <b>Kod logowania</b> pozwala urządzeniu zalogować się raz bez wpisywania hasła (jednorazowy, ważny 10 minut). Zawsze musi być co najmniej jeden administrator.",
-"912bf410"
+"Konta i to, co mogą robić. Każde ma <b>rolę</b>. <b>Widz</b> ogląda obraz na żywo, zdarzenia i nagrania. <b>Operator</b> może też wykonywać codzienne czynności, które mu zaznaczono: poruszać kamerami PTZ, mówić i nagrywać klipy, uzbrajać i rozbrajać (oraz przełączać profile i wstrzymywać powiadomienia), zachowywać zdarzenia i je oznaczać oraz zmieniać ustawienia wykrywania i alertów swoich kamer. Odznacz to, czego ktoś nie powinien robić. Trzy uprawnienia są wyłączone, dopóki ich nie zaznaczysz: włączanie <b>syreny</b> kamery, <b>ponowne uruchamianie</b> kamery i <b>usuwanie zdarzeń</b>. <b>Administrator</b> może wszystko, także ustawienia i użytkowników. Widzów i operatorów można ograniczyć do wybranych kamer (nic nie zaznaczono = wszystkie); operator steruje wtedy tylko nimi i nie może uzbrajać, rozbrajać ani przełączać profili (te zmieniają każdą kamerę). Utworzenie operatora lub nadanie mu większych uprawnień wymaga Twojego własnego hasła, a każda zmiana kamery wykonana przez operatora i każde zdarzenie usunięte przez operatora jest zgłaszane administratorom. <b>Kod logowania</b> pozwala urządzeniu zalogować się raz bez wpisywania hasła (jednorazowy, ważny 10 minut). Zawsze musi być co najmniej jeden administrator.",
+"36d121e1"
 ],
 "help.admin_users_title": [
 "Użytkownicy",

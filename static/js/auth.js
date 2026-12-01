@@ -74,6 +74,7 @@ export function applyWho(who) {
   state.signedIn = !!who.signed_in;
   state.user = who.user || '';
   state.isAdmin = !!who.admin;
+  state.whoKnown = true;
   // (An older server sends no role: admin or viewer from the flag.)
   state.role = who.role || (who.admin ? 'admin' : 'viewer');
   state.perms = who.perms || null;

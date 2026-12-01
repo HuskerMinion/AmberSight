@@ -3419,8 +3419,8 @@
 "80ce6718"
 ],
 "admin_system.all_operator_rights": [
-"[Àll öpéràtör rîghtš, thé šîréñ àñd réböötš töö ······]",
-"eb398022"
+"[Àll öpéràtör rîghtš, thé šîréñ, réböötš àñd délétîñg évéñtš töö ········]",
+"8de8ae89"
 ],
 "admin_system.all_users": [
 "[Àll ûšérš ·]",
@@ -3742,6 +3742,10 @@
 "[Àrm àñd dîšàrm, šwîtçh pröfîléš, pàûšé ñötîfîçàtîöñš (àñ öpéràtör lîmîtéd tö šömé çàméràš çàñ öñlý pàûšé théîrš: àrmîñg àñd pröfîléš çhàñgé évérý çàmérà) ····················]",
 "568e2c0b"
 ],
+"admin_system.perm_delete_events": [
+"[Délété évéñtš wîth théîr çlîp àñd pîçtûré (öff ûñléšš ýöû tîçk ît; kéépîñg àñ évéñt förévér döéš ñöt štöp ît) ··············]",
+"f5f8a2c8"
+],
 "admin_system.perm_detection": [
 "[Çhàñgé détéçtîöñ àñd àlért šéttîñgš öf théîr çàméràš (zöñéš, šéñšîtîvîtý, ÀÎ, àlért tîméš) ············]",
 "165ac448"
@@ -3771,8 +3775,8 @@
 "7a52991b"
 ],
 "admin_system.perms_default": [
-"[Tîçkéd bý défàûlt, éxçépt thé šîréñ àñd réštàrtîñg çàméràš. Šàvîñg préšétš, other šéttîñgš, ûšérš àñd štöràgé štàý wîth àdmîñš. ················]",
-"40166b02"
+"[Tîçkéd bý défàûlt, éxçépt thé šîréñ, réštàrtîñg çàméràš àñd délétîñg évéñtš. Šàvîñg préšétš, other šéttîñgš, ûšérš àñd štöràgé štàý wîth àdmîñš. ···················]",
+"17b95593"
 ],
 "admin_system.phone_signin": [
 "[Phöñé šîgñ-îñ ·]",
@@ -4015,8 +4019,8 @@
 "1c08d4d9"
 ],
 "admin_system.usual_operator_rights": [
-"[Thé ûšûàl öpéràtör rîghtš (ñö šîréñ, ñö réböötš) ······]",
-"6ce2cead"
+"[Thé ûšûàl öpéràtör rîghtš (ñö šîréñ, ñö réböötš, ñö délétîñg évéñtš) ·········]",
+"7cd40e4b"
 ],
 "admin_system.watch_only": [
 "[wàtçh öñlý ·]",
@@ -4497,6 +4501,10 @@
 "ai_review.reason_recent_alert": [
 "[àñ àlért för {name} hàd jûšt bééñ šéñt (thé pàûšé bétwééñ àlértš) ········]",
 "44870f90"
+],
+"ai_review.reason_recent_alert_other": [
+"[àñöthér çàmérà hàd jûšt šéñt àñ àlért (thé pàûšé bétwééñ àlértš àçröšš àll çàméràš) ···········]",
+"cf4647ce"
 ],
 "ai_review.reason_visit": [
 "[àñ àlért hàd àlréàdý göñé öût för thîš vîšît tö {name} (one àlért pér vîšît) ··········]",
@@ -10210,6 +10218,62 @@
 "[Çûštöm ·]",
 "9525b78e"
 ],
+"events.delete": [
+"[Délété ·]",
+"5797ea6a"
+],
+"events.delete_body": [
+"[Thé évéñt fröm {camera} àt {time} îš délétéd fröm thîš šérvér wîth îtš çlîp ({len}) àñd îtš pîçtûré. ·············]",
+"cd8e08a4"
+],
+"events.delete_body_no_clip": [
+"[Thé évéñt fröm {camera} àt {time} îš délétéd fröm thîš šérvér wîth îtš pîçtûré. ··········]",
+"5e5a99fb"
+],
+"events.delete_body_stays": [
+"[Thîš çàññöt bé ûñdöñé. Réçördîñgš öñ thé tîmélîñé štàý, àñd šö dö çöpîéš àlréàdý màdé tö àñöthér földér. ·············]",
+"c682a694"
+],
+"events.delete_failed": [
+"[Thé évéñt çöûld ñöt bé délétéd. Trý àgàîñ. ·····]",
+"db9f612b"
+],
+"events.delete_finishing": [
+"[Thîš évéñt îš štîll béîñg fîñîšhéd. Trý àgàîñ îñ à mîñûté. ·······]",
+"f012a40b"
+],
+"events.delete_gone": [
+"[Thîš évéñt wàš àlréàdý délétéd ····]",
+"1c3a809d"
+],
+"events.delete_kept_refused": [
+"[Thîš évéñt îš képt förévér. Štöp kéépîñg ît fîršt, théñ délété ît. ········]",
+"b69fc9b5"
+],
+"events.delete_kept_tip": [
+"[Képt förévér: štöp kéépîñg ît fîršt tö délété ît ······]",
+"61efd167"
+],
+"events.delete_not_allowed": [
+"[Ýöûr àççöûñt màý ñöt délété évéñtš. ····]",
+"67d4a7a5"
+],
+"events.delete_tip": [
+"[Délété thîš évéñt, îtš çlîp àñd îtš pîçtûré ·····]",
+"51ba2623"
+],
+"events.delete_title": [
+"[Délété thîš évéñt? ··]",
+"55a25a03"
+],
+"events.deleted": [
+"[Évéñt délétéd ·]",
+"4b87ed52"
+],
+"events.deleted_files_left": [
+"[Thé évéñt îš délétéd, bût šömé öf îtš fîléš çöûld ñöt bé rémövéd: {files}. Thé šérvér lög šàýš whý. ·············]",
+"e2f51cc8"
+],
 "events.dot_tip": [
 "[Blûé döt: ýöû hàvé ñöt löökéd àt thîš évéñt ýét ······]",
 "99e897e1"
@@ -11195,8 +11259,8 @@
 "67443806"
 ],
 "help.admin_users_accounts_and_what": [
-"[Àççöûñtš àñd whàt théý màý dö. Éàçh hàš à <b>rölé</b>. À <b>vîéwér</b> wàtçhéš lîvé vîdéö, évéñtš àñd réçördîñgš. Àñ <b>öpéràtör</b> çàñ àlšö dö thé dàý-tö-dàý thîñgš tîçkéd för thém: mövé PTZ çàméràš, tàlk àñd réçörd çlîpš, àrm àñd dîšàrm (àñd šwîtçh pröfîléš àñd pàûšé ñötîfîçàtîöñš), kéép évéñtš àñd màrk thém, àñd çhàñgé thé détéçtîöñ àñd àlért šéttîñgš öf théîr çàméràš. Ûñtîçk whàt šöméöñé šhöûld ñöt dö. Àñ <b>àdmîñ</b> çàñ dö évérýthîñg, îñçlûdîñg šéttîñgš àñd ûšérš. Vîéwérš àñd öpéràtörš çàñ bé lîmîtéd tö šömé çàméràš (ñöñé tîçkéd = àll); àñ öpéràtör théñ çöñtrölš öñlý thöšé, àñd çàññöt àrm, dîšàrm ör šwîtçh pröfîléš (thöšé çhàñgé évérý çàmérà). Màkîñg àñ öpéràtör, ör gîvîñg one möré rîghtš, àškš för ýöûr öwñ pàššwörd, àñd évérý çhàñgé àñ öpéràtör màkéš tö à çàmérà îš répörtéd tö thé àdmîñš. À <b>šîgñ-îñ çödé</b> létš à dévîçé šîgñ îñ öñçé wîthöût týpîñg thé pàššwörd (one ûšé, 10 mîñûtéš). Théré mûšt àlwàýš bé àt léàšt one àdmîñ. ······························································································································]",
-"912bf410"
+"[Àççöûñtš àñd whàt théý màý dö. Éàçh hàš à <b>rölé</b>. À <b>vîéwér</b> wàtçhéš lîvé vîdéö, évéñtš àñd réçördîñgš. Àñ <b>öpéràtör</b> çàñ àlšö dö thé dàý-tö-dàý thîñgš tîçkéd för thém: mövé PTZ çàméràš, tàlk àñd réçörd çlîpš, àrm àñd dîšàrm (àñd šwîtçh pröfîléš àñd pàûšé ñötîfîçàtîöñš), kéép évéñtš àñd màrk thém, àñd çhàñgé thé détéçtîöñ àñd àlért šéttîñgš öf théîr çàméràš. Ûñtîçk whàt šöméöñé šhöûld ñöt dö. Thréé rîghtš àré öff ûñtîl ýöû tîçk thém: šöûñdîñg thé <b>šîréñ</b> öf à çàmérà, <b>réštàrtîñg</b> à çàmérà, àñd <b>délétîñg évéñtš</b>. Àñ <b>àdmîñ</b> çàñ dö évérýthîñg, îñçlûdîñg šéttîñgš àñd ûšérš. Vîéwérš àñd öpéràtörš çàñ bé lîmîtéd tö šömé çàméràš (ñöñé tîçkéd = àll); àñ öpéràtör théñ çöñtrölš öñlý thöšé, àñd çàññöt àrm, dîšàrm ör šwîtçh pröfîléš (thöšé çhàñgé évérý çàmérà). Màkîñg àñ öpéràtör, ör gîvîñg one möré rîghtš, àškš för ýöûr öwñ pàššwörd, àñd évérý çhàñgé àñ öpéràtör màkéš tö à çàmérà, àñd évérý évéñt àñ öpéràtör délétéš, îš répörtéd tö thé àdmîñš. À <b>šîgñ-îñ çödé</b> létš à dévîçé šîgñ îñ öñçé wîthöût týpîñg thé pàššwörd (one ûšé, 10 mîñûtéš). Théré mûšt àlwàýš bé àt léàšt one àdmîñ. ·····················································································································································]",
+"36d121e1"
 ],
 "help.admin_users_title": [
 "[Ûšérš ·]",

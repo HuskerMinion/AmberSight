@@ -301,7 +301,7 @@ fn who_may() {
     assert_eq!(sound_refusal(&Role::Admin, false), None);
     assert!(sound_refusal(&Role::Admin, true).is_some(), "not with a device token");
     assert!(sound_refusal(&Role::Viewer, false).is_some());
-    let all = crate::config::OperatorPerms { ptz: true, talk_clip: true, arm: true, events: true, camera_detection: true, lights: true, siren: true, reboot: true };
+    let all = crate::config::OperatorPerms { ptz: true, talk_clip: true, arm: true, events: true, camera_detection: true, lights: true, siren: true, reboot: true, delete_events: true };
     assert!(sound_refusal(&Role::Operator(all), false).is_some(), "an operator with every right still may not");
     for ok in ["audio/wav", "audio/webm;codecs=opus", "audio/mp4", "audio/aac", "audio/mpeg", "audio/ogg", "AUDIO/X-WAV", "video/webm", "application/octet-stream"] {
         assert!(sound_type_ok(ok), "{ok}");

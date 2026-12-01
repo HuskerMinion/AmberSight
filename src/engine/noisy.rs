@@ -652,6 +652,20 @@ mod tests {
         assert_eq!(go(&e, "first"), "sent");
         assert_eq!(go(&e, "second"), "alert_interval");
         assert_eq!(sent(&e), ["first"]);
+        let across = |e: &Engine, id: &str| serde_json::from_str::<Value>(&e.db.ai_review(id).unwrap().unwrap()).unwrap()["alert"]["across"].as_bool();
+        assert_eq!(across(&e, "second"), None, "its own camera's pause");
+
+        // The pause across all cameras: another camera's alert used it.
+        let e = Engine::for_test(cfg("[[cameras]]\nname = \"Yard\"\nurl = \"rtsp://x/b\"", "min_interval = 0\ngroup_interval = 3600"));
+        e.db.save_ai_review("yard1", "Yard", now, true, r#"{"alert":{"sent":true,"why":"sent"}}"#).unwrap();
+        e.notify_event(&Event { camera: "Yard".into(), camera_id: 1, ..ev("yard1") }, None, None);
+        assert_eq!(go(&e, "street1"), "alert_interval");
+        assert_eq!(across(&e, "street1"), Some(true));
+        // The same pause after the camera's own alert: its own camera's pause.
+        let e = Engine::for_test(cfg("", "min_interval = 0\ngroup_interval = 3600"));
+        assert_eq!(go(&e, "own1"), "sent");
+        assert_eq!(go(&e, "own2"), "alert_interval");
+        assert_eq!(across(&e, "own2"), None, "not another camera's");
 
         let e = Engine::for_test(cfg("", "min_interval = 0"));
         e.pause_alerts("Street", Some(10));

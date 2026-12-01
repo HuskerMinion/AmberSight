@@ -147,7 +147,7 @@ pub fn build_router(engine: Arc<Engine>) -> Router {
         .route("/logs", get(logs))
         .route("/events", get(events))
         .route("/timeline/events", get(timeline_events))
-        .route("/events/:id", get(event_one))
+        .route("/events/:id", get(event_one).delete(delete_event))
         .route("/events/:id/thumb", get(event_thumb))
         .route("/events/:id/protect", post(protect_event))
         .route("/events/:id/review", post(review_event))
@@ -769,6 +769,9 @@ const TOKEN_ROUTES: &[(&str, &str, bool)] = &[
     ("/clips/record", "POST", true),
     ("/events/:id/review", "POST", true),
     ("/events/:id/protect", "POST", true),
+    // Deleting one event: a token made with control rights, of an admin, or of an
+    // operator whose account has the delete_events right now (their cameras only).
+    ("/events/:id", "DELETE", true),
 ];
 
 fn route_matches(route: &str, path: &str) -> bool {
@@ -1021,6 +1024,8 @@ fn operator_route(path: &str, method: &axum::http::Method) -> Option<Perm> {
         ("POST", ["shield"] | ["profile"]) => Some(Perm::Arm),
         ("POST", ["cameras", id, "pause"]) if cam(id) => Some(Perm::Arm),
         ("POST", ["events", id, "protect" | "review"]) if !id.is_empty() => Some(Perm::Events),
+        // Deleting one event (the handler: only of a camera the caller may see).
+        ("DELETE", ["events", id]) if !id.is_empty() => Some(Perm::DeleteEvents),
         // Timeline bookmarks (the handlers: their own only, unless admin).
         ("POST", ["bookmarks"]) => Some(Perm::Events),
         ("PUT" | "DELETE", ["bookmarks", id]) if !id.is_empty() => Some(Perm::Events),
@@ -3384,7 +3389,7 @@ fn caps_of(caps: &Option<String>, download: bool) -> Result<Option<crate::transc
 
 /// `GET /api/whoami` `features`: abilities apps can test for (the version
 /// string is for the updater).
-const FEATURES: &[&str] = &["caps", "operator", "event_copy", "fit_recordings", "alert_search", "fit_download", "battery", "snooze", "demo", "snapshot_no_wake", "events_latest", "apple_plain_mp4", "alerts_ws", "camera_reboot", "siren_sound", "events_keyset", "alert_visits", "alert_night", "alert_sound", "alert_popup"];
+const FEATURES: &[&str] = &["caps", "operator", "event_copy", "fit_recordings", "alert_search", "fit_download", "battery", "snooze", "demo", "snapshot_no_wake", "events_latest", "apple_plain_mp4", "alerts_ws", "camera_reboot", "siren_sound", "events_keyset", "alert_visits", "alert_night", "alert_sound", "alert_popup", "event_delete"];
 
 /// How a request with caps asks for the bytes: HEAD or `Range: bytes=0-0`
 /// (headers only), a range from further in, or from the start.
@@ -3798,6 +3803,101 @@ async fn event_one(State(engine): State<Arc<Engine>>, axum::Extension(access): a
         Ok(Ok(None)) => (StatusCode::NOT_FOUND, "no such event").into_response(),
         _ => (StatusCode::INTERNAL_SERVER_ERROR, "could not read the event").into_response(),
     }
+}
+
+/// `DELETE /api/events/:id` (admins, and operators with the delete_events
+/// right for their cameras; a device token only with control rights, and
+/// only while its account has that right): deletes one event with its picture, a saved clip and its AI
+/// review (engine::event_delete). Recordings and copies made to another
+/// folder stay. 404: no such event, or one of a camera the caller may not
+/// see (the route's camera check comes first, see `camera_allowed`);
+/// 409: it is kept ("Keep forever", `code` "kept"), or it ended under a
+/// minute ago (`code` "finishing"). Files that could not be removed are
+/// named (no paths) in `files_left`; the row is deleted all the same.
+async fn delete_event(
+    State(engine): State<Arc<Engine>>,
+    axum::Extension(access): axum::Extension<Access>,
+    axum::Extension(caller): axum::Extension<Caller>,
+    role: Option<axum::Extension<Role>>,
+    req_parts: axum::http::request::Parts,
+    AxPath(id): AxPath<String>,
+) -> Response {
+    // (The sign-in layer lets only admins and operators with the delete_events right
+    // through; this holds should that change.)
+    if !role.as_ref().is_some_and(|r| r.0.may(Perm::DeleteEvents)) {
+        return (StatusCode::FORBIDDEN, Json(serde_json::json!({ "error": "admin or operator (delete_events) access required" }))).into_response();
+    }
+    if !crate::engine::event_delete::good_event_id(&id) {
+        return (StatusCode::BAD_REQUEST, Json(serde_json::json!({ "error": "bad event id" }))).into_response();
+    }
+    let ip = req_parts.extensions.get::<axum::extract::ConnectInfo<std::net::SocketAddr>>().map(|c| c.0.ip().to_string()).unwrap_or_default();
+    // (All of it on the blocking thread, the audit line too: it runs to its
+    // end even when the caller hangs up and this handler is dropped.)
+    let (e, id2, user) = (engine.clone(), id.clone(), caller.0.clone());
+    let operator = role.as_ref().is_some_and(|r| r.0.is_operator());
+    let done = tokio::task::spawn_blocking(move || {
+        let r = delete_event_now(&e, &access, &id2, &user, &ip);
+        // (An operator deleting: admins hear of it, as of their other changes.)
+        if let (true, Ok(crate::engine::event_delete::Deleted::Done { ev, .. })) = (operator, &r) {
+            tell_operator_delete(&e, &user, ev);
+        }
+        r
+    })
+    .await;
+    use crate::engine::event_delete::Deleted;
+    match done {
+        Ok(Ok(Deleted::Done { ev, files_left })) => {
+            Json(serde_json::json!({ "result": "deleted", "id": ev.id, "files_left": files_left })).into_response()
+        }
+        Ok(Ok(Deleted::NotFound)) => (StatusCode::NOT_FOUND, Json(serde_json::json!({ "error": "no such event" }))).into_response(),
+        Ok(Ok(Deleted::Protected)) => (StatusCode::CONFLICT, Json(serde_json::json!({ "error": "this event is kept (Keep forever): stop keeping it first, then delete it", "code": "kept" }))).into_response(),
+        Ok(Ok(Deleted::Finishing)) => {
+            (StatusCode::CONFLICT, Json(serde_json::json!({ "error": "this event is still being finished: try again in a minute", "code": "finishing" }))).into_response()
+        }
+        Ok(Err(e)) => internal_error("event delete", &e),
+        Err(_) => (StatusCode::INTERNAL_SERVER_ERROR, "could not delete the event").into_response(),
+    }
+}
+
+/// Tell admins an operator deleted an event: the first at once, more by the
+/// same operator gathered into one message every few minutes.
+fn tell_operator_delete(engine: &Arc<Engine>, user: &str, ev: &crate::engine::Event) {
+    let when = chrono::DateTime::from_timestamp(ev.start, 0).map(|d| d.with_timezone(&chrono::Local).format("%Y-%m-%d %H:%M:%S").to_string()).unwrap_or_default();
+    // (Seconds and the id: a burst of deletes still reads one line per event.)
+    let what = format!("{} at {when} ({})", ev.camera, ev.id);
+    let u = user.to_string();
+    crate::account_http::tell_gathered(
+        engine,
+        format!("operator-delete:{user}"),
+        what.clone(),
+        OPERATOR_NOTE_WINDOW,
+        (format!("event deleted by operator {user}"), format!("{user} deleted the event of {what}. Every event an operator deletes is reported; to stop it, turn off the Delete events right in Users.")),
+        move |items, n| (format!("more events deleted by operator {u}"), format!("{u} deleted {n} more event(s) in the last minutes: {items}")),
+    );
+}
+
+/// The work of `DELETE /api/events/:id` (on a blocking thread): the event
+/// goes, and the moment its row is gone (before its files are removed) the
+/// deletion is logged and written to the audit log.
+fn delete_event_now(engine: &Engine, access: &Access, id: &str, user: &str, ip: &str) -> anyhow::Result<crate::engine::event_delete::Deleted> {
+    let done = engine.delete_event_by_hand(id, &|cam| access.can_name(cam), &|ev| {
+        let when = |t: i64| chrono::DateTime::from_timestamp(t, 0).map(|d| d.with_timezone(&chrono::Local).format("%Y-%m-%d %H:%M:%S").to_string()).unwrap_or_default();
+        let detail = format!("{} ({}, {} to {})", ev.id, ev.camera, when(ev.start), when(ev.end));
+        tracing::info!("event deleted by {user}: {detail}");
+        if let Err(e) = engine.db.insert_audit(user, ip, "event deleted", &detail, 200) {
+            tracing::warn!("event deleted by {user}: {detail}; the audit log could not be written: {e:#}");
+        }
+    })?;
+    // (A second audit line names what could not be removed; on this thread too.)
+    if let crate::engine::event_delete::Deleted::Done { ev, files_left } = &done {
+        if !files_left.is_empty() {
+            let detail = format!("{}: files left: {}", ev.id, files_left.join(", "));
+            if let Err(e) = engine.db.insert_audit(user, ip, "event deleted, files left", &detail, 200) {
+                tracing::warn!("{detail}; the audit log could not be written: {e:#}");
+            }
+        }
+    }
+    Ok(done)
 }
 
 async fn event_thumb(
@@ -8805,6 +8905,7 @@ mod viewer_write_tests {
         ("/events", "GET", "viewer"),
         ("/timeline/events", "GET", "viewer"),
         ("/events/:id", "GET", "viewer"),
+        ("/events/:id", "DELETE", "operator:delete_events"),
         ("/events/:id/thumb", "GET", "viewer"),
         ("/events/:id/protect", "POST", "operator:events"),
         ("/bookmarks", "GET", "viewer"),
@@ -8906,7 +9007,7 @@ mod viewer_write_tests {
 
     fn perms_without(p: &str) -> crate::config::OperatorPerms {
         // (From every right on, also those off by default.)
-        let mut x = crate::config::OperatorPerms { siren: true, reboot: true, ..Default::default() };
+        let mut x = crate::config::OperatorPerms { siren: true, reboot: true, delete_events: true, ..Default::default() };
         match p {
             "ptz" => x.ptz = false,
             "talk_clip" => x.talk_clip = false,
@@ -8916,6 +9017,7 @@ mod viewer_write_tests {
             "lights" => x.lights = false,
             "siren" => x.siren = false,
             "reboot" => x.reboot = false,
+            "delete_events" => x.delete_events = false,
             // Lights or siren: neither.
             "controls" => {
                 x.lights = false;
@@ -8946,7 +9048,7 @@ mod viewer_write_tests {
         for (route, m, _) in ROLE_TABLE {
             assert!(pairs.iter().any(|p| p.0 == *route && p.1 == *m), "{route} {m} is no route");
         }
-        let none = crate::config::OperatorPerms { ptz: false, talk_clip: false, arm: false, events: false, camera_detection: false, lights: false, siren: false, reboot: false };
+        let none = crate::config::OperatorPerms { ptz: false, talk_clip: false, arm: false, events: false, camera_detection: false, lights: false, siren: false, reboot: false, delete_events: false };
         let sample = |route: &str| route.split('/').map(|p| if p.starts_with(':') { "1" } else { p }).collect::<Vec<_>>().join("/");
         for (route, m, who) in ROLE_TABLE {
             let p = sample(route);
@@ -8959,10 +9061,10 @@ mod viewer_write_tests {
             match who.strip_prefix("operator:") {
                 Some(right) => {
                     // (Default rights, and the ones that are off by default.)
-                    let all = crate::config::OperatorPerms { siren: true, reboot: true, ..Default::default() };
+                    let all = crate::config::OperatorPerms { siren: true, reboot: true, delete_events: true, ..Default::default() };
                     assert!(ok(Role::Operator(all)), "{route} {m}: operator");
                     assert!(!ok(Role::Operator(perms_without(right))), "{route} {m}: operator without {right}");
-                    for other in ["ptz", "talk_clip", "arm", "events", "camera_detection"].into_iter().filter(|o| o != &right) {
+                    for other in ["ptz", "talk_clip", "arm", "events", "camera_detection", "delete_events"].into_iter().filter(|o| o != &right) {
                         assert!(ok(Role::Operator(perms_without(other))), "{route} {m}: operator without {other} only");
                     }
                 }
@@ -10184,6 +10286,38 @@ mod operator_tests {
         }
     }
 
+    #[tokio::test]
+    async fn a_disabled_admin_made_an_enabled_operator_takes_the_callers_password() {
+        use axum::body::Body;
+        use axum::http::{header, Request, StatusCode};
+        use base64::Engine as _;
+        use tower::ServiceExt;
+        let mut cfg: crate::config::Config = toml::from_str("").unwrap();
+        for (name, admin, disabled) in [("pf-boss", true, false), ("pf-adm2", true, true), ("pf-vw", false, true)] {
+            cfg.server.users.push(crate::config::UserConfig { username: name.into(), password: crate::auth::hash_password(&format!("pw-{name}-1")), admin, cameras: vec![], disabled, role: String::new(), perms: Default::default() });
+        }
+        let e = crate::engine::Engine::for_test(cfg);
+        let app = super::build_router(e.clone());
+        let auth = format!("Basic {}", base64::engine::general_purpose::STANDARD.encode("pf-boss:pw-pf-boss-1"));
+        for body in [
+            r#"{"username":"pf-adm2","role":"operator","disabled":false,"perms":{"arm":true}}"#,
+            r#"{"username":"pf-adm2","role":"operator","disabled":false}"#,
+            r#"{"username":"pf-adm2","disabled":false}"#,
+            r#"{"username":"pf-vw","role":"operator","disabled":false}"#,
+        ] {
+            let mut req = Request::builder().method("POST").uri("/api/users").header(header::HOST, "localhost:8090").header(header::CONTENT_TYPE, "application/json").header(header::AUTHORIZATION, auth.clone()).body(Body::from(body)).unwrap();
+            req.extensions_mut().insert(axum::extract::ConnectInfo(std::net::SocketAddr::from(([192, 168, 1, 50], 5000))));
+            let r = app.clone().oneshot(req).await.unwrap();
+            let s = r.status();
+            let b = String::from_utf8_lossy(&axum::body::to_bytes(r.into_body(), 1 << 20).await.unwrap()).into_owned();
+            assert!(s == StatusCode::FORBIDDEN && b.contains("your own password"), "{body}: {s} {b}");
+        }
+        let c = e.config.lock().unwrap();
+        let u = |n: &str| c.server.users.iter().find(|u| u.username == n).unwrap().clone();
+        assert!(u("pf-adm2").admin && u("pf-adm2").disabled && !u("pf-adm2").is_operator(), "nothing changed");
+        assert!(u("pf-vw").disabled && !u("pf-vw").is_operator());
+    }
+
     #[test]
     fn a_camera_is_restarted_at_most_once_a_minute() {
         let t0 = std::time::Instant::now();
@@ -10379,6 +10513,140 @@ mod demo_and_snooze_tests {
 
     fn json(s: &str) -> serde_json::Value {
         serde_json::from_str(s).unwrap_or_else(|e| panic!("{e}: {s}"))
+    }
+
+    #[tokio::test]
+    async fn deleting_one_event_admins_and_operators() {
+        // As `site`, with a data folder of its own.
+        let tag = "evd";
+        let dir = std::env::temp_dir().join(format!("ambersight-evd-web-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("clips")).unwrap();
+        std::fs::create_dir_all(dir.join("thumbs").join("ai")).unwrap();
+        let mut text = format!("[server]\ndemo_user = \"{tag}demo\"\n\n[[cameras]]\nname = \"Porch\"\nurl = \"rtsp://x/\"\n\n[[cameras]]\nname = \"Garage\"\nurl = \"rtsp://y/\"\n");
+        for (name, extra) in [("ann", "admin = true"), ("vic", "admin = false"), ("lim", "admin = false\ncameras = [\"Porch\"]"), ("otto", "admin = false\nrole = \"operator\""), ("olim", "admin = false\nrole = \"operator\"\ncameras = [\"Garage\"]\nperms = { delete_events = true }"), ("demo", "admin = false")] {
+            text += &format!("\n[[server.users]]\nusername = \"{tag}{name}\"\npassword = \"{}\"\n{extra}\n", crate::auth::hash_password(&format!("pw-{tag}{name}-1")));
+        }
+        let mut e = crate::engine::Engine::for_test(toml::from_str(&text).unwrap());
+        {
+            let m = std::sync::Arc::get_mut(&mut e).unwrap();
+            m.config_path = config_file(tag);
+            m.data_dir = dir.clone();
+        }
+        let app = super::build_router(e.clone());
+        let ev = |id: &str, camera: &str, protect: bool| crate::engine::Event { id: id.into(), camera_id: 0, camera: camera.into(), start: 1_700_000_000, end: 1_700_000_012, score: 0.5, clip: Some(format!("/api/clips/{id}")), thumb: Some(id.into()), objects: vec![], protect };
+        let files = |id: &str| [dir.join("clips").join(format!("{id}.mp4")), dir.join("thumbs").join(format!("{id}.jpg")), dir.join("thumbs/ai").join(id).join("0.jpg")];
+        let put = |id: &str, camera: &str, protect: bool| {
+            e.db.insert_event(&ev(id, camera, protect)).unwrap();
+            e.db.save_ai_review(id, camera, 1_700_000_000, true, "{}").unwrap();
+            std::fs::create_dir_all(dir.join("thumbs/ai").join(id)).unwrap();
+            for f in files(id) {
+                std::fs::write(f, b"x").unwrap();
+            }
+        };
+        let all_there = |id: &str| e.db.get_event(id).unwrap().is_some() && e.db.ai_review(id).unwrap().is_some() && files(id).iter().all(|f| f.exists());
+        let del = |p: &'static str, u: &str| Call { basic: Some(format!("{tag}{u}")), ..call("DELETE", p) };
+        put("porch-1700000000", "Porch", false);
+        put("garage-1700000000", "Garage", false);
+        put("porch-1700000500", "Porch", true);
+        put("garage-1700000900", "Garage", false);
+
+        // Viewers, an operator with the usual rights (deleting is off unless turned on), an account limited to some cameras and the demo account: refused, nothing goes
+        // (the same answer for an event that is not there: nothing is learned).
+        for u in ["vic", "otto", "lim"] {
+            for p in ["/api/events/porch-1700000000", "/api/events/garage-1700000000", "/api/events/porch-1"] {
+                assert_eq!(send(&app, del(p, u)).await.0, StatusCode::FORBIDDEN, "{u} {p}");
+            }
+        }
+        let (s, _, c) = send(&app, Call { ip: [10, 1, 0, 9], ..call("POST", "/api/demo/signin") }).await;
+        assert_eq!(s, StatusCode::OK);
+        let demo = token(&c.unwrap());
+        assert_eq!(send(&app, Call { cookie: Some(demo), ..call("DELETE", "/api/events/porch-1700000000") }).await.0, StatusCode::FORBIDDEN);
+        // A device token: only one made with control rights, of an admin.
+        let (view_tok, _) = crate::auth::add_token(&format!("{tag}ann"), "viewer scope", false, crate::auth::generation(&format!("{tag}ann"))).unwrap().unwrap();
+        assert_eq!(send(&app, Call { bearer: Some(view_tok), ..call("DELETE", "/api/events/porch-1700000000") }).await.0, StatusCode::FORBIDDEN);
+        let (op_tok, _) = crate::auth::add_token(&format!("{tag}otto"), "control", true, crate::auth::generation(&format!("{tag}otto"))).unwrap().unwrap();
+        assert_eq!(send(&app, Call { bearer: Some(op_tok), ..call("DELETE", "/api/events/porch-1700000000") }).await.0, StatusCode::FORBIDDEN);
+        // An operator with the delete_events right, limited to Garage: a Porch event is not found (also one that is not there).
+        for p in ["/api/events/porch-1700000000", "/api/events/porch-1"] {
+            assert_eq!(send(&app, del(p, "olim")).await.0, StatusCode::NOT_FOUND, "{p}");
+        }
+        let (olim_view, _) = crate::auth::add_token(&format!("{tag}olim"), "viewer scope", false, crate::auth::generation(&format!("{tag}olim"))).unwrap().unwrap();
+        assert_eq!(send(&app, Call { bearer: Some(olim_view), ..call("DELETE", "/api/events/garage-1700000000") }).await.0, StatusCode::FORBIDDEN);
+        // ...and deletes one of its own cameras' events, with an audit line.
+        let (s, b, _) = send(&app, del("/api/events/garage-1700000900", "olim")).await;
+        assert_eq!(s, StatusCode::OK, "{b}");
+        assert!(e.db.get_event("garage-1700000900").unwrap().is_none() && files("garage-1700000900").iter().all(|f| !f.exists()));
+        assert!(e.db.recent_audit(50).unwrap().iter().any(|(_, u, _, a, d, _)| u == "evdolim" && a == "event deleted" && d.starts_with("garage-1700000900 ")));
+        // Admins hear of it: who deleted what (camera and time); more within minutes are gathered.
+        let told = |who: &str| crate::account_http::sent_log().lock().unwrap().iter().filter(|(t, _)| t.contains(&format!("operator {who}"))).cloned().collect::<Vec<_>>();
+        let t = told("evdolim");
+        assert!(t.len() == 1 && t[0].0 == "event deleted by operator evdolim" && t[0].1.contains("deleted the event of Garage at ") && t[0].1.contains("garage-1700000900"), "{t:?}");
+        put("garage-1700000950", "Garage", false);
+        assert_eq!(send(&app, del("/api/events/garage-1700000950", "olim")).await.0, StatusCode::OK);
+        assert_eq!(told("evdolim").len(), 1, "gathered, not sent at once");
+        crate::account_http::flush_gathering(&e, "operator-delete:evdolim");
+        let t = told("evdolim");
+        assert!(t.len() == 2 && t[1].0 == "more events deleted by operator evdolim" && t[1].1.contains("Garage at "), "{t:?}");
+        // A display (wall TV) only watches; another web site's page cannot.
+        assert!(!crate::display::display_allowed("/events/porch-1700000000", &axum::http::Method::DELETE));
+        assert_eq!(send(&app, Call { origin: Some("http://evil.example"), ..del("/api/events/porch-1700000000", "ann") }).await.0, StatusCode::FORBIDDEN);
+        assert!(all_there("porch-1700000000") && all_there("garage-1700000000"));
+
+        // Unknown and bad ids; a kept event: refused until it is no longer kept.
+        assert_eq!(send(&app, del("/api/events/porch-1", "ann")).await.0, StatusCode::NOT_FOUND);
+        assert_eq!(send(&app, del("/api/events/a.b", "ann")).await.0, StatusCode::BAD_REQUEST);
+        let (s, b, _) = send(&app, del("/api/events/porch-1700000500", "ann")).await;
+        assert_eq!(s, StatusCode::CONFLICT, "{b}");
+        assert!(json(&b)["error"].as_str().unwrap().contains("kept"), "{b}");
+        assert!(all_there("porch-1700000500"));
+
+        // An admin: the row, its picture, clip, AI frames and AI review go; another event stays.
+        let (s, b, _) = send(&app, Call { ip: [192, 168, 1, 20], ..del("/api/events/porch-1700000000", "ann") }).await;
+        assert_eq!(s, StatusCode::OK, "{b}");
+        assert_eq!(json(&b), serde_json::json!({ "result": "deleted", "id": "porch-1700000000", "files_left": [] }));
+        assert!(e.db.get_event("porch-1700000000").unwrap().is_none() && e.db.ai_review("porch-1700000000").unwrap().is_none());
+        assert!(files("porch-1700000000").iter().all(|f| !f.exists()));
+        assert!(all_there("garage-1700000000"));
+        assert_eq!(send(&app, del("/api/events/porch-1700000000", "ann")).await.0, StatusCode::NOT_FOUND, "gone");
+        assert!(told("evdann").is_empty(), "an admin deleting is not reported");
+        // The audit log says who, from where and what.
+        let rows = e.db.recent_audit(50).unwrap();
+        assert!(
+            rows.iter().any(|(_, u, ip, a, d, st)| u == "evdann" && ip == "192.168.1.20" && a == "event deleted" && d.starts_with("porch-1700000000 (Porch, ") && *st == 200),
+            "{rows:?}"
+        );
+        // An admin's token with control rights may.
+        let (tok, _) = crate::auth::add_token(&format!("{tag}ann"), "control", true, crate::auth::generation(&format!("{tag}ann"))).unwrap().unwrap();
+        assert_eq!(send(&app, Call { bearer: Some(tok), ..call("DELETE", "/api/events/garage-1700000000") }).await.0, StatusCode::OK);
+        assert!(e.db.get_event("garage-1700000000").unwrap().is_none());
+        assert!(super::FEATURES.contains(&"event_delete"));
+        // The blocking part alone (what still runs when the caller has hung up
+        // and the handler was dropped): the event goes and the audit line is there.
+        put("porch-1700000900", "Porch", false);
+        let r = super::delete_event_now(&e, &super::Access(None), "porch-1700000900", "evdann", "192.168.1.21").unwrap();
+        assert!(matches!(r, crate::engine::event_delete::Deleted::Done { .. }), "{r:?}");
+        let rows = e.db.recent_audit(50).unwrap();
+        assert!(rows.iter().any(|(_, u, ip, a, d, _)| u == "evdann" && ip == "192.168.1.21" && a == "event deleted" && d.starts_with("porch-1700000900 (Porch, ")), "{rows:?}");
+        // A request dropped at once: the work it started still writes its line.
+        put("porch-1700000950", "Porch", false);
+        let fut = app.clone().oneshot({
+            let mut r = Request::builder().method("DELETE").uri("/api/events/porch-1700000950").header(header::HOST, "localhost:8090");
+            r = r.header(header::AUTHORIZATION, format!("Basic {}", base64::engine::general_purpose::STANDARD.encode(format!("{tag}ann:pw-{tag}ann-1"))));
+            r.body(Body::empty()).unwrap()
+        });
+        // (Polled until the blocking work has started, then dropped.)
+        let _ = tokio::time::timeout(std::time::Duration::from_millis(1), fut).await;
+        for _ in 0..200 {
+            if e.db.recent_audit(50).unwrap().iter().any(|(_, _, _, a, d, _)| a == "event deleted" && d.starts_with("porch-1700000950 ")) {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        if e.db.get_event("porch-1700000950").unwrap().is_none() {
+            assert!(e.db.recent_audit(50).unwrap().iter().any(|(_, _, _, a, d, _)| a == "event deleted" && d.starts_with("porch-1700000950 ")), "deleted without an audit line");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[tokio::test]

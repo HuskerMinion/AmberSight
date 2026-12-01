@@ -1557,9 +1557,26 @@ impl Db {
     /// Store one event's fingerprints and mark it looked at:
     /// (camera, at_ms, src, box json, label, fingerprint).
     #[allow(clippy::type_complexity)]
+    #[cfg(test)]
     pub fn smart_store(&self, event_id: &str, rows: &[(String, i64, String, Option<String>, Option<String>, Vec<u8>)]) -> Result<()> {
+        self.smart_store_as(event_id, rows, false).map(|_| ())
+    }
+
+    #[cfg_attr(all(target_os = "macos", target_arch = "x86_64"), allow(dead_code))]
+    /// As `smart_store`, only while the event is still there (one deleted by
+    /// hand while its pictures were read leaves nothing behind): false if not.
+    #[allow(clippy::type_complexity)]
+    pub fn smart_store_if_event(&self, event_id: &str, rows: &[(String, i64, String, Option<String>, Option<String>, Vec<u8>)]) -> Result<bool> {
+        self.smart_store_as(event_id, rows, true)
+    }
+
+    #[allow(clippy::type_complexity)]
+    fn smart_store_as(&self, event_id: &str, rows: &[(String, i64, String, Option<String>, Option<String>, Vec<u8>)], only_if_event: bool) -> Result<bool> {
         let mut conn = self.lock();
         let tx = conn.transaction()?;
+        if only_if_event && tx.query_row("SELECT 1 FROM events WHERE id = ?1", params![event_id], |_| Ok(())).optional()?.is_none() {
+            return Ok(false);
+        }
         {
             tx.execute("DELETE FROM smart_vecs WHERE event_id = ?1", params![event_id])?;
             let mut st = tx.prepare("INSERT INTO smart_vecs (event_id, camera, at_ms, src, box, label, emb) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)")?;
@@ -1569,7 +1586,7 @@ impl Db {
             tx.execute("INSERT OR IGNORE INTO smart_done (event_id) VALUES (?1)", params![event_id])?;
         }
         tx.commit()?;
-        Ok(())
+        Ok(true)
     }
 
     #[cfg_attr(all(target_os = "macos", target_arch = "x86_64"), allow(dead_code))]
@@ -2392,6 +2409,12 @@ impl Db {
         upsert_event(&self.lock(), ev)
     }
 
+    /// Give an event that has no clip address this one; nothing when the event
+    /// is gone or has one. True when it was set.
+    pub fn set_event_clip_if_none(&self, id: &str, clip: &str) -> Result<bool> {
+        Ok(self.lock().execute("UPDATE events SET clip = ?2 WHERE id = ?1 AND clip IS NULL", params![id, clip])? > 0)
+    }
+
     /// Mark an event as imported from the camera's own card.
     pub fn set_event_from_card(&self, id: &str) -> Result<()> {
         self.lock().execute("UPDATE events SET from_card = 1 WHERE id = ?1", params![id])?;
@@ -2940,10 +2963,19 @@ impl Db {
     /// Change what an AI review says about the alert (e.g. a quiet rule held
     /// it back after the review was saved). False when there is no review.
     pub fn set_ai_review_alert(&self, event_id: &str, sent: bool, why: &str) -> Result<bool> {
+        self.set_ai_review_alert_with(event_id, sent, why, false)
+    }
+
+    /// Also `across`: the alert interval held it back because another camera
+    /// alerted just before (the pause across all cameras, `group_interval`).
+    pub fn set_ai_review_alert_with(&self, event_id: &str, sent: bool, why: &str, across: bool) -> Result<bool> {
         let conn = self.lock();
         let cur: Option<String> = conn.query_row("SELECT detail FROM ai_reviews WHERE event_id = ?1", params![event_id], |r| r.get(0)).optional()?;
         let Some(mut d) = cur.and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok()) else { return Ok(false) };
         d["alert"] = serde_json::json!({ "sent": sent, "why": why });
+        if across {
+            d["alert"]["across"] = true.into();
+        }
         let text = d.to_string();
         conn.execute("UPDATE ai_reviews SET alerted = ?2, detail = ?3 WHERE event_id = ?1", params![event_id, sent, text])?;
         let camera_start: Option<(String, i64)> = conn.query_row("SELECT camera, start FROM ai_reviews WHERE event_id = ?1", params![event_id], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
@@ -3146,6 +3178,13 @@ impl Db {
     /// (not marked "No clip" meanwhile, see crate::missing). Returns the ids deleted.
     pub fn delete_events_with_clip(&self, ids: &[String]) -> Result<Vec<String>> {
         self.delete_events_where(ids, " AND protect = 0 AND clip IS NOT NULL")
+    }
+
+    /// One event deleted by hand (`DELETE /api/events/:id`), with its rows in
+    /// other tables (as retention deletes them), only while it is not kept:
+    /// false when it is not there or was kept meanwhile.
+    pub fn delete_event_unprotected(&self, id: &str) -> Result<bool> {
+        Ok(!self.delete_events_where(&[id.to_string()], " AND protect = 0")?.is_empty())
     }
 
     fn delete_events_where(&self, ids: &[String], cond: &str) -> Result<Vec<String>> {

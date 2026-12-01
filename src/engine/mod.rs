@@ -13,6 +13,7 @@ pub mod camera_events;
 mod clip;
 mod copy_fs;
 pub mod event_copy;
+pub mod event_delete;
 mod creds;
 pub(crate) mod export;
 pub(crate) mod native;
@@ -296,6 +297,10 @@ pub struct Engine {
     /// in the background), by the slug of the camera's name: a rename waits
     /// for them (see [`Engine::writing_into`]).
     writers: Mutex<std::collections::HashMap<String, usize>>,
+    /// Events being finished (finalize_event: faces, plates, copies, marks
+    /// written after the row), by id and how many finish it: a hand delete
+    /// waits (see [`Engine::is_finalizing`]).
+    finalizing: Mutex<std::collections::HashMap<String, usize>>,
     /// Camera controls: what each camera has, lights on for a while, sirens (controls/).
     pub controls: crate::controls::Board,
 }
@@ -317,6 +322,40 @@ impl Drop for FolderWrite {
         if n == Some(0) {
             w.remove(&self.slug);
         }
+    }
+}
+
+/// An event being finished (see [`Engine::finalizing`]); done when dropped,
+/// on every way out (a panic too).
+pub(crate) struct Finalizing<'a> {
+    engine: &'a Engine,
+    id: String,
+}
+
+impl Drop for Finalizing<'_> {
+    fn drop(&mut self) {
+        let mut f = self.engine.finalizing.lock().unwrap_or_else(|e| e.into_inner());
+        let n = f.get_mut(&self.id).map(|n| {
+            *n = n.saturating_sub(1);
+            *n
+        });
+        if n == Some(0) {
+            f.remove(&self.id);
+        }
+    }
+}
+
+impl Engine {
+    /// Event `id` is being finished: what is written for it after its row
+    /// (faces, plates, marks, a copy) is not done until the answer is dropped.
+    pub(crate) fn finalizing(&self, id: &str) -> Finalizing<'_> {
+        *self.finalizing.lock().unwrap_or_else(|e| e.into_inner()).entry(id.to_string()).or_insert(0) += 1;
+        Finalizing { engine: self, id: id.to_string() }
+    }
+
+    /// Whether event `id` is still being finished.
+    pub fn is_finalizing(&self, id: &str) -> bool {
+        self.finalizing.lock().unwrap_or_else(|e| e.into_inner()).contains_key(id)
     }
 }
 
@@ -480,6 +519,7 @@ impl Engine {
             tamper: Mutex::new(std::collections::HashMap::new()),
             overlay_vars: Mutex::new(std::collections::HashMap::new()),
             writers: Mutex::new(std::collections::HashMap::new()),
+            finalizing: Mutex::new(std::collections::HashMap::new()),
             controls: crate::controls::Board::default(),
         });
         let _ = engine.me.set(Arc::downgrade(&engine));
@@ -678,6 +718,7 @@ impl Engine {
             tamper: Mutex::new(std::collections::HashMap::new()),
             overlay_vars: Mutex::new(std::collections::HashMap::new()),
             writers: Mutex::new(std::collections::HashMap::new()),
+            finalizing: Mutex::new(std::collections::HashMap::new()),
             controls: crate::controls::Board::default(),
         })
     }

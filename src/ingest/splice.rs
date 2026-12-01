@@ -1542,7 +1542,14 @@ impl VirtualClip {
     }
 
     /// Write the whole clip to a file (export / protect).
+    #[cfg(test)]
     pub fn write_file(&self, dest: &Path) -> std::io::Result<()> {
+        self.write_file_while(dest, &|| true).map(|_| ())
+    }
+
+    /// As `write_file`, but the file is moved into place only if `still()`
+    /// says so once it is written (else the half is removed): false then.
+    pub fn write_file_while(&self, dest: &Path, still: &dyn Fn() -> bool) -> std::io::Result<bool> {
         use std::io::Write;
         let tmp = dest.with_extension("part");
         {
@@ -1555,7 +1562,17 @@ impl VirtualClip {
             }
             f.flush()?;
         }
-        std::fs::rename(&tmp, dest)
+        if !still() {
+            let _ = std::fs::remove_file(&tmp);
+            return Ok(false);
+        }
+        std::fs::rename(&tmp, dest)?;
+        // (Gone between the check and the rename: take the file back out.)
+        if !still() {
+            let _ = std::fs::remove_file(dest);
+            return Ok(false);
+        }
+        Ok(true)
     }
 }
 
@@ -1949,6 +1966,11 @@ mod tests {
             expect_dt += f.trafs[0].duration;
         }
         assert_eq!(expect_dt, 5 * 90000);
+        // Not moved into place when it is no longer wanted (its event was
+        // deleted meanwhile): no file, no half left over.
+        let gone = dir.join("gone.mp4");
+        assert!(!clip.write_file_while(&gone, &|| false).unwrap());
+        assert!(!gone.exists() && !gone.with_extension("part").exists());
         // A window outside the recording yields nothing.
         assert!(VirtualClip::plan(&segs, t0 + 60_000, t0 + 70_000).unwrap().is_none());
         let _ = std::fs::remove_dir_all(&dir);

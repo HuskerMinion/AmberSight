@@ -81,6 +81,9 @@ struct Shared {
     /// Whether the card recordings' info headers are on local time (1) or
     /// UTC (0), as a card listing settled it; -1 until known.
     header_local: std::sync::atomic::AtomicI8,
+    /// The error status the camera last answered a video request with during
+    /// this preview (0: none): logged once, not on every resend.
+    preview_refused: std::sync::atomic::AtomicU16,
 }
 
 /// The camera's clock minus UTC from its cmd 104 reply (`SystemGeneral`): its
@@ -217,6 +220,7 @@ impl BaichuanClient {
             preview_wanted: AtomicBool::new(false),
             reconnected_ms: std::sync::atomic::AtomicI64::new(0),
             header_local: std::sync::atomic::AtomicI8::new(-1),
+            preview_refused: std::sync::atomic::AtomicU16::new(0),
             connected: AtomicBool::new(false),
             alive: AtomicBool::new(true),
         });
@@ -477,6 +481,7 @@ fn serve(session: &mut Session, first: Option<Cmd>, cmd_rx: &Receiver<Cmd>, even
             match cmd {
                 Cmd::StartPreview(reply) => {
                     shared.preview_wanted.store(false, Ordering::Relaxed);
+                    shared.preview_refused.store(0, Ordering::Relaxed);
                     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
                     if session.start_preview().is_ok() {
                         demux = Demux::new();
@@ -641,6 +646,13 @@ fn dispatch(
             }
         }
         bc::MSG_PREVIEW if previewing => {
+            // A refusal (400 and the like, no video): said once at the normal
+            // level, so a camera that never sends video says why without a
+            // debug build (issue #22: Argus 2 firmware 0129).
+            let st = m.header.status;
+            if !*flowing && st != 0 && st != 200 && shared.preview_refused.swap(st, Ordering::Relaxed) != st {
+                info!("baichuan: the camera refused the video request (status {st}); it may not offer the stream asked for");
+            }
             let (_, pay) = session.decode_msg(&m.header, &m.body);
             if !*flowing {
                 debug!("baichuan preview msg: body={} off={:?} pay={}", m.body.len(), m.header.payload_offset, pay.len());

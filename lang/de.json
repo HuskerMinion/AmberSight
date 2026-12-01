@@ -3419,8 +3419,8 @@
 "80ce6718"
 ],
 "admin_system.all_operator_rights": [
-"Alle Operator-Rechte, auch die Sirene und Neustarts",
-"eb398022"
+"Alle Operator-Rechte, auch die Sirene, Neustarts und das Löschen von Ereignissen",
+"8de8ae89"
 ],
 "admin_system.all_users": [
 "Alle Benutzer",
@@ -3742,6 +3742,10 @@
 "Scharf und unscharf schalten, Profile wechseln, Benachrichtigungen pausieren (ein auf einige Kameras beschränkter Operator kann nur seine pausieren: Scharfschalten und Profile betreffen jede Kamera)",
 "568e2c0b"
 ],
+"admin_system.perm_delete_events": [
+"Ereignisse mit Clip und Bild löschen (aus, wenn du es nicht anhakst; dauerhaftes Behalten verhindert es nicht)",
+"f5f8a2c8"
+],
 "admin_system.perm_detection": [
 "Erkennungs- und Alarmeinstellungen ihrer Kameras ändern (Zonen, Empfindlichkeit, KI, Alarmzeiten)",
 "165ac448"
@@ -3771,8 +3775,8 @@
 "7a52991b"
 ],
 "admin_system.perms_default": [
-"Standardmäßig angehakt, außer der Sirene und dem Neustart von Kameras. Positionen speichern, andere Einstellungen, Benutzer und Speicher bleiben Admins vorbehalten.",
-"40166b02"
+"Standardmäßig angehakt, außer der Sirene, dem Neustart von Kameras und dem Löschen von Ereignissen. Positionen speichern, andere Einstellungen, Benutzer und Speicher bleiben Admins vorbehalten.",
+"17b95593"
 ],
 "admin_system.phone_signin": [
 "Telefon-Anmeldung",
@@ -4015,8 +4019,8 @@
 "1c08d4d9"
 ],
 "admin_system.usual_operator_rights": [
-"Die üblichen Operator-Rechte (keine Sirene, keine Neustarts)",
-"6ce2cead"
+"Die üblichen Operator-Rechte (keine Sirene, keine Neustarts, kein Löschen von Ereignissen)",
+"7cd40e4b"
 ],
 "admin_system.watch_only": [
 "nur ansehen",
@@ -4497,6 +4501,10 @@
 "ai_review.reason_recent_alert": [
 "für {name} war gerade ein Alarm gesendet worden (die Pause zwischen Alarmen)",
 "44870f90"
+],
+"ai_review.reason_recent_alert_other": [
+"eine andere Kamera hatte gerade einen Alarm gesendet (die Pause zwischen Alarmen über alle Kameras)",
+"cf4647ce"
 ],
 "ai_review.reason_visit": [
 "für diesen Besuch bei {name} war schon eine Meldung rausgegangen (eine Meldung pro Besuch)",
@@ -10122,6 +10130,62 @@
 "Benutzerdefiniert",
 "9525b78e"
 ],
+"events.delete": [
+"Löschen",
+"5797ea6a"
+],
+"events.delete_body": [
+"Das Ereignis von {camera} um {time} wird mit seinem Clip ({len}) und seinem Bild von diesem Server gelöscht.",
+"cd8e08a4"
+],
+"events.delete_body_no_clip": [
+"Das Ereignis von {camera} um {time} wird mit seinem Bild von diesem Server gelöscht.",
+"5e5a99fb"
+],
+"events.delete_body_stays": [
+"Das lässt sich nicht rückgängig machen. Die Aufnahmen in der Zeitleiste bleiben, ebenso Kopien, die schon in einen anderen Ordner gemacht wurden.",
+"c682a694"
+],
+"events.delete_failed": [
+"Das Ereignis konnte nicht gelöscht werden. Versuche es noch einmal.",
+"db9f612b"
+],
+"events.delete_finishing": [
+"Dieses Ereignis wird noch abgeschlossen. Versuche es in einer Minute noch einmal.",
+"f012a40b"
+],
+"events.delete_gone": [
+"Dieses Ereignis war schon gelöscht",
+"1c3a809d"
+],
+"events.delete_kept_refused": [
+"Dieses Ereignis wird dauerhaft behalten. Beende das zuerst, dann lösche es.",
+"b69fc9b5"
+],
+"events.delete_kept_tip": [
+"Dauerhaft behalten: Zum Löschen erst „Dauerhaft behalten“ ausschalten",
+"61efd167"
+],
+"events.delete_not_allowed": [
+"Dein Konto darf keine Ereignisse löschen.",
+"67d4a7a5"
+],
+"events.delete_tip": [
+"Dieses Ereignis mit Clip und Bild löschen",
+"51ba2623"
+],
+"events.delete_title": [
+"Dieses Ereignis löschen?",
+"55a25a03"
+],
+"events.deleted": [
+"Ereignis gelöscht",
+"4b87ed52"
+],
+"events.deleted_files_left": [
+"Das Ereignis ist gelöscht, aber einige seiner Dateien konnten nicht entfernt werden: {files}. Das Serverprotokoll nennt den Grund.",
+"e2f51cc8"
+],
 "events.dot_tip": [
 "Blauer Punkt: Du hast dir dieses Ereignis noch nicht angesehen",
 "99e897e1"
@@ -11107,8 +11171,8 @@
 "67443806"
 ],
 "help.admin_users_accounts_and_what": [
-"Konten und was sie dürfen. Jedes hat eine <b>Rolle</b>. Ein <b>Betrachter</b> sieht Live-Video, Ereignisse und Aufnahmen. Ein <b>Operator</b> kann zusätzlich die alltäglichen Dinge, die für ihn angehakt sind: PTZ-Kameras bewegen, sprechen und Clips aufnehmen, scharf und unscharf schalten (und Profile wechseln und Benachrichtigungen pausieren), Ereignisse behalten und markieren und die Erkennungs- und Alarmeinstellungen seiner Kameras ändern. Entferne das Häkchen bei dem, was jemand nicht tun soll. Ein <b>Admin</b> kann alles, auch Einstellungen und Benutzer. Betrachter und Operatoren können auf einige Kameras begrenzt werden (keine angehakt = alle); ein Operator steuert dann nur diese und kann nicht scharf oder unscharf schalten oder Profile wechseln (das betrifft jede Kamera). Einen Operator anzulegen oder ihm mehr Rechte zu geben fragt nach deinem eigenen Passwort, und jede Änderung, die ein Operator an einer Kamera macht, wird den Admins gemeldet. Ein <b>Anmeldecode</b> lässt ein Gerät sich einmal ohne Passworteingabe anmelden (einmal nutzbar, 10 Minuten). Es muss immer mindestens einen Admin geben.",
-"912bf410"
+"Konten und was sie dürfen. Jedes hat eine <b>Rolle</b>. Ein <b>Betrachter</b> sieht Live-Video, Ereignisse und Aufnahmen. Ein <b>Operator</b> kann zusätzlich die alltäglichen Dinge, die für ihn angehakt sind: PTZ-Kameras bewegen, sprechen und Clips aufnehmen, scharf und unscharf schalten (und Profile wechseln und Benachrichtigungen pausieren), Ereignisse behalten und markieren und die Erkennungs- und Alarmeinstellungen seiner Kameras ändern. Entferne das Häkchen bei dem, was jemand nicht tun soll. Drei Rechte sind aus, bis du sie anhakst: die <b>Sirene</b> einer Kamera auslösen, eine Kamera <b>neu starten</b> und <b>Ereignisse löschen</b>. Ein <b>Admin</b> kann alles, auch Einstellungen und Benutzer. Betrachter und Operatoren können auf einige Kameras begrenzt werden (keine angehakt = alle); ein Operator steuert dann nur diese und kann nicht scharf oder unscharf schalten oder Profile wechseln (das betrifft jede Kamera). Einen Operator anzulegen oder ihm mehr Rechte zu geben fragt nach deinem eigenen Passwort, und jede Änderung, die ein Operator an einer Kamera macht, und jedes Ereignis, das ein Operator löscht, wird den Admins gemeldet. Ein <b>Anmeldecode</b> lässt ein Gerät sich einmal ohne Passworteingabe anmelden (einmal nutzbar, 10 Minuten). Es muss immer mindestens einen Admin geben.",
+"36d121e1"
 ],
 "help.admin_users_title": [
 "Benutzer",

@@ -3419,8 +3419,8 @@
 "80ce6718"
 ],
 "admin_system.all_operator_rights": [
-"Todos los derechos de operador, también la sirena y los reinicios",
-"eb398022"
+"Todos los derechos de operador, también la sirena, los reinicios y eliminar eventos",
+"8de8ae89"
 ],
 "admin_system.all_users": [
 "Todos los usuarios",
@@ -3742,6 +3742,10 @@
 "Activar y desactivar, cambiar de perfil, pausar notificaciones (un operador limitado a algunas cámaras solo puede pausar las suyas: activar, desactivar y los perfiles afectan a todas las cámaras)",
 "568e2c0b"
 ],
+"admin_system.perm_delete_events": [
+"Eliminar eventos con su clip y su imagen (desactivado salvo que lo marques; conservar un evento para siempre no lo impide)",
+"f5f8a2c8"
+],
 "admin_system.perm_detection": [
 "Cambiar los ajustes de detección y alertas de sus cámaras (zonas, sensibilidad, IA, horarios de alerta)",
 "165ac448"
@@ -3771,8 +3775,8 @@
 "7a52991b"
 ],
 "admin_system.perms_default": [
-"Marcado por defecto, salvo la sirena y reiniciar cámaras. Guardar posiciones, otros ajustes, usuarios y almacenamiento quedan para los administradores.",
-"40166b02"
+"Marcado por defecto, salvo la sirena, reiniciar cámaras y eliminar eventos. Guardar posiciones, otros ajustes, usuarios y almacenamiento quedan para los administradores.",
+"17b95593"
 ],
 "admin_system.phone_signin": [
 "Inicio de sesión desde el teléfono",
@@ -4015,8 +4019,8 @@
 "1c08d4d9"
 ],
 "admin_system.usual_operator_rights": [
-"Los derechos de operador habituales (sin sirena, sin reinicios)",
-"6ce2cead"
+"Los derechos de operador habituales (sin sirena, sin reinicios, sin eliminar eventos)",
+"7cd40e4b"
 ],
 "admin_system.watch_only": [
 "solo ver",
@@ -4497,6 +4501,10 @@
 "ai_review.reason_recent_alert": [
 "acababa de enviarse una alerta de {name} (la pausa entre alertas)",
 "44870f90"
+],
+"ai_review.reason_recent_alert_other": [
+"otra cámara acababa de enviar una alerta (la pausa entre alertas de todas las cámaras)",
+"cf4647ce"
 ],
 "ai_review.reason_visit": [
 "ya se había enviado una alerta por esta visita a {name} (una alerta por visita)",
@@ -10122,6 +10130,62 @@
 "Personalizado",
 "9525b78e"
 ],
+"events.delete": [
+"Eliminar",
+"5797ea6a"
+],
+"events.delete_body": [
+"El evento de {camera} a las {time} se elimina de este servidor con su clip ({len}) y su imagen.",
+"cd8e08a4"
+],
+"events.delete_body_no_clip": [
+"El evento de {camera} a las {time} se elimina de este servidor con su imagen.",
+"5e5a99fb"
+],
+"events.delete_body_stays": [
+"No se puede deshacer. Las grabaciones de la línea de tiempo se quedan, y también las copias ya hechas en otra carpeta.",
+"c682a694"
+],
+"events.delete_failed": [
+"No se pudo eliminar el evento. Inténtalo de nuevo.",
+"db9f612b"
+],
+"events.delete_finishing": [
+"Este evento aún se está terminando. Inténtalo de nuevo en un minuto.",
+"f012a40b"
+],
+"events.delete_gone": [
+"Este evento ya estaba eliminado",
+"1c3a809d"
+],
+"events.delete_kept_refused": [
+"Este evento se conserva siempre. Deja de conservarlo primero y luego elimínalo.",
+"b69fc9b5"
+],
+"events.delete_kept_tip": [
+"Conservado siempre: deja de conservarlo primero para eliminarlo",
+"61efd167"
+],
+"events.delete_not_allowed": [
+"Tu cuenta no puede eliminar eventos.",
+"67d4a7a5"
+],
+"events.delete_tip": [
+"Eliminar este evento, su clip y su imagen",
+"51ba2623"
+],
+"events.delete_title": [
+"¿Eliminar este evento?",
+"55a25a03"
+],
+"events.deleted": [
+"Evento eliminado",
+"4b87ed52"
+],
+"events.deleted_files_left": [
+"El evento se ha eliminado, pero algunos de sus archivos no se pudieron quitar: {files}. El registro del servidor dice por qué.",
+"e2f51cc8"
+],
 "events.dot_tip": [
 "Punto azul: aún no has visto este evento",
 "99e897e1"
@@ -11107,8 +11171,8 @@
 "67443806"
 ],
 "help.admin_users_accounts_and_what": [
-"Las cuentas y lo que pueden hacer. Cada una tiene un <b>rol</b>. Un <b>observador</b> ve vídeo en directo, eventos y grabaciones. Un <b>operador</b> también puede hacer las tareas del día a día que se le marquen: mover cámaras PTZ, hablar y grabar clips, activar y desactivar (y cambiar de perfil y pausar notificaciones), conservar eventos y marcarlos, y cambiar los ajustes de detección y alertas de sus cámaras. Desmarca lo que alguien no deba hacer. Un <b>administrador</b> puede hacerlo todo, incluidos los ajustes y los usuarios. Los observadores y operadores pueden limitarse a algunas cámaras (ninguna marcada = todas); un operador entonces controla solo esas y no puede activar, desactivar ni cambiar de perfil (eso cambia todas las cámaras). Crear un operador, o darle más derechos, pide tu propia contraseña, y cada cambio que un operador hace en una cámara se comunica a los administradores. Un <b>código de acceso</b> permite que un dispositivo inicie sesión una vez sin escribir la contraseña (un solo uso, 10 minutos). Siempre debe haber al menos un administrador.",
-"912bf410"
+"Las cuentas y lo que pueden hacer. Cada una tiene un <b>rol</b>. Un <b>observador</b> ve vídeo en directo, eventos y grabaciones. Un <b>operador</b> también puede hacer las tareas del día a día que se le marquen: mover cámaras PTZ, hablar y grabar clips, activar y desactivar (y cambiar de perfil y pausar notificaciones), conservar eventos y marcarlos, y cambiar los ajustes de detección y alertas de sus cámaras. Desmarca lo que alguien no deba hacer. Tres derechos están desactivados hasta que los marques: hacer sonar la <b>sirena</b> de una cámara, <b>reiniciar</b> una cámara y <b>eliminar eventos</b>. Un <b>administrador</b> puede hacerlo todo, incluidos los ajustes y los usuarios. Los observadores y operadores pueden limitarse a algunas cámaras (ninguna marcada = todas); un operador entonces controla solo esas y no puede activar, desactivar ni cambiar de perfil (eso cambia todas las cámaras). Crear un operador, o darle más derechos, pide tu propia contraseña, y cada cambio que un operador hace en una cámara, y cada evento que un operador elimina, se comunica a los administradores. Un <b>código de acceso</b> permite que un dispositivo inicie sesión una vez sin escribir la contraseña (un solo uso, 10 minutos). Siempre debe haber al menos un administrador.",
+"36d121e1"
 ],
 "help.admin_users_title": [
 "Usuarios",

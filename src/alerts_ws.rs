@@ -166,6 +166,12 @@ pub fn publish_to_user(engine: &Engine, user: &str, m: &Message) -> usize {
     deliver(engine, Target::User(user.to_string()), HashSet::new(), m)
 }
 
+/// An event was deleted by hand: its messages are no longer kept for apps
+/// that come back (those already sent stay on the devices).
+pub fn forget_event(event_id: &str) {
+    hub().lock().unwrap_or_else(|e| e.into_inner()).kept.retain(|k| k.msg.event_id.as_deref() != Some(event_id));
+}
+
 /// How many apps `user` has connected (also those being closed).
 #[cfg(test)]
 pub fn connected(user: &str) -> usize {

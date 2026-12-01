@@ -1261,6 +1261,9 @@ async fn main_task(
     };
     main_played.store(true, Ordering::Relaxed);
     match &plan.main.baichuan {
+        // (A battery camera has only been asked for video here: "no picture
+        // after waking" follows if none comes.)
+        Some(t) if plan.on_demand => info!("camera '{}': signed in, asked the camera for video ({})", handle.state.read().unwrap().name, t.describe()),
         Some(t) => info!("camera '{}': native stream playing ({})", handle.state.read().unwrap().name, t.describe()),
         None => info!("camera '{}': native stream playing ({})", handle.state.read().unwrap().name, redact_url(plan.main.url.clone())),
     }

@@ -218,6 +218,7 @@ impl Role {
                 Perm::Siren => p.siren,
                 Perm::Controls => p.lights || p.siren,
                 Perm::Reboot => p.reboot,
+                Perm::DeleteEvents => p.delete_events,
             },
         }
     }
@@ -240,6 +241,7 @@ impl Role {
             "siren": m(Perm::Siren) && !by_token,
             // Takes a camera offline for a while: never from a device token.
             "reboot": m(Perm::Reboot) && !by_token,
+            "delete_events": m(Perm::DeleteEvents),
         })
     }
 }
@@ -260,6 +262,8 @@ pub enum Perm {
     Controls,
     /// Restarting a camera.
     Reboot,
+    /// Deleting an event (DELETE /api/events/:id).
+    DeleteEvents,
 }
 
 /// The role of `user`, signed in with these rights: `admin` is the
