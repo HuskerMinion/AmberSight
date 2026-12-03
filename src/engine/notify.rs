@@ -88,24 +88,36 @@ fn curl(args: &[String]) -> u16 {
     }
 }
 
+/// The curl arguments for an ntfy message: with the picture attached (a PUT
+/// of the JPEG, the text in the query) when `picture` and there is one, else
+/// the text alone.
+pub fn ntfy_args(topic_url: &str, token: Option<&str>, n: &Note, picture: bool) -> Vec<String> {
+    let mut a: Vec<String> = token.filter(|t| !t.is_empty()).map(|t| vec!["-H".into(), format!("Authorization: Bearer {t}")]).unwrap_or_default();
+    match n.image.filter(|_| picture) {
+        Some(img) => {
+            a.extend(["-X".into(), "PUT".into(), "-H".into(), "Content-Type: image/jpeg".into(), "--data-binary".into(), format!("@{}", img.display())]);
+            a.push(ntfy_url(topic_url, n, Some("snapshot.jpg")));
+        }
+        None => {
+            a.extend(["-X".into(), "POST".into(), "-H".into(), "Content-Type: text/plain; charset=utf-8".into(), "--data-binary".into(), n.body.to_string()]);
+            a.push(ntfy_url(topic_url, n, None));
+        }
+    }
+    a
+}
+
 /// Send to an ntfy topic, with the picture attached when there is one. A server
 /// that does not take attachments gets the message as plain text instead.
 pub fn send_ntfy(topic_url: &str, token: Option<&str>, n: &Note) -> bool {
-    let auth: Vec<String> = token.filter(|t| !t.is_empty()).map(|t| vec!["-H".into(), format!("Authorization: Bearer {t}")]).unwrap_or_default();
-    if let Some(img) = n.image {
-        let mut a = auth.clone();
-        a.extend(["-X".into(), "PUT".into(), "-H".into(), "Content-Type: image/jpeg".into(), "--data-binary".into(), format!("@{}", img.display())]);
-        a.push(ntfy_url(topic_url, n, Some("snapshot.jpg")));
-        let st = curl(&a);
+    if n.image.is_some() {
+        let st = curl(&ntfy_args(topic_url, token, n, true));
         if (200..300).contains(&st) {
             return true;
         }
+        // (ntfy answers 400, code 40014, when its attachment cache is not set up.)
         warn!("ntfy: picture not accepted (HTTP {st}); sending text only");
     }
-    let mut a = auth;
-    a.extend(["-X".into(), "POST".into(), "-H".into(), "Content-Type: text/plain; charset=utf-8".into(), "--data-binary".into(), n.body.to_string()]);
-    a.push(ntfy_url(topic_url, n, None));
-    let st = curl(&a);
+    let st = curl(&ntfy_args(topic_url, token, n, false));
     if !(200..300).contains(&st) {
         warn!("ntfy: sending failed (HTTP {st})");
         return false;
@@ -169,6 +181,94 @@ pub fn send_pushover(p: &Pushover, n: &Note) -> bool {
     true
 }
 
+/// The longest webhook body (characters).
+pub const MAX_WEBHOOK_BODY: usize = 4000;
+
+/// What a webhook body's placeholders are filled with.
+pub struct WebhookVals<'a> {
+    pub id: &'a str,
+    pub camera: &'a str,
+    /// What was detected ("person"), as the alert's title says it.
+    pub event: &'a str,
+    /// The event's start in the server's local time, "YYYY-MM-DD HH:MM:SS".
+    pub time: &'a str,
+    /// The score as the event JSON writes it.
+    pub score: &'a str,
+    pub clip: &'a str,
+    pub thumb: &'a str,
+}
+
+/// Text made safe inside a JSON string: quotes, backslashes and control
+/// characters escaped; everything else (non-ASCII too) kept as UTF-8.
+pub fn json_escape(s: &str) -> String {
+    let q = serde_json::to_string(s).unwrap_or_default();
+    q.get(1..q.len().saturating_sub(1)).unwrap_or_default().to_string()
+}
+
+/// A webhook body with its placeholders filled in, each value escaped for a
+/// JSON string. Other {words} and braces are left as they are.
+pub fn render_webhook(template: &str, v: &WebhookVals) -> String {
+    let mut out = String::with_capacity(template.len() + 64);
+    let mut rest = template;
+    while let Some(i) = rest.find('{') {
+        out.push_str(&rest[..i]);
+        let after = &rest[i + 1..];
+        let name_len = after.bytes().take_while(|b| b.is_ascii_lowercase()).count();
+        let value = match (&after[..name_len], after.as_bytes().get(name_len)) {
+            ("id", Some(b'}')) => Some(v.id),
+            ("camera", Some(b'}')) => Some(v.camera),
+            ("event", Some(b'}')) => Some(v.event),
+            ("time", Some(b'}')) => Some(v.time),
+            ("score", Some(b'}')) => Some(v.score),
+            ("clip", Some(b'}')) => Some(v.clip),
+            ("thumb", Some(b'}')) => Some(v.thumb),
+            _ => None,
+        };
+        match value {
+            Some(x) => {
+                out.push_str(&json_escape(x));
+                rest = &after[name_len + 1..];
+            }
+            None => {
+                out.push('{');
+                rest = after;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Whether a webhook body can be used: filled in with sample values, it must be
+/// JSON. The error says what is wrong in plain words, to follow "Webhook body ".
+pub fn check_webhook_body(template: &str) -> Result<(), String> {
+    if template.chars().count() > MAX_WEBHOOK_BODY {
+        return Err(format!("is too long (at most {MAX_WEBHOOK_BODY} characters)"));
+    }
+    // A typical event, and one with every text empty and no score (a zone
+    // alert without a clip, say): both must give JSON.
+    let samples = [
+        WebhookVals {
+            id: "1764000000-front-door",
+            camera: "Front \"Door\"",
+            event: "person",
+            time: "2026-01-02 03:04:05",
+            score: "0.87",
+            clip: "/api/clips/1764000000-front-door",
+            thumb: "1764000000-front-door",
+        },
+        WebhookVals { id: "", camera: "", event: "", time: "", score: "null", clip: "", thumb: "" },
+    ];
+    for sample in &samples {
+        if let Err(e) = serde_json::from_str::<serde_json::Value>(&render_webhook(template, sample)) {
+            return Err(format!(
+                "is not valid JSON once the placeholders are filled in ({e}). Put text placeholders inside quotes, like \"{{camera}}\", and check the braces and commas"
+            ));
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -221,6 +321,173 @@ mod tests {
         assert!(joined.contains("device=pixel") && joined.contains("url_title=Open in AmberSight"));
         assert!(joined.contains(&format!("-F\nattachment=@{};type=image/jpeg", img.display())));
         assert_eq!(a.last().unwrap(), "https://api.pushover.net/1/messages.json");
+        // Without the picture (alert_picture off): no file goes with it.
+        n.image = None;
+        let a = pushover_args(&p, &n);
+        assert!(!a.iter().any(|x| x == "-F" || x.contains("attachment")), "{a:?}");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn ntfy_sends_the_picture_only_when_allowed() {
+        let img = Path::new("/data/thumbs/e1.jpg");
+        let n = note(Some(img));
+        let with = ntfy_args("https://ntfy.home/cams", Some("tk"), &n, true);
+        assert!(with.windows(2).any(|w| w[0] == "-X" && w[1] == "PUT"));
+        assert!(with.contains(&format!("@{}", img.display())));
+        assert!(with.last().unwrap().contains("filename=snapshot.jpg"));
+        assert!(with.contains(&"Authorization: Bearer tk".to_string()));
+        // Off: the text alone, nothing read from a file.
+        for a in [ntfy_args("https://ntfy.home/cams", Some("tk"), &n, false), ntfy_args("https://ntfy.home/cams", None, &note(None), true)] {
+            assert!(a.windows(2).any(|w| w[0] == "-X" && w[1] == "POST"), "{a:?}");
+            assert!(!a.iter().any(|x| x.starts_with('@') || x.contains("image/jpeg") || x.contains("filename=")), "{a:?}");
+            assert!(a.contains(&n.body.to_string()));
+        }
+    }
+
+    #[test]
+    fn ntfy_falls_back_to_text_when_the_server_takes_no_attachments() {
+        if !stub::have_curl() {
+            return;
+        }
+        // ntfy without attachment-cache-dir: 400, code 40014.
+        let (base, seen) = stub::serve(|r| if r.method == "PUT" { (400, r#"{"code":40014,"http":400,"error":"invalid request: attachments not allowed"}"#) } else { (200, "{}") });
+        let dir = std::env::temp_dir().join(format!("amber-ntfy-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let img = dir.join("t.jpg");
+        std::fs::write(&img, [0xffu8, 0xd8, 0xff, 0xd9]).unwrap();
+        assert!(send_ntfy(&format!("{base}/cams"), None, &note(Some(&img))), "the text still arrives");
+        let got = seen.lock().unwrap();
+        assert_eq!(got.iter().map(|r| r.method.as_str()).collect::<Vec<_>>(), ["PUT", "POST"]);
+        assert_eq!(got[0].body, [0xffu8, 0xd8, 0xff, 0xd9]);
+        assert_eq!(String::from_utf8_lossy(&got[1].body), note(None).body);
+        assert!(got[1].path.starts_with("/cams?title=Person+at+Front+Door"));
+        drop(got);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn vals<'a>(camera: &'a str) -> WebhookVals<'a> {
+        WebhookVals { id: "e1", camera, event: "person", time: "2026-01-02 03:04:05", score: "0.87", clip: "/api/clips/e1", thumb: "e1" }
+    }
+
+    #[test]
+    fn webhook_values_are_escaped_as_json_text() {
+        let wecom = r#"{"msgtype":"markdown","markdown":{"content":"**{camera}**: {event} at {time}"}}"#;
+        let nasty = "Front \"Door\" \\ back\nslash\t\u{1}🙂 Küche";
+        let out = render_webhook(wecom, &vals(nasty));
+        let v: serde_json::Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(v["markdown"]["content"], format!("**{nasty}**: person at 2026-01-02 03:04:05"));
+        assert_eq!(v["msgtype"], "markdown", "nothing injected");
+        assert!(out.contains(r#"Front \"Door\" \\ back\nslash\t\u0001🙂 Küche"#), "{out}");
+        // Every placeholder; a number may go outside quotes.
+        let all = render_webhook(r#"{"i":"{id}","c":"{camera}","e":"{event}","t":"{time}","s":{score},"clip":"{clip}","th":"{thumb}"}"#, &vals("Yard"));
+        assert_eq!(all, r#"{"i":"e1","c":"Yard","e":"person","t":"2026-01-02 03:04:05","s":0.87,"clip":"/api/clips/e1","th":"e1"}"#);
+        // Unknown ones and stray braces stay as written.
+        assert_eq!(render_webhook(r#"{"a":"{nope} {Camera} {camera {} {{camera}}"}"#, &vals("Y")), r#"{"a":"{nope} {Camera} {camera {} {Y}"}"#);
+        assert_eq!(json_escape("a\"b\\c\nd é"), "a\\\"b\\\\c\\nd é");
+    }
+
+    #[test]
+    fn a_webhook_body_that_is_not_json_is_refused() {
+        assert!(check_webhook_body(r#"{"msgtype":"markdown","markdown":{"content":"**{camera}**: {event} at {time}"}}"#).is_ok());
+        assert!(check_webhook_body(r#"{"score": {score}, "who": "{camera}"}"#).is_ok());
+        assert!(check_webhook_body("[1, 2]").is_ok());
+        // Fine for a typical event, not for one without a clip or a score.
+        for bad in [r#"{"a": "\{clip}"}"#, r#"{"a": -{score}}"#, r#"{"a": 1{thumb}}"#] {
+            assert!(check_webhook_body(bad).is_err(), "{bad}");
+        }
+        for bad in [r#"{"camera": {camera}}"#, r#"{"a": "{camera}""#, "camera: {camera}", r#"{"a": 1,}"#, "", "{id}"] {
+            let e = check_webhook_body(bad).unwrap_err();
+            assert!(e.starts_with("is not valid JSON once the placeholders are filled in ("), "{bad}: {e}");
+        }
+        let long = format!("{{\"a\":\"{}\"}}", "x".repeat(MAX_WEBHOOK_BODY));
+        assert!(check_webhook_body(&long).unwrap_err().contains("too long"));
+    }
+}
+
+/// A local HTTP server for tests of what is sent (curl does the sending).
+#[cfg(test)]
+pub(crate) mod stub {
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::sync::{Arc, Mutex};
+
+    pub struct Req {
+        pub method: String,
+        /// The path with its query.
+        pub path: String,
+        pub body: Vec<u8>,
+    }
+
+    pub type Seen = Arc<Mutex<Vec<Req>>>;
+
+    /// Sending runs curl: without it these tests skip.
+    pub fn have_curl() -> bool {
+        let ok = std::process::Command::new("curl").arg("--version").output().is_ok_and(|o| o.status.success());
+        if !ok {
+            eprintln!("skipping: curl is not installed");
+        }
+        ok
+    }
+
+    /// Answers every request with `answer` (status, JSON body); returns its
+    /// address ("http://127.0.0.1:port") and the requests it got, in order.
+    pub fn serve(answer: fn(&Req) -> (u16, &'static str)) -> (String, Seen) {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", l.local_addr().unwrap());
+        let seen: Seen = Arc::default();
+        let keep = seen.clone();
+        std::thread::spawn(move || {
+            for s in l.incoming().flatten() {
+                let _ = s.set_read_timeout(Some(std::time::Duration::from_secs(10)));
+                let mut w = match s.try_clone() {
+                    Ok(w) => w,
+                    Err(_) => continue,
+                };
+                let mut r = BufReader::new(s);
+                let mut line = String::new();
+                if r.read_line(&mut line).is_err() {
+                    continue;
+                }
+                let mut parts = line.split_whitespace();
+                let (method, path) = (parts.next().unwrap_or("").to_string(), parts.next().unwrap_or("").to_string());
+                let (mut len, mut expect) = (0usize, false);
+                loop {
+                    let mut h = String::new();
+                    if r.read_line(&mut h).unwrap_or(0) == 0 || h.trim().is_empty() {
+                        break;
+                    }
+                    let low = h.to_ascii_lowercase();
+                    if let Some(v) = low.strip_prefix("content-length:") {
+                        len = v.trim().parse().unwrap_or(0);
+                    }
+                    expect |= low.starts_with("expect:") && low.contains("100-continue");
+                }
+                if expect {
+                    let _ = w.write_all(b"HTTP/1.1 100 Continue\r\n\r\n");
+                }
+                let mut body = vec![0u8; len];
+                if r.read_exact(&mut body).is_err() {
+                    continue;
+                }
+                let req = Req { method, path, body };
+                let (status, text) = answer(&req);
+                keep.lock().unwrap().push(req);
+                let _ = write!(w, "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{text}", text.len());
+            }
+        });
+        (base, seen)
+    }
+
+    /// Waits (up to 30 s: starting curl can be slow on a busy machine) until
+    /// `n` requests came; true if they did.
+    pub fn wait_for(seen: &Seen, n: usize) -> bool {
+        let t0 = std::time::Instant::now();
+        while t0.elapsed() < std::time::Duration::from_secs(30) {
+            if seen.lock().unwrap().len() >= n {
+                return true;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        false
     }
 }

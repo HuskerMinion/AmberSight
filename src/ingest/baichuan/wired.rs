@@ -248,8 +248,12 @@ fn ask_hub(host: &str, user: &str, pass: &str, channel: u8) -> ChannelKind {
 #[derive(Debug, Clone, Default)]
 pub struct Status {
     pub signed_in: bool,
-    /// The last session's encryption: Some(true) AES, Some(false) not AES.
+    /// The last session's encryption: Some(true) AES (the XML or all of
+    /// it), Some(false) not AES.
     pub aes: Option<bool>,
+    /// The last session's encryption by name, with the camera's code
+    /// ("AES, 0xdd02", "BC/XOR, 0xdd01").
+    pub encryption: Option<String>,
     /// The device's type ("ipc", "homehub", "nvr"...) and channel count.
     pub device_type: Option<String>,
     pub channels: Option<u32>,
@@ -708,7 +712,8 @@ fn run(host: &str, port: u16, user: &str, pass: &str, cmd_rx: Receiver<Cmd>, sha
                 {
                     let mut st = shared.status.lock().unwrap();
                     st.signed_in = true;
-                    st.aes = Some(s.uses_aes);
+                    st.aes = Some(s.enc.is_aes());
+                    st.encryption = Some(s.enc_label());
                     st.sessions += 1;
                     st.device_type = bc::xml_tag(&s.login_xml, "type").map(str::to_string);
                     st.channels = bc::xml_tag(&s.login_xml, "channelNum").and_then(|v| v.parse().ok());
@@ -1713,7 +1718,7 @@ mod tests {
         chunks.push(vec![]);
         let t = ScriptTransport::new(chunks);
         let s = Session::sign_in(Box::new(t), "test", "admin", "pw").unwrap();
-        assert!(s.uses_aes);
+        assert_eq!((s.enc, s.enc_label().as_str()), (super::super::client::Enc::FullAes, "full AES, 0xdd12"));
         assert!(s.login_xml.contains("<channelNum>1</channelNum>") && s.login_xml.len() > 7300, "the whole reply was read");
 
         // Several messages in one read, and one split mid-header.
@@ -1758,5 +1763,28 @@ mod tests {
         let t = ScriptTransport::new(vec![up, vec![]]);
         let e = Session::sign_in(Box::new(t), "test", "admin", "pw").err().unwrap();
         assert!(e.downcast_ref::<SignInRefused>().is_none(), "{e:#}");
+    }
+
+    #[test]
+    fn several_login_upgrade_answers_in_one_batch_the_last_one_counts() {
+        use super::super::client::Enc;
+        use super::super::transport::ScriptTransport;
+        let nonce = bc::xor_crypt(0, b"<body><Encryption><nonce>N</nonce></Encryption></body>");
+        let up = |status: u16| {
+            let h = bc::Header { msg_id: bc::MSG_LOGIN, body_len: nonce.len() as u32, channel: 0, stream: 0, msg_num: 1, status, class: bc::CLASS_LEGACY, payload_offset: None };
+            [h.encode(), nonce.clone()].concat()
+        };
+        let login = msg(bc::MSG_LOGIN, 0, 0, 2, 200, &bc::xor_crypt(0, b"<body><DeviceInfo><type>ipc</type></DeviceInfo></body>"));
+        for (codes, enc, label) in [
+            (vec![0xdd12, 0xdd02], Enc::Aes, "AES, 0xdd02"),
+            (vec![0xdd02, 0xdd01], Enc::Xor, "BC/XOR, 0xdd01"),
+            (vec![0xdd01, 0xdd03], Enc::Xor, "BC/XOR, 0xdd03"),
+            (vec![0xdd03, 0xdd12], Enc::FullAes, "full AES, 0xdd12"),
+        ] {
+            let batch: Vec<u8> = codes.iter().flat_map(|&c| up(c)).collect();
+            let t = ScriptTransport::new(vec![batch, vec![], login.clone(), vec![]]);
+            let s = Session::sign_in(Box::new(t), "test", "admin", "pw").unwrap();
+            assert_eq!((s.enc, s.enc_label().as_str()), (enc, label), "{codes:x?}");
+        }
     }
 }

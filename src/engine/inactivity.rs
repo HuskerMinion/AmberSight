@@ -91,7 +91,7 @@ pub fn inactivity_loop(engine: Arc<Engine>) {
             last_online.insert(cfg.name.clone(), now);
             // While alerts are paused nothing is judged, so nothing is lost:
             // a quiet stretch is reported once the pause ends.
-            if engine.alerts_paused_until(&cfg.name).is_some() {
+            if engine.alerts_paused_until(&cfg.name).is_some() || engine.camera_off(&cfg.name) {
                 continue;
             }
             let w = watches.entry(cfg.name.clone()).or_insert(Watch { since: now, reported: None });

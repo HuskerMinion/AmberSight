@@ -267,9 +267,10 @@ impl Engine {
         }
         let alerts = self.config.lock().unwrap().alerts.clone();
         let title = format!("{}: {title}", crate::links::own_name(self));
+        let pic = outgoing_picture(&alerts, cfg, pic);
         let cfg = cfg.clone();
         thread::spawn(move || {
-            let pic = pic.as_ref().map(|(p, u)| (p.as_path(), u.as_str()));
+            let pic = pic.as_ref().map(|(p, u)| (p.as_deref(), u.as_str()));
             system_alerts::send_for_with(&alerts, &title, &body, urgent, &|ch| cfg.uses_channel(ch), Some(&cfg.name), pic);
         });
     }
@@ -395,6 +396,30 @@ impl Engine {
             return None;
         }
         std::fs::read(incident_path(self, incident, which)).ok()
+    }
+}
+
+/// A tamper alert's picture as it is sent: the file (for ntfy and Pushover)
+/// only when the camera's alerts may carry the picture (alert_picture); its
+/// address on this server (browser and app push load it from here) always.
+fn outgoing_picture(alerts: &crate::config::AlertConfig, cfg: &CameraConfig, pic: Option<(std::path::PathBuf, String)>) -> Option<(Option<std::path::PathBuf>, String)> {
+    let send_file = alerts.picture_for(Some(cfg));
+    pic.map(|(p, u)| (send_file.then_some(p), u))
+}
+
+#[cfg(test)]
+mod picture_tests {
+    use super::*;
+
+    #[test]
+    fn a_tamper_alert_sends_its_picture_only_when_the_camera_may() {
+        let c: crate::config::Config = toml::from_str("[alerts]\nalert_picture = false\n[[cameras]]\nname = \"A\"\nurl = \"rtsp://x/a\"\n[[cameras]]\nname = \"B\"\nurl = \"rtsp://x/b\"\nalert_picture = true\n").unwrap();
+        let pic = || Some((std::path::PathBuf::from("/d/tamper/1-cur.jpg"), "/api/cameras/0/tamper/incidents/1/cur".to_string()));
+        let (file, url) = outgoing_picture(&c.alerts, &c.cameras[0], pic()).unwrap();
+        assert_eq!((file, url.as_str()), (None, "/api/cameras/0/tamper/incidents/1/cur"), "off: only the address on this server");
+        assert_eq!(outgoing_picture(&c.alerts, &c.cameras[1], pic()).unwrap().0.as_deref(), Some(std::path::Path::new("/d/tamper/1-cur.jpg")), "the camera's own setting wins");
+        assert!(outgoing_picture(&crate::config::AlertConfig::default(), &c.cameras[0], pic()).unwrap().0.is_some(), "on by default");
+        assert!(outgoing_picture(&c.alerts, &c.cameras[0], None).is_none());
     }
 }
 

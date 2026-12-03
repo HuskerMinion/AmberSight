@@ -193,10 +193,15 @@ impl Engine {
         (out, id)
     }
 
-    /// The thumbnails of the summary's highlights: (event id, JPEG).
+    /// The thumbnails of the summary's highlights: (event id, JPEG). Not of a
+    /// camera whose alerts go out without a picture (alert_picture).
     fn digest_images(&self, d: &dg::Digest) -> Vec<(String, Vec<u8>)> {
+        let no_picture: std::collections::HashSet<String> = {
+            let c = self.config.lock().unwrap();
+            d.cameras.iter().filter(|s| !c.alerts.picture_for(c.cameras.iter().find(|x| x.name == s.camera))).map(|s| s.camera.clone()).collect()
+        };
         let mut out = Vec::new();
-        for h in d.cameras.iter().flat_map(|c| c.highlights.iter()) {
+        for h in d.cameras.iter().filter(|c| !no_picture.contains(&c.camera)).flat_map(|c| c.highlights.iter()) {
             if out.len() >= EMAIL_IMAGES {
                 break;
             }
@@ -215,5 +220,34 @@ impl Engine {
             }
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_summary_email_leaves_out_pictures_of_cameras_without_them() {
+        let thumbs = std::env::temp_dir().join("thumbs");
+        std::fs::create_dir_all(&thumbs).unwrap();
+        let key = |c: &str| format!("dg-{c}-{}", std::process::id());
+        let hl = |c: &str| dg::Highlight { kind: "person".into(), text: "x".into(), at_ms: 1, event_id: Some(key(c)), thumb: Some(key(c)), url: "/".into() };
+        for c in ["a", "b", "c"] {
+            std::fs::write(thumbs.join(format!("{}.jpg", key(c))), [0xffu8, 0xd8]).unwrap();
+        }
+        let d = dg::Digest {
+            cameras: ["A", "B", "C"].iter().map(|c| dg::CamSummary { camera: c.to_string(), highlights: vec![hl(&c.to_lowercase())], ..Default::default() }).collect(),
+            ..Default::default()
+        };
+        let pics = |alerts: &str| {
+            let cfg: crate::config::Config = toml::from_str(&format!("[alerts]\n{alerts}\n[[cameras]]\nname = \"A\"\nurl = \"rtsp://x/a\"\n[[cameras]]\nname = \"B\"\nurl = \"rtsp://x/b\"\nalert_picture = false\n[[cameras]]\nname = \"C\"\nurl = \"rtsp://x/c\"\nalert_picture = true\n")).unwrap();
+            Engine::for_test(cfg).digest_images(&d).into_iter().map(|(e, _)| e).collect::<Vec<_>>()
+        };
+        assert_eq!(pics(""), [key("a"), key("c")]);
+        assert_eq!(pics("alert_picture = false"), [key("c")]);
+        for c in ["a", "b", "c"] {
+            let _ = std::fs::remove_file(thumbs.join(format!("{}.jpg", key(c))));
+        }
     }
 }

@@ -76,7 +76,7 @@ pub(super) fn on_frame(engine: &Engine, handle: &CameraHandle, cfg: &CameraConfi
     let rt = &mut ai.zones;
     let local = chrono::Local::now();
     let zones = watching_now(cfg, local.hour() * 60 + local.minute());
-    if zones.is_empty() || !engine.armed_now() {
+    if zones.is_empty() || !engine.armed_now() || engine.camera_off(&cfg.name) {
         if !rt.idle() {
             rt.reset(handle);
         }

@@ -1,5 +1,6 @@
-//! A fake Reolink on Baichuan TCP for tests: signs in (BC/XOR, so no AES is
-//! needed here), streams a small H.264 preview, answers TalkAbility and
+//! A fake Reolink on Baichuan TCP for tests: signs in (BC/XOR, or AES on the
+//! XML with plain media as Argus 2 firmware 0129 does, or full AES, as
+//! `Opts::code` says), streams a small H.264 preview, answers TalkAbility and
 //! TalkConfig (or refuses it), and records every message it gets, the talk
 //! audio included. Then the whole path is checked through the real session
 //! thread: one sign-in shared by video and talk, audio that decodes back to
@@ -24,6 +25,8 @@ pub struct Log {
     /// Talk messages: (message number, extension XML, payload).
     pub talk: Vec<(u16, String, Vec<u8>)>,
     pub previews: usize,
+    /// Each preview request's XML, decrypted.
+    pub preview_xml: Vec<String>,
 }
 
 #[derive(Clone)]
@@ -31,7 +34,15 @@ pub struct Opts {
     pub refuse_talk: bool,
     pub battery: bool,
     pub ability: String,
+    /// The answer to the login upgrade (0xdd00 or 0xdd01 BC/XOR, 0xdd02 AES
+    /// on the XML only, 0xdd12 full AES; another 0xddXX is spoken as BC/XOR,
+    /// and a status that is no 0xdd code at all as full AES).
+    pub code: u16,
 }
+
+/// The password the tests sign in with (the AES key is made from it).
+const PASS: &str = "pw";
+const NONCE: &str = "FAKE1";
 
 pub struct FakeCam {
     pub port: u16,
@@ -111,6 +122,18 @@ fn serve(s: TcpStream, log: Arc<Mutex<Log>>, stop: Arc<AtomicBool>, opts: Opts) 
     let send = |b: Vec<u8>| {
         let _ = out.lock().unwrap().write_all(&b);
     };
+    // The XML cipher after sign-in, as `opts.code` chose.
+    let aes = bc::Aes::new(NONCE, PASS);
+    let no_code = opts.code >> 8 != 0xdd;
+    let is_aes = no_code || matches!(opts.code & 0xff, 0x02 | 0x12);
+    let full_aes = is_aes && opts.code != 0xdd02;
+    let crypt = |ch: u8, d: &[u8], enc: bool| -> Vec<u8> {
+        match (is_aes, enc) {
+            (true, true) => aes.encrypt(d),
+            (true, false) => aes.decrypt(d),
+            (false, _) => bc::xor_crypt(ch as u32, d),
+        }
+    };
     while !stop.load(Ordering::Relaxed) {
         match s.read(&mut tmp) {
             Ok(0) => return,
@@ -124,9 +147,9 @@ fn serve(s: TcpStream, log: Arc<Mutex<Log>>, stop: Arc<AtomicBool>, opts: Opts) 
             let off = (h.payload_offset.unwrap_or(0) as usize).min(m.body.len());
             match h.msg_id {
                 bc::MSG_LOGIN if h.class == bc::CLASS_LEGACY => {
-                    // Pick BC/XOR (status dd00): the nonce, XOR-encrypted.
-                    let x = bc::xor_crypt(0, b"<?xml version=\"1.0\"?><body><Encryption version=\"1.1\"><type>md5</type><nonce>FAKE1</nonce></Encryption></body>");
-                    let hh = bc::Header { msg_id: 1, body_len: x.len() as u32, channel: 0, stream: 0, msg_num: h.msg_num, status: 0xdd00, class: bc::CLASS_LEGACY, payload_offset: None };
+                    // The encryption `opts.code` picks; the nonce is XOR-encrypted in every mode.
+                    let x = bc::xor_crypt(0, format!("<?xml version=\"1.0\"?><body><Encryption version=\"1.1\"><type>md5</type><nonce>{NONCE}</nonce></Encryption></body>").as_bytes());
+                    let hh = bc::Header { msg_id: 1, body_len: x.len() as u32, channel: 0, stream: 0, msg_num: h.msg_num, status: opts.code, class: bc::CLASS_LEGACY, payload_offset: None };
                     send([hh.encode(), x].concat());
                 }
                 bc::MSG_LOGIN => {
@@ -137,7 +160,11 @@ fn serve(s: TcpStream, log: Arc<Mutex<Log>>, stop: Arc<AtomicBool>, opts: Opts) 
                 }
                 bc::MSG_LOGOUT => return,
                 bc::MSG_PREVIEW => {
-                    log.lock().unwrap().previews += 1;
+                    let x = String::from_utf8_lossy(&crypt(h.channel, &m.body, false)).into_owned();
+                    let mut l = log.lock().unwrap();
+                    l.previews += 1;
+                    l.preview_xml.push(x);
+                    drop(l);
                     preview = Some((h.msg_num, h.channel, h.stream));
                     next_frame = Instant::now();
                     frame = 0;
@@ -146,17 +173,17 @@ fn serve(s: TcpStream, log: Arc<Mutex<Log>>, stop: Arc<AtomicBool>, opts: Opts) 
                 bc::MSG_KEEPALIVE if h.status == 0 => send(reply(bc::MSG_KEEPALIVE, h.channel, 0, h.msg_num, 200, b"")),
                 bc::MSG_TALK_ABILITY => {
                     log.lock().unwrap().abilities += 1;
-                    send(reply(bc::MSG_TALK_ABILITY, h.channel, 0, h.msg_num, 200, &bc::xor_crypt(h.channel as u32, opts.ability.as_bytes())));
+                    send(reply(bc::MSG_TALK_ABILITY, h.channel, 0, h.msg_num, 200, &crypt(h.channel, opts.ability.as_bytes(), true)));
                 }
                 bc::MSG_TALK_CONFIG => {
-                    let x = String::from_utf8_lossy(&bc::xor_crypt(h.channel as u32, &m.body[off..])).into_owned();
+                    let x = String::from_utf8_lossy(&crypt(h.channel, &m.body[off..], false)).into_owned();
                     log.lock().unwrap().configs.push(x);
                     // Talk set-up takes a moment on a real camera.
                     std::thread::sleep(Duration::from_millis(300));
                     send(reply(bc::MSG_TALK_CONFIG, h.channel, 0, h.msg_num, if opts.refuse_talk { 400 } else { 200 }, b""));
                 }
                 bc::MSG_TALK => {
-                    let ext = String::from_utf8_lossy(&bc::xor_crypt(h.channel as u32, &m.body[..off])).into_owned();
+                    let ext = String::from_utf8_lossy(&crypt(h.channel, &m.body[..off], false)).into_owned();
                     log.lock().unwrap().talk.push((h.msg_num, ext, m.body[off..].to_vec()));
                 }
                 _ => {}
@@ -165,7 +192,24 @@ fn serve(s: TcpStream, log: Arc<Mutex<Log>>, stop: Arc<AtomicBool>, opts: Opts) 
         if let Some((num, ch, st)) = preview {
             while Instant::now() >= next_frame {
                 let key = frame % 30 == 0;
-                send(reply(bc::MSG_PREVIEW, ch, st, num, 200, &vframe(key, frame * 66_666)));
+                let v = vframe(key, frame * 66_666);
+                if is_aes {
+                    // An AES camera's media message: an AES extension naming
+                    // <encryptLen>; the first 16 bytes are AES in full AES
+                    // only, else the media is sent as is (0xdd02).
+                    let ext = aes.encrypt(b"<?xml version=\"1.0\" encoding=\"UTF-8\" ?>\n<Extension version=\"1.1\">\n<encryptLen>16</encryptLen>\n<binaryData>1</binaryData>\n</Extension>\n");
+                    let mut body = ext.clone();
+                    if full_aes {
+                        body.extend_from_slice(&aes.encrypt(&v[..16]));
+                        body.extend_from_slice(&v[16..]);
+                    } else {
+                        body.extend_from_slice(&v);
+                    }
+                    let h = bc::Header { msg_id: bc::MSG_PREVIEW, body_len: body.len() as u32, channel: ch, stream: st, msg_num: num, status: 200, class: 0x0000, payload_offset: Some(ext.len() as u32) };
+                    send([h.encode(), body].concat());
+                } else {
+                    send(reply(bc::MSG_PREVIEW, ch, st, num, 200, &v));
+                }
                 frame += 1;
                 next_frame += Duration::from_micros(66_666);
             }
@@ -209,8 +253,8 @@ fn video_items(p: &mut wired::WiredPreview) -> usize {
 
 #[test]
 fn talk_goes_over_the_shared_session_and_decodes_back_to_the_input() {
-    let cam = FakeCam::start(Opts { refuse_talk: false, battery: false, ability: ability() });
-    let c = wired::client_for("127.0.0.1", cam.port, "admin", "pw", "Fake").unwrap();
+    let cam = FakeCam::start(Opts { refuse_talk: false, battery: false, ability: ability(), code: 0xdd00 });
+    let c = wired::client_for("127.0.0.1", cam.port, "admin", PASS, "Fake").unwrap();
     let mut pv = c.start(0, StreamKind::Sub, "Fake").expect("preview");
     let h = c.talk_open(0).expect("talk");
     assert_eq!((h.format.rate, h.format.block_samples), (16000, 1024), "read from the camera");
@@ -257,8 +301,8 @@ fn talk_goes_over_the_shared_session_and_decodes_back_to_the_input() {
 
 #[test]
 fn a_refused_talk_leaves_the_video_and_session_alone() {
-    let cam = FakeCam::start(Opts { refuse_talk: true, battery: false, ability: ability() });
-    let c = wired::client_for("127.0.0.1", cam.port, "admin", "pw", "Fake").unwrap();
+    let cam = FakeCam::start(Opts { refuse_talk: true, battery: false, ability: ability(), code: 0xdd00 });
+    let c = wired::client_for("127.0.0.1", cam.port, "admin", PASS, "Fake").unwrap();
     let mut pv = c.start(0, StreamKind::Main, "Fake").expect("preview");
     let h = c.talk_open(0).expect("talk");
     video_items(&mut pv);
@@ -277,6 +321,8 @@ fn a_refused_talk_leaves_the_video_and_session_alone() {
     assert!(log.talk.is_empty(), "no audio after a refusal");
     let status = wired::status("127.0.0.1", cam.port).unwrap();
     assert_eq!((status.sessions, status.signed_in), (1, true));
+    // 0xdd00 is BC/XOR, as it always was here (the fake camera speaks XOR).
+    assert_eq!((status.aes, status.encryption.as_deref()), (Some(false), Some("BC/XOR, 0xdd00")));
     drop(log);
     drop(h);
     drop(pv);
@@ -285,14 +331,66 @@ fn a_refused_talk_leaves_the_video_and_session_alone() {
 
 #[test]
 fn a_camera_reporting_a_battery_gets_no_talk() {
-    let cam = FakeCam::start(Opts { refuse_talk: false, battery: true, ability: ability() });
-    let c = wired::client_for("127.0.0.1", cam.port, "admin", "pw", "Fake").unwrap();
+    let cam = FakeCam::start(Opts { refuse_talk: false, battery: true, ability: ability(), code: 0xdd01 });
+    let c = wired::client_for("127.0.0.1", cam.port, "admin", PASS, "Fake").unwrap();
     let e = c.talk_open(0).err().expect("refused");
     assert!(e.contains("battery"), "{e}");
+    let status = wired::status("127.0.0.1", cam.port).unwrap();
+    assert_eq!((status.aes, status.encryption.as_deref()), (Some(false), Some("BC/XOR, 0xdd01")));
     std::thread::sleep(Duration::from_millis(200));
     let log = cam.log.lock().unwrap();
     assert_eq!(log.abilities, 0, "not even the talk question");
     assert!(log.ids.iter().all(|&i| i != bc::MSG_TALK_CONFIG && i != bc::MSG_TALK));
     drop(log);
     c.shutdown();
+}
+
+#[test]
+fn an_aes_camera_gets_aes_xml_and_its_media_is_read_as_the_code_says() {
+    // 0xdd02 (Argus 2 firmware 0129, issue #22): the XML is AES and the media
+    // plain, even with an <encryptLen>. 0xdd12: the first encryptLen bytes of
+    // the media are AES too.
+    for (code, label) in [(0xdd02, "AES, 0xdd02"), (0xdd12, "full AES, 0xdd12")] {
+        let cam = FakeCam::start(Opts { refuse_talk: false, battery: false, ability: ability(), code });
+        let c = wired::client_for("127.0.0.1", cam.port, "admin", PASS, "Fake").unwrap();
+        let mut pv = c.start(0, StreamKind::Sub, "Fake").expect("preview");
+        // The talk question's answer is AES XML: read, the format comes from it.
+        let h = c.talk_open(0).expect("talk");
+        assert_eq!((h.format.rate, h.format.block_samples), (16000, 1024), "{label}: read from the camera");
+        std::thread::sleep(Duration::from_millis(1500));
+        let v = video_items(&mut pv);
+        assert!(v > 10, "{label}: video decoded: {v} frames");
+        let status = wired::status("127.0.0.1", cam.port).unwrap();
+        assert_eq!((status.aes, status.encryption.as_deref()), (Some(true), Some(label)));
+        let log = cam.log.lock().unwrap();
+        assert!(log.preview_xml.iter().any(|x| x.contains("<Preview version=\"1.1\">")), "{label}: the preview request was AES: {:?}", log.preview_xml);
+        drop(log);
+        drop(h);
+        drop(pv);
+        c.shutdown();
+    }
+}
+
+#[test]
+fn an_unknown_code_signs_in_as_bc_xor_and_no_code_as_full_aes() {
+    // 0xdd03 (an Argus 2 has been seen to send it): BC/XOR, the old behavior,
+    // with the code in the report. A reply with no 0xdd code: full AES, as before.
+    for (code, label, aes) in [(0xdd03, "BC/XOR, 0xdd03", false), (200, "full AES", true)] {
+        let cam = FakeCam::start(Opts { refuse_talk: false, battery: false, ability: ability(), code });
+        let c = wired::client_for("127.0.0.1", cam.port, "admin", PASS, "Fake").unwrap();
+        let mut pv = c.start(0, StreamKind::Sub, "Fake").expect("preview");
+        let h = c.talk_open(0).expect("talk");
+        assert_eq!((h.format.rate, h.format.block_samples), (16000, 1024), "{label}: read from the camera");
+        std::thread::sleep(Duration::from_millis(1500));
+        let v = video_items(&mut pv);
+        assert!(v > 10, "{label}: video decoded: {v} frames");
+        let status = wired::status("127.0.0.1", cam.port).unwrap();
+        assert_eq!((status.aes, status.encryption.as_deref()), (Some(aes), Some(label)));
+        let log = cam.log.lock().unwrap();
+        assert!(log.preview_xml.iter().any(|x| x.contains("<Preview version=\"1.1\">")), "{label}: {:?}", log.preview_xml);
+        drop(log);
+        drop(h);
+        drop(pv);
+        c.shutdown();
+    }
 }

@@ -45,7 +45,8 @@ function checkUi(r) {
 }
 
 // JSON helper. The session cookie rides along automatically (same origin).
-// Pass {json: obj} to POST/PUT a JSON body.
+// Pass {json: obj} to POST/PUT a JSON body. {onProof(proof)}: told the password
+// (and code) typed when the server asked for them; see batchProof.
 export async function api(url, opts) {
   const o = Object.assign({ credentials: 'same-origin' }, opts || {});
   if (o.json !== undefined) {
@@ -71,7 +72,11 @@ export async function api(url, opts) {
         reason: t('core.sensitive_change', 'This change is a sensitive one, so it takes your own password.'), ok: t('core.confirm', 'Confirm'),
         onCancel: () => rej(new ApiError(403, 'Canceled', 'Canceled')),
         call: async (proof) => {
-          res(await api(url, Object.assign({}, opts, { method: o.method, json: Object.assign({}, opts && opts.json, proof), proofSent: true })));
+          const out = await api(url, Object.assign({}, opts, { method: o.method, json: Object.assign({}, opts && opts.json, proof), proofSent: true }));
+          // (Kept for a batch only once it was accepted: a wrong password
+          // must never be sent again with the next cameras.)
+          if (opts && opts.onProof) opts.onProof(proof);
+          res(out);
         },
       }));
     }
@@ -81,6 +86,13 @@ export async function api(url, opts) {
   const txt = await r.text();
   if (!txt) return {};
   try { return JSON.parse(txt); } catch (e) { return {}; }
+}
+
+// The proof a batch of the same change (one save per camera) may send again with
+// its next requests: a password alone. A two-step code is good once, so with one
+// nothing is sent again and the server's 403 makes api() ask afresh.
+export function batchProof(proof) {
+  return proof && !proof.my_code && !proof.my_recovery_code ? { my_password: proof.my_password } : null;
 }
 
 // A page part still saying "Loading..." (a p.empty placeholder) after `ms`:

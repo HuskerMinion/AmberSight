@@ -697,19 +697,71 @@ pub(super) fn next_ticks(last_ticks: i64, last_micros: Option<u32>, micros: u32)
     }
 }
 
-/// The encryption a camera chose in its reply to the login upgrade: the
-/// response code is 0xddXX with XX = 0x12 full AES, 0x01 BC (XOR), 0x00 none.
-/// Some(true) = AES, Some(false) = not AES, None = not that reply.
-pub(super) fn session_uses_aes(status: u16) -> Option<bool> {
-    (status >> 8 == 0xdd).then_some(status & 0xff == 0x12)
+/// A session's encryption, as the camera chose it in its reply to the login
+/// upgrade (the sign-in messages themselves are BC/XOR in every mode).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Enc {
+    /// 0xdd01 (and 0xdd00, as before; see `session_enc`): BC (XOR) on the
+    /// XML and on binary payloads that carry an `<encryptLen>`.
+    Xor,
+    /// 0xdd02: AES on the XML only; binary payloads (video, sound, card
+    /// downloads) are sent as is, even when the extension has an
+    /// `<encryptLen>` (Argus 2 firmware 0129, issue #22).
+    Aes,
+    /// 0xdd12: AES on the XML, and on the first `<encryptLen>` bytes of
+    /// binary payloads.
+    FullAes,
 }
 
-/// A message's payload in the clear. When its extension carries
+impl Enc {
+    /// AES on the XML (both AES modes).
+    pub(super) fn is_aes(self) -> bool {
+        matches!(self, Enc::Aes | Enc::FullAes)
+    }
+
+    /// Binary payloads with an `<encryptLen>` are encrypted. (Kept for BC/XOR
+    /// as it always was; such a camera is not known to send one.)
+    fn encrypts_binary(self) -> bool {
+        matches!(self, Enc::Xor | Enc::FullAes)
+    }
+
+    pub(super) fn name(self) -> &'static str {
+        match self {
+            Enc::Xor => "BC/XOR",
+            Enc::Aes => "AES",
+            Enc::FullAes => "full AES",
+        }
+    }
+}
+
+/// The encryption a camera chose in its reply to the login upgrade: the
+/// response code is 0xddXX with XX = 0x01 BC (XOR), 0x02 AES (the XML only),
+/// 0x12 full AES. 0x00 (said to mean no encryption) stays BC/XOR, as it always
+/// was here, until a real camera shows otherwise. None = not that reply;
+/// Some(Err(code)) = a code not known here (an Argus 2 has been seen to
+/// answer 0xdd03).
+pub(super) fn session_enc(status: u16) -> Option<Result<Enc, u16>> {
+    if status >> 8 != 0xdd {
+        return None;
+    }
+    Some(match status & 0xff {
+        0x00 | 0x01 => Ok(Enc::Xor),
+        0x02 => Ok(Enc::Aes),
+        0x12 => Ok(Enc::FullAes),
+        _ => Err(status),
+    })
+}
+
+/// A message's payload in the clear. When the session encrypts binary
+/// payloads (`Enc::encrypts_binary`) and the extension carries
 /// `<encryptLen>n</encryptLen>`, only the FIRST n bytes of the payload are
-/// encrypted and the rest is sent as-is; without it the payload is plain.
+/// encrypted and the rest is sent as-is; otherwise the payload is plain.
 /// (Decrypting all of it and cutting at n dropped everything past n: on an SD
 /// download the first message of every frame lost ~8 KB and nothing decoded.)
-pub(super) fn decode_payload(ext: &[u8], pay_enc: &[u8], dec: impl Fn(&[u8]) -> Vec<u8>) -> Vec<u8> {
+pub(super) fn decode_payload(enc: Enc, ext: &[u8], pay_enc: &[u8], dec: impl Fn(&[u8]) -> Vec<u8>) -> Vec<u8> {
+    if !enc.encrypts_binary() {
+        return pay_enc.to_vec();
+    }
     match bc::xml_tag(&String::from_utf8_lossy(ext), "encryptLen").and_then(|s| s.trim().parse::<usize>().ok()) {
         Some(n) => {
             let n = n.min(pay_enc.len());
@@ -780,11 +832,14 @@ fn parse_battery(xml: &str) -> Option<Battery> {
 /// format and crypto.
 pub(super) struct Session {
     sock: Box<dyn Transport>,
+    /// The AES key, in the AES modes only.
     aes: Option<bc::Aes>,
     msg_num: u16,
     battery: Option<Battery>,
-    /// The camera chose AES for this session (else BC/XOR or nothing).
-    pub(super) uses_aes: bool,
+    /// The encryption the camera chose for this session.
+    pub(super) enc: Enc,
+    /// The login upgrade's answer (0xddXX), when there was one.
+    pub(super) enc_code: Option<u16>,
     /// The sign-in reply's XML (DeviceInfo and friends), for the report.
     pub(super) login_xml: String,
 }
@@ -840,7 +895,7 @@ impl Session {
     /// camera chose. A refusal of the credentials is a [`SignInRefused`].
     pub(super) fn sign_in(sock: Box<dyn Transport>, host: &str, user: &str, pass: &str) -> anyhow::Result<Session> {
         use anyhow::{anyhow, bail, Context};
-        let mut s = Session { sock, aes: None, msg_num: 0, battery: None, uses_aes: false, login_xml: String::new() };
+        let mut s = Session { sock, aes: None, msg_num: 0, battery: None, enc: Enc::Xor, enc_code: None, login_xml: String::new() };
 
         // Step 1: empty "login upgrade" requesting AES; the camera returns an
         // <Encryption> nonce. No credentials sent, so this cannot lock out.
@@ -854,13 +909,21 @@ impl Session {
             bail!("camera accepted the connection but sent nothing (the app may hold its single session)");
         }
         let mut nonce = None;
-        // The encryption the camera chose for the session (see `session_uses_aes`).
-        let mut uses_aes = true;
+        // The encryption the camera chose for the session (see `session_enc`;
+        // full AES when the reply has no code). An unknown code falls back to
+        // BC/XOR, as before the codes were told apart.
+        let mut chosen = Enc::FullAes;
+        let mut enc_code = None;
+        let mut unknown_code = false;
         let mut cur = std::io::Cursor::new(raw);
         while let Ok(reply) = bc::read_msg(&mut cur) {
             if reply.header.msg_id == bc::MSG_LOGIN {
-                if let Some(aes) = session_uses_aes(reply.header.status) {
-                    uses_aes = aes;
+                if let Some(e) = session_enc(reply.header.status) {
+                    enc_code = Some(reply.header.status);
+                    (chosen, unknown_code) = match e {
+                        Ok(e) => (e, false),
+                        Err(_) => (Enc::Xor, true),
+                    };
                 }
             }
             for cand in [bc::xor_crypt(reply.header.channel as u32, &reply.body), bc::xor_crypt(0, &reply.body)] {
@@ -924,24 +987,53 @@ impl Session {
             bail!("sign-in not accepted (no 200 / DeviceInfo{})", login_status.map(|st| format!("; status {st}")).unwrap_or_default());
         }
         // Encrypt from now on the way the camera chose: AES only if it said so.
-        // Older firmware (Argus 2 0112) picks BC/XOR and cannot read AES requests
-        // (it answered Preview 400 or not at all).
-        s.aes = uses_aes.then_some(aes);
-        s.uses_aes = uses_aes;
+        // Older firmware (Argus 2 0112) picks BC/XOR and cannot read AES
+        // requests; Argus 2 0129 picks AES (0xdd02) and cannot read BC/XOR ones
+        // (either answered Preview 400 or not at all).
+        s.aes = chosen.is_aes().then_some(aes);
+        s.enc = chosen;
+        s.enc_code = enc_code;
         let kind = s.sock.kind();
-        if uses_aes {
-            info!("baichuan '{host}': signed in over {kind} (AES)");
+        let label = s.enc_label();
+        if chosen.is_aes() {
+            info!("baichuan '{host}': signed in over {kind} ({label})");
         } else {
             // Accepted (older firmware such as the Argus 2's 0112 needs it).
             // Warned once per camera while AmberSight runs (a battery camera
             // wakes many times a day); the camera report says it every time.
             if first_plain_session(host) {
-                tracing::warn!("baichuan '{host}': signed in over {kind}; the camera chose BC/XOR, so its sessions are not AES-encrypted (use it on a trusted network only)");
+                let code = enc_code.map(|c| format!("0x{c:04x}")).unwrap_or_default();
+                if unknown_code {
+                    tracing::warn!("baichuan '{host}': signed in over {kind}; the camera answered with an encryption code not known here ({code}), so BC/XOR is used and its sessions are not AES-encrypted (use it on a trusted network only)");
+                } else {
+                    tracing::warn!("baichuan '{host}': signed in over {kind}; the camera chose BC/XOR ({code}), so its sessions are not AES-encrypted (use it on a trusted network only)");
+                }
             } else {
-                debug!("baichuan '{host}': signed in over {kind} (BC/XOR, not AES)");
+                debug!("baichuan '{host}': signed in over {kind} ({label}, not AES)");
             }
         }
         Ok(s)
+    }
+
+    /// The session's encryption and the camera's code, e.g. "AES, 0xdd02".
+    pub(super) fn enc_label(&self) -> String {
+        match self.enc_code {
+            Some(c) => format!("{}, 0x{c:04x}", self.enc.name()),
+            None => self.enc.name().to_string(),
+        }
+    }
+
+    /// XML (an extension, or an XML payload) through the session's cipher:
+    /// AES in both AES modes, else BC/XOR keyed by `channel`.
+    fn xml_crypt(&self, channel: u8, d: &[u8], encrypt: bool) -> Vec<u8> {
+        if d.is_empty() {
+            return Vec::new();
+        }
+        match &self.aes {
+            Some(a) if encrypt => a.encrypt(d),
+            Some(a) => a.decrypt(d),
+            None => bc::xor_crypt(channel as u32, d),
+        }
     }
 
     /// Read bytes until the transport is quiet for a moment (with every
@@ -977,14 +1069,11 @@ impl Session {
         } else {
             (&body[..], &[])
         };
-        let dec = |data: &[u8]| -> Vec<u8> {
-            match &self.aes {
-                Some(a) => a.decrypt(data),
-                None => bc::xor_crypt(header.channel as u32, data),
-            }
-        };
+        // The extension is XML; the payload is binary (media) unless a caller
+        // decrypts it as XML itself (`reply_xml`, the clock read).
+        let dec = |data: &[u8]| self.xml_crypt(header.channel, data, false);
         let ext = dec(ext_enc);
-        let pay = decode_payload(&ext, pay_enc, dec);
+        let pay = decode_payload(self.enc, &ext, pay_enc, dec);
         (ext, pay)
     }
 
@@ -1226,10 +1315,7 @@ impl Session {
                 // A plain XML reply: the whole body is encrypted, no extension.
                 let (ext, _) = self.decode_msg(&m.header, &m.body);
                 let xml = if ext.is_empty() {
-                    match &self.aes {
-                        Some(a) => a.decrypt(&m.body),
-                        None => bc::xor_crypt(m.header.channel as u32, &m.body),
-                    }
+                    self.xml_crypt(m.header.channel, &m.body, false)
                 } else {
                     ext
                 };
@@ -1250,17 +1336,8 @@ impl Session {
     }
 
     pub(super) fn send_modern(&mut self, msg_id: u32, ext_xml: &str, pay_xml: &str) -> anyhow::Result<()> {
-        let enc = |s: &str, aes: &Option<bc::Aes>| -> Vec<u8> {
-            if s.is_empty() {
-                return Vec::new();
-            }
-            match aes {
-                Some(a) => a.encrypt(s.as_bytes()),
-                None => bc::xor_crypt(0, s.as_bytes()),
-            }
-        };
-        let ext = enc(ext_xml, &self.aes);
-        let pay = enc(pay_xml, &self.aes);
+        let ext = self.xml_crypt(0, ext_xml.as_bytes(), true);
+        let pay = self.xml_crypt(0, pay_xml.as_bytes(), true);
         let mut body = ext.clone();
         body.extend_from_slice(&pay);
         let num = self.next_num();
@@ -1272,10 +1349,7 @@ impl Session {
     }
 
     pub(super) fn send_xml(&mut self, msg_id: u32, stream_code: u8, xml: &str) -> anyhow::Result<()> {
-        let body = match &self.aes {
-            Some(a) => a.encrypt(xml.as_bytes()),
-            None => bc::xor_crypt(0, xml.as_bytes()),
-        };
+        let body = self.xml_crypt(0, xml.as_bytes(), true);
         let num = self.next_num();
         let h = Header {
             msg_id, body_len: 0, channel: 0, stream: stream_code, msg_num: num,
@@ -1288,10 +1362,7 @@ impl Session {
     /// recorder's channel; the XOR cipher is keyed by it too). Returns the
     /// message number: the camera answers with the same one.
     pub(super) fn send_xml_on(&mut self, msg_id: u32, channel: u8, stream_code: u8, xml: &str) -> anyhow::Result<u16> {
-        let body = match &self.aes {
-            Some(a) => a.encrypt(xml.as_bytes()),
-            None => bc::xor_crypt(channel as u32, xml.as_bytes()),
-        };
+        let body = self.xml_crypt(channel, xml.as_bytes(), true);
         let num = self.next_num();
         let h = Header {
             msg_id, body_len: 0, channel, stream: stream_code, msg_num: num,
@@ -1304,15 +1375,11 @@ impl Session {
     /// An extension XML and a payload on `channel`, both after one header
     /// (payload offset = the extension's length). The payload is encrypted
     /// like the extension when `encrypt_payload` (XML), else sent as is
-    /// (binary media). `num`: reuse a message number (a talk's audio), else
+    /// (binary media: talk sound is sent as is in every mode, as it always
+    /// was in full AES). `num`: reuse a message number (a talk's audio), else
     /// a new one. Returns the message number.
     pub(super) fn send_ext_on(&mut self, msg_id: u32, channel: u8, num: Option<u16>, ext_xml: &str, payload: &[u8], encrypt_payload: bool) -> anyhow::Result<u16> {
-        let enc = |d: &[u8]| -> Vec<u8> {
-            match &self.aes {
-                Some(a) => a.encrypt(d),
-                None => bc::xor_crypt(channel as u32, d),
-            }
-        };
+        let enc = |d: &[u8]| self.xml_crypt(channel, d, true);
         let mut body = enc(ext_xml.as_bytes());
         let ext_len = body.len() as u32;
         if encrypt_payload && !payload.is_empty() {
@@ -1355,15 +1422,7 @@ impl Session {
     /// `bc::CONTROL_WRITES`, else one of `bc::ALLOWED`.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn send_ctl(&mut self, msg_id: u32, channel: u8, num: Option<u16>, ext_xml: &str, payload: &[u8], raw: bool, write: bool) -> anyhow::Result<u16> {
-        let enc = |d: &[u8]| -> Vec<u8> {
-            if d.is_empty() {
-                return Vec::new();
-            }
-            match &self.aes {
-                Some(a) => a.encrypt(d),
-                None => bc::xor_crypt(channel as u32, d),
-            }
-        };
+        let enc = |d: &[u8]| self.xml_crypt(channel, d, true);
         let ext = enc(ext_xml.as_bytes());
         let mut body = ext.clone();
         if raw {
@@ -1383,15 +1442,7 @@ impl Session {
 
     /// An XML reply in the clear: its extension and its body (each encrypted on its own).
     pub(super) fn reply_xml(&self, header: &Header, body: &[u8]) -> String {
-        let dec = |d: &[u8]| -> Vec<u8> {
-            if d.is_empty() {
-                return Vec::new();
-            }
-            match &self.aes {
-                Some(a) => a.decrypt(d),
-                None => bc::xor_crypt(header.channel as u32, d),
-            }
-        };
+        let dec = |d: &[u8]| self.xml_crypt(header.channel, d, false);
         let off = (header.payload_offset.unwrap_or(0) as usize).min(body.len());
         let mut x = dec(&body[..off]);
         x.extend_from_slice(&dec(&body[off..]));
@@ -1469,14 +1520,19 @@ mod download_tests {
 
 #[cfg(test)]
 mod encryption_tests {
-    use super::session_uses_aes;
+    use super::{session_enc, Enc};
 
     #[test]
     fn the_session_uses_the_encryption_the_camera_chose() {
-        assert_eq!(session_uses_aes(0xdd12), Some(true), "newer firmware: full AES");
-        assert_eq!(session_uses_aes(0xdd01), Some(false), "Argus 2 0112: BC/XOR, no AES");
-        assert_eq!(session_uses_aes(0xdd00), Some(false), "no encryption");
-        assert_eq!(session_uses_aes(200), None, "not the login-upgrade reply");
+        assert_eq!(session_enc(0xdd12), Some(Ok(Enc::FullAes)), "newer firmware: full AES");
+        assert_eq!(session_enc(0xdd02), Some(Ok(Enc::Aes)), "Argus 2 0129: AES on the XML only");
+        assert_eq!(session_enc(0xdd01), Some(Ok(Enc::Xor)), "Argus 2 0112: BC/XOR, no AES");
+        assert_eq!(session_enc(0xdd00), Some(Ok(Enc::Xor)), "0xdd00 stays BC/XOR, as before");
+        assert_eq!(session_enc(0xdd03), Some(Err(0xdd03)), "a code not known here");
+        assert_eq!(session_enc(0xddff), Some(Err(0xddff)));
+        assert_eq!(session_enc(200), None, "not the login-upgrade reply");
+        assert_eq!(session_enc(0xdc12), None);
+        assert!(Enc::Aes.is_aes() && Enc::FullAes.is_aes() && !Enc::Xor.is_aes());
     }
 
     #[test]
@@ -1490,7 +1546,7 @@ mod encryption_tests {
 
 #[cfg(test)]
 mod payload_tests {
-    use super::decode_payload;
+    use super::{decode_payload, Enc};
 
     // A stand-in cipher: flip every byte.
     fn flip(d: &[u8]) -> Vec<u8> {
@@ -1503,15 +1559,27 @@ mod payload_tests {
         let mut wire = flip(&plain[..37]);
         wire.extend_from_slice(&plain[37..]);
         let ext = b"<Extension><encryptLen>37</encryptLen></Extension>";
-        assert_eq!(decode_payload(ext, &wire, flip), plain, "all 8192 bytes, first 37 decrypted");
+        assert_eq!(decode_payload(Enc::FullAes, ext, &wire, flip), plain, "all 8192 bytes, first 37 decrypted");
+        assert_eq!(decode_payload(Enc::Xor, ext, &wire, flip), plain, "BC/XOR as before");
     }
 
     #[test]
     fn no_encrypt_len_means_plain_and_a_large_one_decrypts_everything() {
         let data = vec![7u8; 100];
-        assert_eq!(decode_payload(b"<Extension></Extension>", &data, flip), data);
+        assert_eq!(decode_payload(Enc::FullAes, b"<Extension></Extension>", &data, flip), data);
         let ext = b"<Extension><encryptLen>4096</encryptLen></Extension>";
-        assert_eq!(decode_payload(ext, &flip(&data), flip), data, "n past the end is capped");
+        assert_eq!(decode_payload(Enc::FullAes, ext, &flip(&data), flip), data, "n past the end is capped");
+    }
+
+    #[test]
+    fn in_aes_mode_binary_payloads_are_plain_even_with_encrypt_len() {
+        // 0xdd02 (Argus 2 0129): only the XML is AES; media is sent as is.
+        let plain: Vec<u8> = (0..4096u32).map(|i| (i % 251) as u8).collect();
+        let ext = b"<Extension><encryptLen>37</encryptLen></Extension>";
+        assert_eq!(decode_payload(Enc::Aes, ext, &plain, flip), plain, "left alone");
+        // The same bytes in full AES: the first 37 are taken as encrypted.
+        let full = decode_payload(Enc::FullAes, ext, &plain, flip);
+        assert_eq!((&full[..37], &full[37..]), (&flip(&plain[..37])[..], &plain[37..]));
     }
 }
 

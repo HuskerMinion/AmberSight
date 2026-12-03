@@ -84,6 +84,7 @@ All examples use the placeholder `https://nvr.example:8090`. 8090 is the default
 | GET / POST | `/api/profiles` / `/api/profile` | viewer / **admin**, operator (`arm`) | List / switch profiles |
 | GET / POST | `/api/overlay` / `/api/overlay/:name` | viewer / **admin** | Named overlay variables shown in the camera text overlay as `{v:NAME}` (weather, a temperature, …). POST body is the plain value, or `{"value":"…","ttl":<seconds>}` to blank it after ttl; an empty body clears it. Also settable over MQTT (`<prefix>/overlay/<name>/set`), like the shield and profile. Live view only; not burned into recordings. Values live in memory: a restart clears them (a retained MQTT message sets them again) |
 | POST | `/api/cameras/:id/pause` | **admin**, operator (`arm`) | Pause a camera's notifications |
+| POST | `/api/cameras/:id/switch` | **admin**, operator (`switch_cameras`) | Switch a camera off (no recording, detection or alerts) or on |
 | GET | `/api/noisy` | **admin** | Cameras that sent too many notifications in 24 h, with suggestions |
 | POST | `/api/noisy/:id/dismiss` | **admin** | Hide that camera's suggestion for 7 days |
 | POST | `/api/clips/record` | **admin**, operator (`talk_clip`) | Record a manual clip |
@@ -323,13 +324,13 @@ can do the same to notice that the server was updated, or ignore it.
 | `user` | Account name (`""` in open mode or when not signed in) |
 | `admin` | Admin rights (always `true` in open mode). Operators are `false`: an app that reads only this flag shows them a viewer's buttons, and everything still works for them as for a viewer |
 | `role` | `"viewer"`, `"operator"` or `"admin"` (`"admin"` in open mode); `null` when not signed in. Older servers do not send it: take `admin` then |
-| `perms` | **What this session may do now**, beyond watching, each `true` or `false`: `ptz`, `talk_clip`, `arm` (arming, disarming, profiles), `pause` (pausing a camera's notifications), `events`, `camera_detection`, `lights`, `siren`, `reboot` (restarting a camera), `delete_events` (deleting an event). All `true` for an admin's session, all `false` for a viewer. They are the account's rights as they are now, less what this session cannot do: a camera-limited operator has `arm: false` (and `pause` as their right says); with a device token `talk_clip`, `camera_detection`, `siren` and `reboot` are `false`, because those never work with a token; `POST /api/clips/record` still works with a device token of the `"admin"` (control) scope when the account has the right, so do not hide a record-clip button on `talk_clip` alone for a token. Show a control only when its right is on; the server checks again either way. `null` when not signed in |
+| `perms` | **What this session may do now**, beyond watching, each `true` or `false`: `ptz`, `talk_clip`, `arm` (arming, disarming, profiles), `pause` (pausing a camera's notifications), `events`, `camera_detection`, `lights`, `siren`, `reboot` (restarting a camera), `delete_events` (deleting an event), `switch_cameras` (switching a camera off and on). All `true` for an admin's session, all `false` for a viewer. They are the account's rights as they are now, less what this session cannot do: a camera-limited operator has `arm: false` (and `pause` as their right says); with a device token `talk_clip`, `camera_detection`, `siren`, `reboot` and `switch_cameras` are `false`, because those never work with a token; `POST /api/clips/record` still works with a device token of the `"admin"` (control) scope when the account has the right, so do not hide a record-clip button on `talk_clip` alone for a token. Show a control only when its right is on; the server checks again either way. `null` when not signed in |
 | `limited` | The account sees only some cameras (never for an admin) |
 | `auth_required` | `true` when the server has accounts |
 | `session_cookie` | Whether any `as_session` cookie arrived (for troubleshooting) |
 | `two_step_required` | The request had the right password in Basic, for an account that needs a device token instead |
 | `by_token` | The request was let in by a device token |
-| `features` | What this server can do, also before sign-in, e.g. `["caps", "operator", "event_copy"]`: `caps` = transcoding for players (see [Best quality on every device](#best-quality-on-every-device-caps)), `operator` = operator accounts, `event_copy` = event clips saved to a folder (`copy_events_*` camera settings, see section 6). `fit_recordings` = converted clips and playback carry their length in the MP4 header (mvhd, tkhd, mdhd and mvex/mehd), so players such as ExoPlayer show the right duration and position; older servers send 0 there. `alert_search` = `GET /api/smart/search` (section 5), `fit_download` = playback downloads made to fit the device (`download=1&caps`, section 6), `battery` = the `battery` field in `GET /api/cameras` (battery cameras behind a Reolink hub too, read while the camera is awake), `events_latest` = `GET /api/events?latest_per_camera=1` (the newest event per camera, section 5), `apple_plain_mp4` = to Apple's players (User-Agent `AppleCoreMedia`, or WebKit that is not Chrome or Android) a playback window or an event clip made from recordings is a plain MP4 (one `moov` with the whole sample table; converted answers stay fragmented), so AVFoundation starts without reading every fragment and long windows are fine, `alerts_ws` = notifications over `GET /api/alerts/ws` (section 5, Notifications over a WebSocket), `events_keyset` = keyset paging and the `cams` JSON camera list on `GET /api/events` (`after`, `before`, section 5), `alert_visits` / `alert_night` / `alert_sound` / `alert_popup` = the camera settings `alert_visit_secs` (one alert per visit), `alert_night` with `alert_labels_night` (other objects at night), `alert_sound` and `alert_popup` (see the changelog), `siren_sound` = `/api/cameras/:id/siren-sound` (a Reolink camera's own siren sound, section 4), `camera_reboot` = operators with the `reboot` right may restart a camera (`POST /api/cameras/:id/reboot`; older servers: admins only), `event_delete` = `DELETE /api/events/:id` (one event deleted by hand, section 5), `snapshot_no_wake` = `GET /api/snapshot/:id` never wakes a battery camera, a linked server's too: one asleep on an older linked server gets a 503 with `x-camera-asleep: 1` instead of a picture (older servers wake it for every picture request). Names may be added; ignore ones you do not know. Test for a feature here, not by the version string. |
+| `features` | What this server can do, also before sign-in, e.g. `["caps", "operator", "event_copy"]`: `caps` = transcoding for players (see [Best quality on every device](#best-quality-on-every-device-caps)), `operator` = operator accounts, `event_copy` = event clips saved to a folder (`copy_events_*` camera settings, see section 6). `fit_recordings` = converted clips and playback carry their length in the MP4 header (mvhd, tkhd, mdhd and mvex/mehd), so players such as ExoPlayer show the right duration and position; older servers send 0 there. `alert_search` = `GET /api/smart/search` (section 5), `fit_download` = playback downloads made to fit the device (`download=1&caps`, section 6), `battery` = the `battery` field in `GET /api/cameras` (battery cameras behind a Reolink hub too, read while the camera is awake), `events_latest` = `GET /api/events?latest_per_camera=1` (the newest event per camera, section 5), `apple_plain_mp4` = to Apple's players (User-Agent `AppleCoreMedia`, or WebKit that is not Chrome or Android) a playback window or an event clip made from recordings is a plain MP4 (one `moov` with the whole sample table; converted answers stay fragmented), so AVFoundation starts without reading every fragment and long windows are fine, `alerts_ws` = notifications over `GET /api/alerts/ws` (section 5, Notifications over a WebSocket), `events_keyset` = keyset paging and the `cams` JSON camera list on `GET /api/events` (`after`, `before`, section 5), `alert_visits` / `alert_night` / `alert_sound` / `alert_popup` = the camera settings `alert_visit_secs` (one alert per visit), `alert_night` with `alert_labels_night` (other objects at night), `alert_sound` and `alert_popup` (see the changelog), `siren_sound` = `/api/cameras/:id/siren-sound` (a Reolink camera's own siren sound, section 4), `camera_reboot` = operators with the `reboot` right may restart a camera (`POST /api/cameras/:id/reboot`; older servers: admins only), `event_delete` = `DELETE /api/events/:id` (one event deleted by hand, section 5), `caps_area` = `caps` may hold an `area:WxH` entry (sizes judged by area, see [Best quality on every device](#best-quality-on-every-device-caps)), `camera_switch` = `POST /api/cameras/:id/switch` (a camera switched off and on, section 7), the `switched_off` field in `GET /api/cameras`, and the operator right `switch_cameras`, `snapshot_no_wake` = `GET /api/snapshot/:id` never wakes a battery camera, a linked server's too: one asleep on an older linked server gets a 503 with `x-camera-asleep: 1` instead of a picture (older servers wake it for every picture request). Names may be added; ignore ones you do not know. Test for a feature here, not by the version string. |
 
 ### Password sign-in: `POST /api/login`
 
@@ -690,7 +691,7 @@ on: they are checked like any other code, with the same limits and audit.
 | `POST /api/users` | Creating an admin (`"admin": true`) or an operator, making a viewer an admin or operator or an operator an admin, turning on a right of an operator, enabling a disabled admin or operator, or setting **another** account's `password`. |
 | `POST /api/users/:name/two-step/off` | Always. |
 | `POST /api/users/:name/pair` | When `:name` is an admin or operator account (also your own) or has two-step on. |
-| `POST /api/settings` | When it sets or changes `alerts.action_command` or `odt.command` (programs this server runs; not when left out, unchanged, masked or being cleared), or changes where or whether alerts arrive: any alert destination, changed or cleared (webhook, image post, Telegram and its API address, Home Assistant, ntfy, Pushover, MQTT, email); `alerts.link_url`, `alerts.system_alerts`, `alerts.system_alert_minutes`, `alerts.pushover_sound`; a server taken off `push.app_hosts` (adding one needs nothing); `digest.enabled` going off, `digest.channels`, `digest.cameras`; `watchdog.enabled` going on, or a higher `watchdog.minutes` or `watchdog.max_per_day` (the watchdog holds back the plain offline alert while it works on a camera). Masked and unchanged values and the defaults spelled out need nothing. The old destinations are told first. `alerts.link_url` must be `http://` or `https://` with no user name or password in it: otherwise `{"error": ...}`, before anything is asked. |
+| `POST /api/settings` | When it sets or changes `alerts.action_command` or `odt.command` (programs this server runs; not when left out, unchanged, masked or being cleared), or changes where or whether alerts arrive: any alert destination, changed or cleared (webhook, image post, Telegram and its API address, Home Assistant, ntfy, Pushover, MQTT and its `mqtt_ca_file`, email); `alerts.link_url`, `alerts.system_alerts`, `alerts.system_alert_minutes`, `alerts.pushover_sound`, `alerts.webhook_body`; `alerts.mqtt_siren` or `alerts.mqtt_camera_switch` turned on; `alerts.alert_picture` turned back on (turning it off needs nothing; a camera's own `alert_picture` making its pictures go out takes it too, on `PUT /api/cameras/:id` and `POST /api/cameras`); a server taken off `push.app_hosts` (adding one needs nothing); `digest.enabled` going off, `digest.channels`, `digest.cameras`; `watchdog.enabled` going on, or a higher `watchdog.minutes` or `watchdog.max_per_day` (the watchdog holds back the plain offline alert while it works on a camera). Masked and unchanged values and the defaults spelled out need nothing. The old destinations are told first. `alerts.link_url` must be `http://` or `https://` with no user name or password in it: otherwise `{"error": ...}`, before anything is asked. |
 | `POST /api/offsite/test` | When it tries a destination other than the saved one. |
 | `PUT /api/offsite` | When where backups go changes: kind, folder, S3 settings and keys, or passphrase. Not on/off or schedule. Fields go in the same object. |
 | `POST /api/links`, `POST /api/links/code` | Always. |
@@ -763,7 +764,7 @@ with a valid session cookie is never blocked.
 | **Viewer** (non-admin) | All `GET` endpoints in this guide. The only writes allowed are waking a camera (`POST /api/cameras/:id/wake`), opening a linked server (`POST /api/links/:id/open`), reporting and removing their own phones' presence (`POST /api/presence`, `DELETE /api/presence/:device_id`), turning notifications on and off for their own devices and sending them a test (`POST /api/push/subscribe`, `POST /api/push/unsubscribe`, `POST /api/push/test`), sending a signal (`POST /api/signals`), and a few personal-settings endpoints. Every other `POST`/`PUT`/`DELETE`, including PTZ moves, arm/disarm, profile switching, alert pause and manual record, returns **403** `admin access required for changes`. Admin-only reads (settings, logs, health, users, faces, ...) return **403** `admin access required`. Talk (two-way audio) is for admins and operators. |
 
 **Operators.** An operator account is a viewer with rights, each on unless an admin turns it off,
-except `siren`, `reboot` and `delete_events`, which are off unless an admin turns them on (`GET /api/whoami` `perms`):
+except `siren`, `reboot`, `delete_events` and `switch_cameras`, which are off unless an admin turns them on (`GET /api/whoami` `perms`):
 
 | Right | Allows |
 |---|---|
@@ -775,6 +776,7 @@ except `siren`, `reboot` and `delete_events`, which are off unless an admin turn
 | `siren` | `POST /api/cameras/:id/controls` `siren` and `siren_stop`. **Off** unless an admin turns it on; never with a device token (`perms.siren` is then `false`) |
 | `reboot` | `POST /api/cameras/:id/reboot` for a camera the account may see. **Off** unless an admin turns it on (the camera is offline for a minute or two and records nothing meanwhile); never with a device token (`perms.reboot` is then `false`). `POST /api/cameras/:id/powercycle` stays admin only |
 | `delete_events` | `DELETE /api/events/:id` for an event of a camera the account may see. **Off** unless an admin turns it on. A device token with control rights may use it |
+| `switch_cameras` | `POST /api/cameras/:id/switch` for a camera the account may see. **Off** unless an admin turns it on (a camera switched off records, detects and alerts nothing); admins are told when an operator switches a camera off; never with a device token (`perms.switch_cameras` is then `false`) |
 | `camera_detection` | `PUT /api/cameras/:id` changing only these fields: `motion`, `sensitivity`, `min_object`, `max_object`, `contrast`, `min_travel`, `min_frames`, `break_time`, `motion_algorithm`, `schedule`, `zones`, `ignore_zones`, `zone_polys`, `ignore_polys`, `named_zones`, `alerts`, `alert_interval`, `alert_schedule`, `alert_labels`, `alert_visit_secs`, `alert_night`, `alert_labels_night`, `alert_sound`, `alert_popup`, `alert_ignore_polys`, `alert_priority`, `no_motion_minutes`, `no_motion_schedule`, `audio_trigger`, `audio_margin_db`, `audio_min_db`, `audio_sounds`, `ai`, `ai_labels`, `ai_min_score`, `ai_ignore_parked`, `ai_strict`, `ai_hide_unconfirmed`, `ai_confirm_camera`. Any other field sent with a different value than it has gets **403** `{"error": "only an admin can change these settings of a camera: url, ...", "fields": [...]}` and nothing is saved (the same value sent back is fine, but **send only the fields you change**: some values `GET /api/cameras` shows, such as `url` or the live `motion` flag, are not the stored ones). Also refused: turning `motion` off on a camera that records only on motion (**403**); a change that would restart the camera when operators' changes restarted it 3 times in the last 10 minutes (**429**, with `retry_after` in seconds; admins are told once); and **409** when the camera's settings changed while the request was checked (load and send again). A camera of a linked server: **403**. Every operator change is reported to admins (one message per camera every few minutes, naming the changed settings in plain words), as is marking an event "not a <object>"; the audit log names the fields. |
 
 A device token follows its account's rights as they are now: a right given later also works on
@@ -847,6 +849,7 @@ web site cannot call it this way.
       "motion": false,
       "alerts_paused": false,
       "alerts_paused_until": null,
+      "switched_off": false,
       "packages": true,
       "overlay_text": "{name} {date} {time}",
       "overlay_pos": "bottom-left",
@@ -869,6 +872,7 @@ a viewer app can ignore. The fields useful to a viewer:
 | `online` | bool | Stream currently connected |
 | `motion` | bool | Motion detected right now |
 | `motion_enabled` | bool | The camera's motion-detection **setting** (`motion` above is motion happening now) |
+| `switched_off` | bool | Switched off by hand (`POST /api/cameras/:id/switch` or MQTT `<prefix>/<cam>/enabled/set`): no recording, motion or AI detection and no alerts, while the camera stays connected (`online` and live view work; a recording camera's stream restarts once when it is switched off or on (a short gap in live view)). Not the same as `enabled` (which stops the camera altogether). Show it, e.g. "Switched off". |
 | `ai_last` | object or null | The last wanted object the AI saw live: `{"label": "person", "score": 0.87, "age_ms": 1200}` (`age_ms` = how long ago). `null` until one is seen. |
 | `zone_polys`, `ignore_polys` | arrays | Detection zones and ignore areas drawn as polygons (`{"points": [[x, y], ...]}`). Coordinates are fractions of the picture (0 to 1). A viewer app can ignore them. |
 | `ffmpeg_why` | admin only; string or null | Why the camera is read by ffmpeg rather than the built-in reader, naming the setting to change where there is one (burned-in text, `ingest = "ffmpeg"`, a local device, or the built-in reader's automatic switch with its reason). `null` on the built-in reader. |
@@ -916,6 +920,7 @@ and the same facts as one JSON object:
 | `describe.main`, `describe.sub` | an RTSP DESCRIBE: the camera's `server`, its streams and the raw `sdp` |
 | `probe.main`, `probe.sub` | `ffmpeg -i` on the stream: each stream's codec, size, fps, audio rate and channels, and ffmpeg's last lines |
 | `onvif` | maker, model and firmware, and the ONVIF profiles (name, size, codec, stream address), when the camera has an ONVIF port |
+| `baichuan` | the Reolink port 9000 session, for a camera that connects that way (else `null`): `signed_in`, `aes` (true for both AES modes; with AES, code 0xdd02, the camera's video itself is not encrypted, so `aes: true` covers its messages only), `encryption` (the mode with the camera's code, e.g. `"AES, 0xdd02"`, `"BC/XOR, 0xdd01"`), `device_type`, `firmware` and more |
 | `log` | the last 50 log lines naming the camera |
 
 Each of `describe`, `probe` and `onvif` is `{ "status": "ok" | "failed" | "timed out" | "skipped",
@@ -1126,6 +1131,15 @@ caps=h264:4096x2304@56,hevc:4096x2176@60,hevc10:4096x2176@60
   limit (e.g. `4096x2304`); a portrait camera (`1728x4608`) is checked against `2304x4096`. If
   your decoder is not symmetric, check rotated sizes yourself. 16–16384.
 - `@fps` (optional, 1–1000): the highest frame rate at that size.
+- `area:WxH` (optional, anywhere in the list; its size is not used but must be well formed):
+  judge each listed size as a limit on the picture's **area**, not on each side. A source then
+  fits an entry when it has no more pixels than `W×H` and its longer side is at most
+  `√(8·W·H)` (the bound H.264 and HEVC levels put on a picture), e.g. an iPhone that says
+  `hevc:4096x2304` (9.4 MP, longest side 8689) gets a 4608x1728 camera (8.0 MP) untouched.
+  A source converted only for its frame rate or codec keeps its own size when it fits by area.
+  Send it only for decoders that really work by level, such as Apple's (VideoToolbox);
+  Android's MediaCodec and browsers report per-side limits and should not. Check `features`
+  for `"caps_area"`: an older server skips the entry as an unknown codec and judges per side.
 - A malformed entry, or no codec the server can send, is `400` with the reason as text.
 - Read the sizes from Android's `MediaCodecInfo.VideoCapabilities`
   (`getSupportedWidths()`/`getSupportedHeightsFor()` and `getSupportedFrameRatesFor()`) of the
@@ -2310,7 +2324,9 @@ There are three ways to get alerts out of the server:
   Android app, per signed-in account, with no server-side setup beyond allowing the push server.
 - **MQTT**, if the owner configured a broker (further down).
 - **Server-side alert channels** the admin sets up (email, Telegram, ntfy, Pushover, webhook,
-  Home Assistant and others).
+  Home Assistant and others). They carry the event picture unless `alerts.alert_picture` (or the
+  camera's own `alert_picture`) is `false`; the webhook's body can be the admin's own
+  (`alerts.webhook_body`, see the changelog for 0.13.13).
 
 Browsers use the same push endpoints with their own push services (Web Push); the web app does
 that itself and an app does not need to.
@@ -2826,6 +2842,7 @@ and its `url` is `/#digest?id=7`, the web app's page for the full summary; its `
 | `<prefix>/<cam>/objects` | Comma-separated labels of the last event | yes |
 | `<prefix>/<cam>/snapshot` | JPEG thumbnail of the last event | yes |
 | `<prefix>/<cam>/motion`, `/online` | `ON` / `OFF` | yes |
+| `<prefix>/<cam>/enabled` | `ON` / `OFF` (`OFF`: the camera is switched off, see `enabled/set`) | yes |
 | `<prefix>/<cam>/person`, `/vehicle`, `/animal` | `ON` / `OFF` (what the camera itself reports) | yes |
 | `<prefix>/<cam>/asleep` | `ON` / `OFF` (on-demand cameras) | yes |
 | `<prefix>/<cam>/package` | `ON` / `OFF` (package present; package-detection cameras) | yes |
@@ -2851,6 +2868,7 @@ MQTT commands the server accepts:
 | `<prefix>/signal/<name>/set` | `ON`/`OFF` |
 | `<prefix>/<cam>/light/set` | `ON` (the spotlight on for 5 minutes, then back to the camera's own setting) / `OFF` |
 | `<prefix>/<cam>/light/brightness/set` | A brightness in the camera's range (the light on at it for 5 minutes); `0` = off |
+| `<prefix>/<cam>/enabled/set` | `ON` / `OFF`. `OFF` switches the camera off: no recording, motion or AI detection and no alerts (a battery camera is not woken for its motion), while the camera stays connected for live view (a recording camera's stream restarts once when it is switched off or on (a short gap in live view)). `ON` switches it on again; the shield, schedule and profile apply as before. Kept across restarts; in the audit log as `(mqtt)`. Only when the admin turned on `alerts.mqtt_camera_switch` (off by default: anyone who can publish to the broker could stop a camera recording); otherwise ignored. The state `<prefix>/<cam>/enabled` is published either way |
 | `<prefix>/<cam>/siren/set` | `ON`, `OFF`, or `{"state": "ON", "duration": 10}`. Only when the admin turned on `alerts.mqtt_siren` (off by default: anyone who can publish to the broker could sound it); otherwise ignored |
 
 Notes:
@@ -2861,12 +2879,21 @@ Notes:
   alerted on are not published.
 - Home Assistant discovery messages go under `homeassistant/...` when enabled. Cameras with a
   spotlight get a `light` entity "Spotlight"; with `alerts.mqtt_siren` on, cameras with a siren
-  get a `siren` entity. Entities a camera lacks are removed (an empty retained config).
+  get a `siren` entity; with `alerts.mqtt_camera_switch` on, every camera gets a `switch` entity
+  "Switched on" (`<prefix>/<cam>/enabled`). Entities a camera lacks, or that are not offered, are
+  removed (an empty retained config).
 - Camera controls over MQTT go through the same checks, limits and audit log (`(mqtt)`) as the API.
 - Commands are acted on only when sent: a **retained** command message (shield, profile, signal,
-  trigger, wake, light, siren) is ignored (it would be done again at every reconnect). Overlay
+  trigger, wake, light, siren, enabled) is ignored (it would be done again at every reconnect). Overlay
   values are the exception: a retained one sets the value again after a restart.
-- Only plain `mqtt://` brokers are supported (no TLS).
+- TLS: `mqtts://host` (or `ssl://`), port 8883 unless given. The broker's certificate must be
+  for the host in the URL and signed by a well-known authority (the same list AmberSight uses for
+  its other connections). A broker with its own certificate authority: set `[alerts] mqtt_ca_file`
+  to that authority's PEM file (it is then the only one trusted). There is no way to skip the check.
+  With an IP address in the URL, the certificate must list that address. An IPv6 address cannot be
+  used with `mqtts://` (use the host name). A broker certificate that is itself a self-signed CA
+  certificate is refused (the log says so): give the broker a certificate signed by a CA, and set
+  `mqtt_ca_file` to that CA.
 
 **Server-side alert channels** are configured by the admin, not through this API: email,
 Telegram, ntfy, Pushover, generic webhook, Home Assistant, image POST, and "action". A phone app
@@ -3267,12 +3294,32 @@ the camera is still recording).
 { "camera": "Front Door", "alerts_paused": true, "alerts_paused_until": 1762170000 }
 ```
 
+### Switch a camera off or on: `POST /api/cameras/:id/switch` (admin, operator with `switch_cameras`)
+
+Body `{"on": false}` switches the camera off, `{"on": true}` on again. Off: no recording, no
+motion or AI detection and no alerts for that camera, whatever the shield, schedule or profile say;
+the camera stays connected, so live view works and `online` tells the truth. A battery camera is
+not woken for its own motion (or another camera's trigger) while off. On takes only this block away:
+the shield, the schedule and the profile apply as before. The same switch as MQTT
+`<prefix>/<cam>/enabled/set` (when the admin offered it to Home Assistant). Kept across restarts.
+Operators need the `switch_cameras` right, which is off unless an admin turns it on; those limited to
+some cameras may switch their own cameras. Device tokens may not (**403**). Written to the audit log
+as `camera <name>: switched off` / `switched on`; when an operator switches a camera off, admins are
+told (more by the same operator within minutes are gathered into one message). Switching changes the camera's recording mode, so a
+camera that records starts its stream again once, off and on (as when a profile changes it): live
+viewers see a short gap. An event already running when it is switched off still saves its clip.
+
+```json
+{ "camera": "Front Door", "switched_off": true }
+```
+
 ### Record a clip now: `POST /api/clips/record` (admin)
 
 Body `{"camera": 0, "seconds": 20}`. `camera` is the camera **id** and defaults to 0; `seconds`
 defaults to 15, minimum 5. This forces motion on the camera for that long, so a normal event and
 clip are made. Response: `{"recording": true, "camera": 0, "seconds": 20}`. An unknown camera
-returns **200** with `{"error": "camera not found"}`.
+returns **200** with `{"error": "camera not found"}`, a camera switched off (nothing would be
+recorded) **200** with `{"error": "camera is switched off"}`.
 
 ---
 
@@ -3666,6 +3713,59 @@ GET  /api/playback?camera=Front%20Door&from=1762166380000&to=1762166980000
 ---
 
 ## 12. Changelog
+
+**New in 0.13.13**
+
+- `caps` may hold an `area:WxH` entry (feature `caps_area`): each listed size is then a limit on
+  the picture's area (and its longer side at most √(8·W·H)), not on each side, for decoders
+  that work by level such as Apple's. See [Best quality on every device](#best-quality-on-every-device-caps).
+- `POST /api/cameras/:id/switch` (admins, and operators with the new `switch_cameras` right, off by
+  default; admins are told when an operator switches a camera off; feature `camera_switch`): switch a camera off (`{"on": false}`:
+  no recording, detection or alerts; the camera stays connected for live view, a recording camera's
+  stream restarts once when switched) or on again. `GET /api/cameras`
+  has a new field `switched_off` (every role), and `GET /api/whoami` `perms` the new `switch_cameras`.
+  The same over MQTT, when the admin turns on the new `[alerts] mqtt_camera_switch` (off by default;
+  turning it on takes the caller's own password): `<prefix>/<cam>/enabled/set` (`ON`/`OFF`), and
+  Home Assistant discovery adds a switch "Switched on" per camera. The retained state
+  `<prefix>/<cam>/enabled` is published either way. Kept across restarts; in the audit log. AI
+  review: `alert.why` `switched_off`. `POST /api/clips/record` for a switched-off camera answers
+  `{"error": "camera is switched off"}`. See sections 3 and 7, and MQTT.
+- Camera report (`GET /api/cameras/:id/report`): the `baichuan` part has a new field `encryption`,
+  the mode the camera chose with its code (e.g. `"AES, 0xdd02"`, `"BC/XOR, 0xdd01"`). With code
+  0xdd02 (Argus 2 firmware 0129) the camera's messages are AES-encrypted and its video is read as
+  sent.
+- MQTT over TLS: `mqtt_url` may start with `mqtts://` (or `ssl://`, port 8883 by default); the
+  broker's certificate is checked. New `[alerts] mqtt_ca_file` for a broker with its own
+  certificate authority.
+- Alert settings (`GET`/`POST /api/settings`, `alerts` section, admin):
+  - `alert_picture` (bool, unset = `true`): `false` sends alerts without the event picture. ntfy,
+    Pushover, Telegram and email get text only, image post sends nothing, and the morning summary
+    email leaves out the pictures of those cameras, and a camera's tampering alert sends ntfy and
+    Pushover no picture. Push to browsers and apps is unchanged: its
+    encrypted message carries only the picture's address on this server (`image`, `thumb`), which
+    the device loads signed in. The webhook's JSON is unchanged (`thumb` is the picture's name, not
+    the picture). MQTT still publishes the event snapshot to its broker. Turning it back on (from
+    `false`) takes the caller's own password, like the alert destinations.
+  - `webhook_body` (string, unset or blank = the event JSON as before, byte for byte): the
+    webhook's POST body (still `Content-Type: application/json`), sent as written with `{id}`
+    `{camera}` `{event}` (what was detected, e.g. `person`, or the alert rule's name) `{time}` (the
+    event start in the server's local time, `YYYY-MM-DD HH:MM:SS`) `{score}` `{clip}` `{thumb}`
+    filled in (`{clip}` and `{thumb}` are empty when the event has none). Each value is escaped for
+    a JSON string (quotes, backslashes, control characters; other text kept as UTF-8); other
+    `{words}` stay as written. At most 4000 characters. A body that is not JSON once filled in with
+    sample values (a typical event, and one with every text empty and `{score}` as `null`) is
+    refused: `{"error": "Webhook body is not valid JSON once the placeholders are
+    filled in (...)..."}`. Changing it takes the caller's own password. One written into
+    `config.toml` by hand that is not JSON is logged at start and the event JSON is sent instead;
+    so is the event JSON for an event whose values would still make the body invalid. Not secret: `GET /api/settings` shows it (keep tokens in `webhook_url`, which stays masked).
+- Camera settings (`GET /api/cameras`, `POST /api/cameras`, `PUT /api/cameras/:id`, admin only):
+  `alert_picture` (bool or `null`): this camera's own choice; `null` follows `[alerts]
+  alert_picture`. A change (or a new camera) that makes the camera's alerts carry the picture
+  where they did not takes the caller's own password: **403** `this change needs your own
+  password...`; send the same body again with `my_password` (and `my_code` or
+  `my_recovery_code`) added. Turning it off needs nothing. Written to the audit log as `alert
+  destinations changed`. Each such request needs its own full proof: a two-step code is good
+  only once, so saving it on several cameras takes a new code for each.
 
 **New in 0.13.12**
 

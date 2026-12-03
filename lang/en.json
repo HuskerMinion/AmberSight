@@ -3418,8 +3418,8 @@
 "80ce6718"
 ],
 "admin_system.all_operator_rights": [
-"All operator rights, the siren, reboots and deleting events too",
-"8de8ae89"
+"All operator rights, the siren, reboots, deleting events and switching cameras off too",
+"1af87792"
 ],
 "admin_system.all_users": [
 "All users",
@@ -3769,13 +3769,17 @@
 "Sound a camera’s siren (off unless you tick it; never from a device token)",
 "fbd636bb"
 ],
+"admin_system.perm_switch_cameras": [
+"Switch cameras off (off unless you tick it: a camera switched off records, detects and alerts nothing until it is switched on; admins are told; never from a device token)",
+"d97e18ec"
+],
 "admin_system.perm_talk": [
 "Talk through a camera’s speaker, record a clip now",
 "7a52991b"
 ],
 "admin_system.perms_default": [
-"Ticked by default, except the siren, restarting cameras and deleting events. Saving presets, other settings, users and storage stay with admins.",
-"17b95593"
+"Ticked by default, except the siren, restarting cameras, deleting events and switching cameras off. Saving presets, other settings, users and storage stay with admins.",
+"0ebe5542"
 ],
 "admin_system.phone_signin": [
 "Phone sign-in",
@@ -4018,8 +4022,8 @@
 "1c08d4d9"
 ],
 "admin_system.usual_operator_rights": [
-"The usual operator rights (no siren, no reboots, no deleting events)",
-"7cd40e4b"
+"The usual operator rights (no siren, no reboots, no deleting events, no switching cameras off)",
+"8897e005"
 ],
 "admin_system.watch_only": [
 "watch only",
@@ -4505,6 +4509,10 @@
 "another camera had just sent an alert (the pause between alerts across all cameras)",
 "cf4647ce"
 ],
+"ai_review.reason_switched_off": [
+"{name} was switched off at the time",
+"677ed104"
+],
 "ai_review.reason_visit": [
 "an alert had already gone out for this visit to {name} (one alert per visit)",
 "64f65d09"
@@ -4884,6 +4892,14 @@
 "armstrip.sunrise_sunset_note": [
 "Sunrise and sunset use today's times for every day (they drift by a minute or two per day).",
 "a6e0b79f"
+],
+"armstrip.switched_off": [
+"camera is switched off",
+"101a85ce"
+],
+"armstrip.switched_off_note": [
+"This camera is switched off (here or from Home Assistant): nothing is recorded, detected or sent until it is switched on again. The times above assume it stays off.",
+"2ca937e8"
 ],
 "armstrip.today": [
 "Today",
@@ -7949,6 +7965,22 @@
 "Pickers",
 "c1912794"
 ],
+"cameras.picture": [
+"Picture in alerts",
+"b9f797ef"
+],
+"cameras.picture_hint": [
+"Not sent: ntfy, Pushover, Telegram and email get text only, and Image post sends nothing for this camera.",
+"fa3850b8"
+],
+"cameras.picture_off": [
+"not sent",
+"cc63a7f4"
+],
+"cameras.picture_on": [
+"sent",
+"6261af7f"
+],
 "cameras.plug_address": [
 "Plug address",
 "fe1fe279"
@@ -8585,6 +8617,22 @@
 "Switch",
 "d9f3d991"
 ],
+"cameras.switch_off": [
+"Switch off",
+"576c7280"
+],
+"cameras.switch_off_msg": [
+"<b>{name}</b>: no recording, motion or AI detection, and no alerts until it is switched on again. Live view keeps working (after a short restart of the stream).",
+"23146e64"
+],
+"cameras.switch_off_title": [
+"Switch camera off",
+"999a2591"
+],
+"cameras.switch_on": [
+"Switch on",
+"0b13607e"
+],
 "cameras.switch_password": [
 "Switch password",
 "098e8812"
@@ -8592,6 +8640,22 @@
 "cameras.switch_user": [
 "Switch user",
 "a01f91e0"
+],
+"cameras.switched_off_badge": [
+"Switched off · not recording",
+"e3af847e"
+],
+"cameras.switched_off_tip": [
+"Switched off (here or from Home Assistant): no recording, detection or alerts. Live view keeps working.",
+"48476b51"
+],
+"cameras.switched_off_toast": [
+"{name} is switched off: no recording, detection or alerts.",
+"dd5ec07d"
+],
+"cameras.switched_on_toast": [
+"{name} is on again: recording, detection and alerts as set.",
+"76f83a95"
 ],
 "cameras.test": [
 "Test",
@@ -11258,8 +11322,8 @@
 "67443806"
 ],
 "help.admin_users_accounts_and_what": [
-"Accounts and what they may do. Each has a <b>role</b>. A <b>viewer</b> watches live video, events and recordings. An <b>operator</b> can also do the day-to-day things ticked for them: move PTZ cameras, talk and record clips, arm and disarm (and switch profiles and pause notifications), keep events and mark them, and change the detection and alert settings of their cameras. Untick what someone should not do. Three rights are off until you tick them: sounding the <b>siren</b> of a camera, <b>restarting</b> a camera, and <b>deleting events</b>. An <b>admin</b> can do everything, including settings and users. Viewers and operators can be limited to some cameras (none ticked = all); an operator then controls only those, and cannot arm, disarm or switch profiles (those change every camera). Making an operator, or giving one more rights, asks for your own password, and every change an operator makes to a camera, and every event an operator deletes, is reported to the admins. A <b>sign-in code</b> lets a device sign in once without typing the password (one use, 10 minutes). There must always be at least one admin.",
-"36d121e1"
+"Accounts and what they may do. Each has a <b>role</b>. A <b>viewer</b> watches live video, events and recordings. An <b>operator</b> can also do the day-to-day things ticked for them: move PTZ cameras, talk and record clips, arm and disarm (and switch profiles and pause notifications), keep events and mark them, and change the detection and alert settings of their cameras. Untick what someone should not do. Four rights are off until you tick them: sounding the <b>siren</b> of a camera, <b>restarting</b> a camera, <b>deleting events</b>, and <b>switching a camera off</b> (it then records, detects and alerts nothing). An <b>admin</b> can do everything, including settings and users. Viewers and operators can be limited to some cameras (none ticked = all); an operator then controls only those, and cannot arm, disarm or switch profiles (those change every camera). Making an operator, or giving one more rights, asks for your own password, and every change an operator makes to a camera, every event an operator deletes, and every camera an operator switches off, is reported to the admins. A <b>sign-in code</b> lets a device sign in once without typing the password (one use, 10 minutes). There must always be at least one admin.",
+"96785421"
 ],
 "help.admin_users_title": [
 "Users",
@@ -11629,6 +11693,10 @@
 "Getting started",
 "c050521e"
 ],
+"help.home_assistant_enabled_switch": [
+"With <b>Let Home Assistant switch cameras off</b> turned on (off by default: anyone who can publish to the broker could stop recording), each camera also gets a \"Switched on\" switch: off means no recording, motion or AI detection and no alerts for that camera (a battery camera is not woken for its motion), while live view keeps working. The camera shows \"Switched off\" here, and can be switched on from its menu. For a broker with TLS, start the broker URL with mqtts:// (port 8883).",
+"6612beab"
+],
 "help.home_assistant_title": [
 "Home Assistant and MQTT",
 "8946c4d7"
@@ -11744,6 +11812,10 @@
 "help.settings_alerts_browser_and_phone": [
 "<b>Browser and phone push</b>: browsers turn notifications on themselves. Phone apps that use UnifiedPush deliver through a push server, usually ntfy; <b>Push servers for phone apps</b> lists the ones they may use. ntfy.sh is the public ntfy server; add your own ntfy server's host (host or host:port) to use it. Plain http:// works only for a server on the home network or Tailscale.",
 "6bd34896"
+],
+"help.settings_alerts_picture_and_body": [
+"<b>Send the picture with alerts</b> (Limits &amp; priority) off, or <b>Picture in alerts</b> on a camera: ntfy, Pushover, Telegram and email get text only, and Image post sends nothing. The webhook's <b>Body</b> can be your own JSON with {list} filled in.",
+"3647bc4e"
 ],
 "help.settings_alerts_set_each_service": [
 "Set each service up once; cameras use all of them unless their own Alerts tab picks some. Pictures go to <b>ntfy</b>, <b>Pushover</b> and <b>Telegram</b>; a <b>webhook</b> gets JSON; Home Assistant and a command can run too. The two limits hold back alerts that come too often (per camera, and across all cameras); held-back ones are still recorded. Set <b>this server's address</b> to one your phone can reach so tapping a notification opens the camera at that moment.",
@@ -13929,6 +14001,22 @@
 "on",
 "61342fd0"
 ],
+"live.switch_off": [
+"Switch off...",
+"0eeb3a06"
+],
+"live.switch_on": [
+"Switch on (switched off: not recording)",
+"007591ad"
+],
+"live.switched_off": [
+"Switched off",
+"713fc8bd"
+],
+"live.switched_off_tip": [
+"Switched off: no recording, detection or alerts",
+"29096632"
+],
 "live.tap_menu": [
 "A tap opens: {what}...",
 "7d9e0f16"
@@ -15661,17 +15749,17 @@
 "Publish events to a message broker (smart-home setups)",
 "997d7741"
 ],
-"settings.card_mqtt_note": [
-"MQTT reports every event (it is not held back by the alert limits) and system problems. Changes to the broker apply after AmberSight restarts.",
-"80b4232e"
+"settings.card_mqtt_note_tls": [
+"MQTT reports every event (it is not held back by the alert limits) and system problems. For TLS use mqtts://host:8883: the broker's certificate is checked against the well-known authorities, or against the CA file for a broker with its own. Changes to the broker apply after AmberSight restarts.",
+"a3def2e2"
 ],
 "settings.card_ntfy_gloss": [
 "Free phone alerts app, no account needed",
 "68e96ab2"
 ],
 "settings.card_ntfy_note": [
-"Alerts include the event picture. If your server has attachments turned off, they arrive as text.",
-"eb7278ed"
+"Alerts include the event picture unless it is turned off in Limits &amp; priority or for the camera. If your server has attachments turned off, they arrive as text.",
+"c7c9b717"
 ],
 "settings.card_push": [
 "Browser and phone push",
@@ -15704,6 +15792,10 @@
 "settings.card_webhook_gloss": [
 "Send each alert to a web address as data",
 "306470ba"
+],
+"settings.card_webhook_note": [
+"Leave the body empty to send the event as JSON. Your own body must be JSON; these are filled in: {list}. Put text ones inside quotes. Keep secrets in the URL, which stays hidden.",
+"5578292c"
 ],
 "settings.choose_alerts": [
 "Choose where alerts are sent. Set each one up once; every camera uses all of them unless its own settings (Cameras, a camera, Alerts tab) pick some.",
@@ -15801,6 +15893,10 @@
 "Broker URL",
 "999a6755"
 ],
+"settings.f_camera_switch": [
+"Let Home Assistant switch cameras off (anyone who can publish to the broker can stop recording)",
+"f1168596"
+],
 "settings.f_chat_id": [
 "Chat id",
 "c6a42344"
@@ -15841,6 +15937,10 @@
 "Image post URL (binary JPEG)",
 "cfcd3ae5"
 ],
+"settings.f_mqtt_ca_file": [
+"CA certificate file (optional, mqtts:// only)",
+"d68ae4e4"
+],
 "settings.f_password": [
 "Password",
 "2cc30838"
@@ -15880,6 +15980,10 @@
 "settings.f_user_name": [
 "User name",
 "5a6db215"
+],
+"settings.f_webhook_body": [
+"Body (optional)",
+"dabc95f0"
 ],
 "settings.f_webhook_url": [
 "Webhook URL (JSON POST)",
@@ -16364,6 +16468,14 @@
 "settings.search_label": [
 "Smart search",
 "d45f6bd6"
+],
+"settings.send_picture": [
+"Send the picture with alerts",
+"ef130499"
+],
+"settings.send_picture_hint": [
+"Off: ntfy, Pushover, Telegram and email get text only, and Image post sends nothing. Browser and phone push still show it, loaded from this server. A camera can choose for itself (Alerts tab).",
+"9a638b13"
 ],
 "settings.send_test": [
 "Send test",

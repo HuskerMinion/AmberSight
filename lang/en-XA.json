@@ -3419,8 +3419,8 @@
 "80ce6718"
 ],
 "admin_system.all_operator_rights": [
-"[Àll öpéràtör rîghtš, thé šîréñ, réböötš àñd délétîñg évéñtš töö ········]",
-"8de8ae89"
+"[Àll öpéràtör rîghtš, thé šîréñ, réböötš, délétîñg évéñtš àñd šwîtçhîñg çàméràš öff töö ···········]",
+"1af87792"
 ],
 "admin_system.all_users": [
 "[Àll ûšérš ·]",
@@ -3770,13 +3770,17 @@
 "[Šöûñd à çàmérà’š šîréñ (öff ûñléšš ýöû tîçk ît; ñévér fröm à dévîçé tökéñ) ·········]",
 "fbd636bb"
 ],
+"admin_system.perm_switch_cameras": [
+"[Šwîtçh çàméràš öff (öff ûñléšš ýöû tîçk ît: à çàmérà šwîtçhéd öff réçördš, détéçtš àñd àlértš ñöthîñg ûñtîl ît îš šwîtçhéd öñ; àdmîñš àré töld; ñévér fröm à dévîçé tökéñ) ······················]",
+"d97e18ec"
+],
 "admin_system.perm_talk": [
 "[Tàlk thröûgh à çàmérà’š špéàkér, réçörd à çlîp ñöw ······]",
 "7a52991b"
 ],
 "admin_system.perms_default": [
-"[Tîçkéd bý défàûlt, éxçépt thé šîréñ, réštàrtîñg çàméràš àñd délétîñg évéñtš. Šàvîñg préšétš, other šéttîñgš, ûšérš àñd štöràgé štàý wîth àdmîñš. ···················]",
-"17b95593"
+"[Tîçkéd bý défàûlt, éxçépt thé šîréñ, réštàrtîñg çàméràš, délétîñg évéñtš àñd šwîtçhîñg çàméràš öff. Šàvîñg préšétš, other šéttîñgš, ûšérš àñd štöràgé štàý wîth àdmîñš. ······················]",
+"0ebe5542"
 ],
 "admin_system.phone_signin": [
 "[Phöñé šîgñ-îñ ·]",
@@ -4019,8 +4023,8 @@
 "1c08d4d9"
 ],
 "admin_system.usual_operator_rights": [
-"[Thé ûšûàl öpéràtör rîghtš (ñö šîréñ, ñö réböötš, ñö délétîñg évéñtš) ·········]",
-"7cd40e4b"
+"[Thé ûšûàl öpéràtör rîghtš (ñö šîréñ, ñö réböötš, ñö délétîñg évéñtš, ñö šwîtçhîñg çàméràš öff) ············]",
+"8897e005"
 ],
 "admin_system.watch_only": [
 "[wàtçh öñlý ·]",
@@ -4506,6 +4510,10 @@
 "[àñöthér çàmérà hàd jûšt šéñt àñ àlért (thé pàûšé bétwééñ àlértš àçröšš àll çàméràš) ···········]",
 "cf4647ce"
 ],
+"ai_review.reason_switched_off": [
+"[{name} wàš šwîtçhéd öff àt thé tîmé ····]",
+"677ed104"
+],
 "ai_review.reason_visit": [
 "[àñ àlért hàd àlréàdý göñé öût för thîš vîšît tö {name} (one àlért pér vîšît) ··········]",
 "64f65d09"
@@ -4885,6 +4893,14 @@
 "armstrip.sunrise_sunset_note": [
 "[Šûñrîšé àñd šûñšét ûšé tödàý'š tîméš för évérý dàý (théý drîft bý à mîñûté ör twö pér dàý). ············]",
 "a6e0b79f"
+],
+"armstrip.switched_off": [
+"[çàmérà îš šwîtçhéd öff ··]",
+"101a85ce"
+],
+"armstrip.switched_off_note": [
+"[Thîš çàmérà îš šwîtçhéd öff (héré ör fröm Hömé Àššîštàñt): ñöthîñg îš réçördéd, détéçtéd ör šéñt ûñtîl ît îš šwîtçhéd öñ àgàîñ. Thé tîméš àbövé àššûmé ît štàýš öff. ·····················]",
+"2ca937e8"
 ],
 "armstrip.today": [
 "[Tödàý ·]",
@@ -7950,6 +7966,22 @@
 "[Pîçkérš ·]",
 "c1912794"
 ],
+"cameras.picture": [
+"[Pîçtûré îñ àlértš ··]",
+"b9f797ef"
+],
+"cameras.picture_hint": [
+"[Ñöt šéñt: ñtfý, Pûšhövér, Télégràm àñd émàîl gét téxt öñlý, àñd Îmàgé pöšt šéñdš ñöthîñg för thîš çàmérà. ··············]",
+"fa3850b8"
+],
+"cameras.picture_off": [
+"[ñöt šéñt ·]",
+"cc63a7f4"
+],
+"cameras.picture_on": [
+"[šéñt ·]",
+"6261af7f"
+],
 "cameras.plug_address": [
 "[Plûg àddréšš ·]",
 "fe1fe279"
@@ -8586,6 +8618,22 @@
 "[Šwîtçh ·]",
 "d9f3d991"
 ],
+"cameras.switch_off": [
+"[Šwîtçh öff ·]",
+"576c7280"
+],
+"cameras.switch_off_msg": [
+"[<b>{name}</b>: ñö réçördîñg, mötîöñ ör ÀÎ détéçtîöñ, àñd ñö àlértš ûñtîl ît îš šwîtçhéd öñ àgàîñ. Lîvé vîéw kéépš wörkîñg (àftér à šhört réštàrt öf thé štréàm). ·····················]",
+"23146e64"
+],
+"cameras.switch_off_title": [
+"[Šwîtçh çàmérà öff ··]",
+"999a2591"
+],
+"cameras.switch_on": [
+"[Šwîtçh öñ ·]",
+"0b13607e"
+],
 "cameras.switch_password": [
 "[Šwîtçh pàššwörd ··]",
 "098e8812"
@@ -8593,6 +8641,22 @@
 "cameras.switch_user": [
 "[Šwîtçh ûšér ·]",
 "a01f91e0"
+],
+"cameras.switched_off_badge": [
+"[Šwîtçhéd öff · ñöt réçördîñg ···]",
+"e3af847e"
+],
+"cameras.switched_off_tip": [
+"[Šwîtçhéd öff (héré ör fröm Hömé Àššîštàñt): ñö réçördîñg, détéçtîöñ ör àlértš. Lîvé vîéw kéépš wörkîñg. ·············]",
+"48476b51"
+],
+"cameras.switched_off_toast": [
+"[{name} îš šwîtçhéd öff: ñö réçördîñg, détéçtîöñ ör àlértš. ·······]",
+"dd5ec07d"
+],
+"cameras.switched_on_toast": [
+"[{name} îš öñ àgàîñ: réçördîñg, détéçtîöñ àñd àlértš àš šét. ·······]",
+"76f83a95"
 ],
 "cameras.test": [
 "[Téšt ·]",
@@ -11259,8 +11323,8 @@
 "67443806"
 ],
 "help.admin_users_accounts_and_what": [
-"[Àççöûñtš àñd whàt théý màý dö. Éàçh hàš à <b>rölé</b>. À <b>vîéwér</b> wàtçhéš lîvé vîdéö, évéñtš àñd réçördîñgš. Àñ <b>öpéràtör</b> çàñ àlšö dö thé dàý-tö-dàý thîñgš tîçkéd för thém: mövé PTZ çàméràš, tàlk àñd réçörd çlîpš, àrm àñd dîšàrm (àñd šwîtçh pröfîléš àñd pàûšé ñötîfîçàtîöñš), kéép évéñtš àñd màrk thém, àñd çhàñgé thé détéçtîöñ àñd àlért šéttîñgš öf théîr çàméràš. Ûñtîçk whàt šöméöñé šhöûld ñöt dö. Thréé rîghtš àré öff ûñtîl ýöû tîçk thém: šöûñdîñg thé <b>šîréñ</b> öf à çàmérà, <b>réštàrtîñg</b> à çàmérà, àñd <b>délétîñg évéñtš</b>. Àñ <b>àdmîñ</b> çàñ dö évérýthîñg, îñçlûdîñg šéttîñgš àñd ûšérš. Vîéwérš àñd öpéràtörš çàñ bé lîmîtéd tö šömé çàméràš (ñöñé tîçkéd = àll); àñ öpéràtör théñ çöñtrölš öñlý thöšé, àñd çàññöt àrm, dîšàrm ör šwîtçh pröfîléš (thöšé çhàñgé évérý çàmérà). Màkîñg àñ öpéràtör, ör gîvîñg one möré rîghtš, àškš för ýöûr öwñ pàššwörd, àñd évérý çhàñgé àñ öpéràtör màkéš tö à çàmérà, àñd évérý évéñt àñ öpéràtör délétéš, îš répörtéd tö thé àdmîñš. À <b>šîgñ-îñ çödé</b> létš à dévîçé šîgñ îñ öñçé wîthöût týpîñg thé pàššwörd (one ûšé, 10 mîñûtéš). Théré mûšt àlwàýš bé àt léàšt one àdmîñ. ·····················································································································································]",
-"36d121e1"
+"[Àççöûñtš àñd whàt théý màý dö. Éàçh hàš à <b>rölé</b>. À <b>vîéwér</b> wàtçhéš lîvé vîdéö, évéñtš àñd réçördîñgš. Àñ <b>öpéràtör</b> çàñ àlšö dö thé dàý-tö-dàý thîñgš tîçkéd för thém: mövé PTZ çàméràš, tàlk àñd réçörd çlîpš, àrm àñd dîšàrm (àñd šwîtçh pröfîléš àñd pàûšé ñötîfîçàtîöñš), kéép évéñtš àñd màrk thém, àñd çhàñgé thé détéçtîöñ àñd àlért šéttîñgš öf théîr çàméràš. Ûñtîçk whàt šöméöñé šhöûld ñöt dö. Föûr rîghtš àré öff ûñtîl ýöû tîçk thém: šöûñdîñg thé <b>šîréñ</b> öf à çàmérà, <b>réštàrtîñg</b> à çàmérà, <b>délétîñg évéñtš</b>, àñd <b>šwîtçhîñg à çàmérà öff</b> (ît théñ réçördš, détéçtš àñd àlértš ñöthîñg). Àñ <b>àdmîñ</b> çàñ dö évérýthîñg, îñçlûdîñg šéttîñgš àñd ûšérš. Vîéwérš àñd öpéràtörš çàñ bé lîmîtéd tö šömé çàméràš (ñöñé tîçkéd = àll); àñ öpéràtör théñ çöñtrölš öñlý thöšé, àñd çàññöt àrm, dîšàrm ör šwîtçh pröfîléš (thöšé çhàñgé évérý çàmérà). Màkîñg àñ öpéràtör, ör gîvîñg one möré rîghtš, àškš för ýöûr öwñ pàššwörd, àñd évérý çhàñgé àñ öpéràtör màkéš tö à çàmérà, évérý évéñt àñ öpéràtör délétéš, àñd évérý çàmérà àñ öpéràtör šwîtçhéš öff, îš répörtéd tö thé àdmîñš. À <b>šîgñ-îñ çödé</b> létš à dévîçé šîgñ îñ öñçé wîthöût týpîñg thé pàššwörd (one ûšé, 10 mîñûtéš). Théré mûšt àlwàýš bé àt léàšt one àdmîñ. ·····································································································································································]",
+"96785421"
 ],
 "help.admin_users_title": [
 "[Ûšérš ·]",
@@ -11630,6 +11694,10 @@
 "[Géttîñg štàrtéd ··]",
 "c050521e"
 ],
+"help.home_assistant_enabled_switch": [
+"[Wîth <b>Lét Hömé Àššîštàñt šwîtçh çàméràš öff</b> tûrñéd öñ (öff bý défàûlt: àñýöñé whö çàñ pûblîšh tö thé brökér çöûld štöp réçördîñg), éàçh çàmérà àlšö gétš à \"Šwîtçhéd öñ\" šwîtçh: öff méàñš ñö réçördîñg, mötîöñ ör ÀÎ détéçtîöñ àñd ñö àlértš för thàt çàmérà (à bàttérý çàmérà îš ñöt wökéñ för îtš mötîöñ), whîlé lîvé vîéw kéépš wörkîñg. Thé çàmérà šhöwš \"Šwîtçhéd öff\" héré, àñd çàñ bé šwîtçhéd öñ fröm îtš méñû. För à brökér wîth TLŠ, štàrt thé brökér ÛRL wîth mqttš:// (pört 8883). ································································]",
+"6612beab"
+],
 "help.home_assistant_title": [
 "[Hömé Àššîštàñt àñd MQTT ···]",
 "8946c4d7"
@@ -11745,6 +11813,10 @@
 "help.settings_alerts_browser_and_phone": [
 "[<b>Bröwšér àñd phöñé pûšh</b>: bröwšérš tûrñ ñötîfîçàtîöñš öñ thémšélvéš. Phöñé àppš thàt ûšé ÛñîfîédPûšh délîvér thröûgh à pûšh šérvér, ûšûàllý ñtfý; <b>Pûšh šérvérš för phöñé àppš</b> lîštš thé öñéš théý màý ûšé. ñtfý.šh îš thé pûblîç ñtfý šérvér; àdd ýöûr öwñ ñtfý šérvér'š höšt (höšt ör höšt:pört) tö ûšé ît. Plàîñ http:// wörkš öñlý för à šérvér öñ thé hömé ñétwörk ör Tàîlšçàlé. ···················································]",
 "6bd34896"
+],
+"help.settings_alerts_picture_and_body": [
+"[<b>Šéñd thé pîçtûré wîth àlértš</b> (Lîmîtš &amp; prîörîtý) öff, ör <b>Pîçtûré îñ àlértš</b> öñ à çàmérà: ñtfý, Pûšhövér, Télégràm àñd émàîl gét téxt öñlý, àñd Îmàgé pöšt šéñdš ñöthîñg. Thé wébhöök'š <b>Bödý</b> çàñ bé ýöûr öwñ JŠÖÑ wîth {list} fîlléd îñ. ··································]",
+"3647bc4e"
 ],
 "help.settings_alerts_set_each_service": [
 "[Šét éàçh šérvîçé ûp öñçé; çàméràš ûšé àll öf thém ûñléšš théîr öwñ Àlértš tàb pîçkš šömé. Pîçtûréš gö tö <b>ñtfý</b>, <b>Pûšhövér</b> àñd <b>Télégràm</b>; à <b>wébhöök</b> gétš JŠÖÑ; Hömé Àššîštàñt àñd à çömmàñd çàñ rûñ töö. Thé twö lîmîtš höld bàçk àlértš thàt çömé töö öftéñ (pér çàmérà, àñd àçröšš àll çàméràš); héld-bàçk öñéš àré štîll réçördéd. Šét <b>thîš šérvér'š àddréšš</b> tö one ýöûr phöñé çàñ réàçh šö tàppîñg à ñötîfîçàtîöñ öpéñš thé çàmérà àt thàt möméñt. ······························································]",
@@ -13930,6 +14002,22 @@
 "[öñ ·]",
 "61342fd0"
 ],
+"live.switch_off": [
+"[Šwîtçh öff... ·]",
+"0eeb3a06"
+],
+"live.switch_on": [
+"[Šwîtçh öñ (šwîtçhéd öff: ñöt réçördîñg) ·····]",
+"007591ad"
+],
+"live.switched_off": [
+"[Šwîtçhéd öff ·]",
+"713fc8bd"
+],
+"live.switched_off_tip": [
+"[Šwîtçhéd öff: ñö réçördîñg, détéçtîöñ ör àlértš ······]",
+"29096632"
+],
 "live.tap_menu": [
 "[À tàp öpéñš: {what}... ··]",
 "7d9e0f16"
@@ -15662,17 +15750,17 @@
 "[Pûblîšh évéñtš tö à méššàgé brökér (šmàrt-hömé šétûpš) ·······]",
 "997d7741"
 ],
-"settings.card_mqtt_note": [
-"[MQTT répörtš évérý évéñt (ît îš ñöt héld bàçk bý thé àlért lîmîtš) àñd šýštém pröblémš. Çhàñgéš tö thé brökér àpplý àftér ÀmbérŠîght réštàrtš. ··················]",
-"80b4232e"
+"settings.card_mqtt_note_tls": [
+"[MQTT répörtš évérý évéñt (ît îš ñöt héld bàçk bý thé àlért lîmîtš) àñd šýštém pröblémš. För TLŠ ûšé mqttš://höšt:8883: thé brökér'š çértîfîçàté îš çhéçkéd àgàîñšt thé wéll-kñöwñ àûthörîtîéš, ör àgàîñšt thé ÇÀ fîlé för à brökér wîth îtš öwñ. Çhàñgéš tö thé brökér àpplý àftér ÀmbérŠîght réštàrtš. ·······································]",
+"a3def2e2"
 ],
 "settings.card_ntfy_gloss": [
 "[Fréé phöñé àlértš àpp, ñö àççöûñt ñéédéd ·····]",
 "68e96ab2"
 ],
 "settings.card_ntfy_note": [
-"[Àlértš îñçlûdé thé évéñt pîçtûré. Îf ýöûr šérvér hàš àttàçhméñtš tûrñéd öff, théý àrrîvé àš téxt. ············]",
-"eb7278ed"
+"[Àlértš îñçlûdé thé évéñt pîçtûré ûñléšš ît îš tûrñéd öff îñ Lîmîtš &amp; prîörîtý ör för thé çàmérà. Îf ýöûr šérvér hàš àttàçhméñtš tûrñéd öff, théý àrrîvé àš téxt. ·····················]",
+"c7c9b717"
 ],
 "settings.card_push": [
 "[Bröwšér àñd phöñé pûšh ··]",
@@ -15705,6 +15793,10 @@
 "settings.card_webhook_gloss": [
 "[Šéñd éàçh àlért tö à wéb àddréšš àš dàtà ·····]",
 "306470ba"
+],
+"settings.card_webhook_note": [
+"[Léàvé thé bödý émptý tö šéñd thé évéñt àš JŠÖÑ. Ýöûr öwñ bödý mûšt bé JŠÖÑ; théšé àré fîlléd îñ: {list}. Pût téxt öñéš îñšîdé qûötéš. Kéép šéçrétš îñ thé ÛRL, whîçh štàýš hîddéñ. ·······················]",
+"5578292c"
 ],
 "settings.choose_alerts": [
 "[Çhööšé whéré àlértš àré šéñt. Šét éàçh one ûp öñçé; évérý çàmérà ûšéš àll öf thém ûñléšš îtš öwñ šéttîñgš (Çàméràš, à çàmérà, Àlértš tàb) pîçk šömé. ···················]",
@@ -15802,6 +15894,10 @@
 "[Brökér ÛRL ·]",
 "999a6755"
 ],
+"settings.f_camera_switch": [
+"[Lét Hömé Àššîštàñt šwîtçh çàméràš öff (àñýöñé whö çàñ pûblîšh tö thé brökér çàñ štöp réçördîñg) ············]",
+"f1168596"
+],
 "settings.f_chat_id": [
 "[Çhàt îd ·]",
 "c6a42344"
@@ -15842,6 +15938,10 @@
 "[Îmàgé pöšt ÛRL (bîñàrý JPÉG) ···]",
 "cfcd3ae5"
 ],
+"settings.f_mqtt_ca_file": [
+"[ÇÀ çértîfîçàté fîlé (öptîöñàl, mqttš:// öñlý) ······]",
+"d68ae4e4"
+],
 "settings.f_password": [
 "[Pàššwörd ·]",
 "2cc30838"
@@ -15881,6 +15981,10 @@
 "settings.f_user_name": [
 "[Ûšér ñàmé ·]",
 "5a6db215"
+],
+"settings.f_webhook_body": [
+"[Bödý (öptîöñàl) ··]",
+"dabc95f0"
 ],
 "settings.f_webhook_url": [
 "[Wébhöök ÛRL (JŠÖÑ PÖŠT) ···]",
@@ -16365,6 +16469,14 @@
 "settings.search_label": [
 "[Šmàrt šéàrçh ·]",
 "d45f6bd6"
+],
+"settings.send_picture": [
+"[Šéñd thé pîçtûré wîth àlértš ···]",
+"ef130499"
+],
+"settings.send_picture_hint": [
+"[Öff: ñtfý, Pûšhövér, Télégràm àñd émàîl gét téxt öñlý, àñd Îmàgé pöšt šéñdš ñöthîñg. Bröwšér àñd phöñé pûšh štîll šhöw ît, löàdéd fröm thîš šérvér. À çàmérà çàñ çhööšé för îtšélf (Àlértš tàb). ·························]",
+"9a638b13"
 ],
 "settings.send_test": [
 "[Šéñd téšt ·]",

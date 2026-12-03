@@ -4,7 +4,7 @@
 // show (zones, ONVIF port ...) keep their stored values.
 
 import { t } from './i18n.js';
-import { state, bus, api, esc, ic, msgDlg, toast, openDlg, raiseDlg, refreshCameras, camFromId, backLayer, overlaysChanged, topDlgOpen, paletteOpen, can, objName } from './core.js';
+import { state, bus, api, esc, ic, msgDlg, toast, openDlg, raiseDlg, refreshCameras, camFromId, backLayer, overlaysChanged, topDlgOpen, paletteOpen, can, objName, batchProof } from './core.js';
 
 // An operator (not an admin) with the camera_detection right edits only a camera's detection and
 // alert settings: the panel shows those sections alone and saves only these keys, those that changed.
@@ -571,6 +571,9 @@ function alertsHtml(c, multi) {
     '</div></div><div class="hint">' + t('cameras.services_set_up_once', 'Services are set up once under Settings, Detection &amp; alerts, Alerts.') + '</div>') + '',
     ovSel('alert_priority', t('cameras.priority', 'Priority'), [['low', t('cameras.prio_low', 'low (quiet)')], ['normal', t('cameras.prio_normal', 'normal')], ['high', t('cameras.prio_high', 'high')], ['urgent', t('cameras.prio_urgent', 'urgent')]], c.alert_priority, { low: t('cameras.prio_low', 'low (quiet)'), normal: t('cameras.prio_normal', 'normal'), high: t('cameras.prio_high', 'high'), urgent: t('cameras.prio_urgent', 'urgent') }[(D && D.alerts.priority) || 'normal'] || (D && D.alerts.priority),
       t('cameras.priority_hint', 'For ntfy and Pushover. High usually gets through Do Not Disturb; urgent makes Pushover repeat until you acknowledge it.')) +
+    (OP ? '' : ovSel('alert_picture', t('cameras.picture', 'Picture in alerts'), [['1', t('cameras.picture_on', 'sent')], ['0', t('cameras.picture_off', 'not sent')]], c.alert_picture == null ? null : c.alert_picture ? '1' : '0',
+      D && D.alerts.alert_picture === false ? t('cameras.picture_off', 'not sent') : t('cameras.picture_on', 'sent'),
+      t('cameras.picture_hint', 'Not sent: ntfy, Pushover, Telegram and email get text only, and Image post sends nothing for this camera.'))) +
     ovNum('alert_interval', t('cameras.alert_interval_label', 'At most one alert every (s)'), c.alert_interval, D ? (D.alerts.min_interval || 0) + ' s' : '', 'type="number" min="0" step="5"', t('cameras.alert_interval_note', '0 = no limit.')) +
     (multi ? '' : visitHtml(c) + nightHtml(c) + screenAlertsHtml(c)) +
     (multi || OP ? '' : strangersHtml(c)) +
@@ -909,6 +912,7 @@ function readOverrides(d) {
       audio_sounds: [...d.querySelectorAll('[data-sndlist] .chip.on')].map(b => b.dataset.sn),
       alert_interval: n('alert_interval', x => Math.round(x)),
       alert_priority: v('alert_priority') || null,
+      alert_picture: d.querySelector('[data-k="alert_picture"]') ? (v('alert_picture') === '' ? null : v('alert_picture') === '1') : undefined,
       alert_labels: readAlertLabels(d),
       // (Off is null, the default, so saving an untouched camera changes nothing.)
       alert_visit_secs: d.querySelector('[data-visit-on]') ? (d.querySelector('[data-visit-on]').checked ? Math.max(5, Math.min(86400, Math.round(Number(v('visit_secs')) || 120))) : null) : undefined,
@@ -1014,7 +1018,9 @@ function copyDlg(d, c) {
     const to = [...cd.querySelectorAll('[data-to]:checked')].map(x => +x.dataset.to);
     if (!to.length || !Object.keys(patch).length) { cd.querySelector('[data-err]').textContent = t('cameras.pick_one', 'Pick at least one camera and one kind of setting.'); return; }
     try {
-      for (const id of to) await api('/api/cameras/' + id, { method: 'PUT', json: patch });
+      // (Pictures turned on ask for the password: once for all of them, or for each with two-step codes.)
+      let proof = null;
+      for (const id of to) await api('/api/cameras/' + id, { method: 'PUT', json: Object.assign({}, patch, proof), onProof: (p) => { proof = batchProof(p); } });
       cd.__close();
       toast(t('cameras.copied_to', 'Copied to {count, plural, one {# camera} other {# cameras}}', { count: to.length }));
       refreshCameras();
@@ -1967,12 +1973,14 @@ function renderMulti(cams) {
     saveBtn.disabled = true;
     const fails = [];
     let done = 0;
+    // (Pictures turned on ask for the password: once for all of them, or for each with two-step codes.)
+    let proof = null;
     for (const c of cams) {
       stEl.className = 'cs-state'; stEl.textContent = t('cameras.saving_n_of', 'Saving {i} of {n}...', { i: done + 1, n });
       // A card chosen for this camera stays when the way (VAAPI, QSV) is set for all of them.
       const own = hwParse(c.hwaccel).node;
       const body = own && /^(vaapi|qsv)$/.test(patch.hwaccel || '') ? Object.assign({}, patch, { hwaccel: patch.hwaccel + ':' + own }) : patch;
-      try { await api('/api/cameras/' + c.id, { method: 'PUT', json: body }); }
+      try { await api('/api/cameras/' + c.id, { method: 'PUT', json: Object.assign({}, body, proof), onProof: (p) => { proof = batchProof(p); } }); }
       catch (e) { fails.push([c.name, errText(e)]); }
       done++;
     }
@@ -2018,6 +2026,22 @@ function confirmRemove(id, after) {
 export async function setCameraEnabled(id, on) {
   try { await api('/api/cameras/' + id + '/enable', { json: { enabled: on } }); await refreshCameras(); }
   catch (e) { msgDlg(e.message); }
+}
+
+// ---------- switch a camera off (no recording, detection or alerts) ----------
+// The same switch as MQTT's <prefix>/<camera>/enabled; live view keeps working (a recording camera's stream restarts once).
+export async function setCameraSwitch(c, on) {
+  try {
+    await api('/api/cameras/' + c.id + '/switch', { json: { on } });
+    await refreshCameras();
+    toast(on ? t('cameras.switched_on_toast', '{name} is on again: recording, detection and alerts as set.', { name: lbl(c) }) : t('cameras.switched_off_toast', '{name} is switched off: no recording, detection or alerts.', { name: lbl(c) }));
+  } catch (e) { msgDlg(e.message); }
+}
+export function switchOffDlg(c) {
+  const d = openDlg(t('cameras.switch_off_title', 'Switch camera off'), '<div class="hint">' + t('cameras.switch_off_msg', '<b>{name}</b>: no recording, motion or AI detection, and no alerts until it is switched on again. Live view keeps working (after a short restart of the stream).', { name: esc(lbl(c)) }) + '</div>' +
+    '<div class="row"><button class="primary" data-yes>' + t('cameras.switch_off', 'Switch off') + '</button><button class="btn" data-no>' + t('cameras.cancel', 'Cancel') + '</button></div>', true);
+  d.querySelector('[data-no]').onclick = () => d.__close();
+  d.querySelector('[data-yes]').onclick = () => { d.__close(); setCameraSwitch(c, false); };
 }
 
 // ---------- pause a camera's notifications for a while ----------
@@ -2124,6 +2148,7 @@ export function mountCameraList(host) {
         return '<div class="cs-item"><label class="cs-pick" title="' + t('cameras.select_edit', 'Select for editing several cameras') + '"><input type="checkbox" data-pick="' + c.id + '"' + (picked.has(c.id) ? ' checked' : '') + ' aria-label="' + esc(t('cameras.select_name', 'Select {name}', { name: c.name })) + '"></label>' +
           '<div class="cs-name"><b title="' + esc(c.name) + '">' + esc(c.name) + '</b>' + '' +
           '<div class="cs-url">' + esc(srcLabel(c) + ((c.groups || []).length ? ' \u00b7 ' + c.groups.join(', ') : '')) + '</div>' +
+          (c.switched_off ? '<div class="cs-np"><span class="badge paused" title="' + esc(t('cameras.switched_off_tip', 'Switched off (here or from Home Assistant): no recording, detection or alerts. Live view keeps working.')) + '">' + ic('camoff') + ' ' + t('cameras.switched_off_badge', 'Switched off \u00b7 not recording') + '</span>' + (can('switch_cameras') ? ' <button class="btn link" data-swon="' + c.id + '">' + t('cameras.switch_on', 'Switch on') + '</button>' : '') + '</div>' : '') +
           (c.alerts_paused ? '<div class="cs-np"><span class="badge paused" title="' + esc(t('cameras.notifications_paused', 'Notifications paused {msg}. It is still recording.', { msg: pausedText(c) })) + '">' + ic('belloff') + ' ' + t('cameras.paused_still_recording', 'Notifications paused \u00b7 still recording') + '</span></div>' : '') + '</div>' + st +
           '<span class="cs-acts"><button class="btn" data-set="' + c.id + '">' + t('cameras.settings', 'Settings') + '</button>' +
           '<label class="sw" title="' + t('cameras.off_stops_tip', 'Off stops live view and recording; old footage is kept') + '"><input type="checkbox" role="switch" data-en="' + c.id + '"' + (off ? '' : ' checked') + ' aria-label="' + esc(t('cameras.name_on', '{name} on', { name: c.name })) + '"><span class="sw-track" aria-hidden="true"></span><span class="sw-text">' + (off ? t('cameras.off', 'Off') : t('cameras.on', 'On')) + '</span></label></span></div>';
@@ -2164,6 +2189,7 @@ export function mountCameraList(host) {
     paintBar();
     drawHelpers();
     host.querySelectorAll('[data-set]').forEach(b => { b.onclick = () => openCameraDialog(+b.dataset.set); });
+    host.querySelectorAll('[data-swon]').forEach(b => { b.onclick = () => { const c = camFromId(+b.dataset.swon); if (c) setCameraSwitch(c, true); }; });
     host.querySelectorAll('[data-en]').forEach(b => { b.onchange = async () => { const c = camFromId(+b.dataset.en); if (c) { await setCameraEnabled(c.id, b.checked); const c2 = camFromId(c.id); if (c2) b.checked = c2.enabled !== false; } }; });
   }
   // Only redraw when the list itself changed (status polls every few seconds).

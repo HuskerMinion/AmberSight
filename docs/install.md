@@ -845,6 +845,21 @@ ticks itself off when it is done; the checklist is also under Help.
    Getting started list choose **Turn on notifications on this device** and **Send a test**. Other
    ways (Telegram, email, ntfy, Pushover, Home Assistant) are in **Settings > Detection & alerts >
    Alerts**.
+   - Alerts carry the event picture. To keep pictures off outside services, turn off **Send the
+     picture with alerts** in **Settings > Detection & alerts > Limits & priority** (or set
+     **Picture in alerts** on one camera's Alerts tab): ntfy, Pushover, Telegram and email then
+     get text only, and Image post sends nothing. Browser and phone push still show the picture,
+     loaded from your own server. ntfy also falls back to text by itself when its server does not
+     take attachments. The switch covers alerts sent to outside services (ntfy, Pushover, email,
+     Telegram, Image post and the morning summary); MQTT's per-event `snapshot` topic is separate
+     and still carries the picture to your broker.
+   - The webhook (under **Advanced connections**) posts the event as JSON. For a chat service that
+     wants its own JSON, fill in **Body** with placeholders: `{id}` `{camera}` `{event}` `{time}`
+     `{score}` `{clip}` `{thumb}`. For example, a WeCom group bot:
+     `{"msgtype":"markdown","markdown":{"content":"**{camera}**: {event} at {time}"}}`. Values are
+     escaped for JSON, so put text placeholders inside quotes; the body is refused if it is not
+     JSON once filled in. Only event alerts use it: the morning summary and system alerts still
+     send their own JSON to the webhook.
 3. **Add a sign-in account.** Go to **Settings > Users & security**. Until you do, anyone who can
    reach this computer can watch every camera and change every setting. The first account is an
    admin. Give everyone else their own account, with the least they need (see **Accounts: viewers,
@@ -872,6 +887,9 @@ works like an app, including notifications. On iPhone this needs iOS 16.4 or new
 
 **Home Assistant:** AmberSight can show up in Home Assistant through MQTT. See Help > Home
 Assistant and MQTT.
+
+- For a broker with TLS, use `mqtts://host:8883` as the broker URL; a broker with its own certificate authority also needs **CA certificate file** set to that authority's PEM file.
+- **Switching a camera off:** in Live, open a camera's menu and choose **Switch off...**: it records, detects and alerts nothing until you switch it on, and live view keeps working. Home Assistant can do the same only after you turn on **Let Home Assistant switch cameras off** in the MQTT card (off by default).
 
 ---
 

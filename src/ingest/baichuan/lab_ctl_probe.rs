@@ -57,7 +57,7 @@ fn lab_ctl_probe() {
             return;
         }
     };
-    println!("signed in: aes={}", s.uses_aes);
+    println!("signed in: encryption={}", s.enc_label());
     for tag in ["type", "name", "firmVersion", "channelNum", "exactType"] {
         if let Some(v) = bc::xml_tag(&s.login_xml, tag) {
             println!("  {tag} = {v}");

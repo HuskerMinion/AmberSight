@@ -30,6 +30,7 @@ pub mod packages;
 mod plan;
 pub mod signals;
 pub mod pause;
+pub mod switched_off;
 pub mod presence;
 pub mod inactivity;
 pub mod tamper;
@@ -235,6 +236,8 @@ pub enum PushOutcome {
     UnknownUid,
     /// The camera exists but the push did not come from its address.
     WrongSender(String),
+    /// The camera is switched off: the push is let go (it is not woken).
+    SwitchedOff(String),
 }
 
 /// Held while the built-in AI is loaded or swapped (a settings reload, or a
@@ -277,6 +280,9 @@ pub struct Engine {
     /// Cameras whose notifications are paused: name -> until (seconds;
     /// i64::MAX = until resumed). Kept in the database across restarts.
     pub alert_pauses: Mutex<std::collections::HashMap<String, i64>>,
+    /// Cameras switched off by hand (names; see switched_off.rs). Kept in
+    /// the database across restarts.
+    pub switched_off: Mutex<HashSet<String>>,
     /// MQTT publisher, set once the client has started.
     pub mqtt: std::sync::OnceLock<crate::mqtt::MqttHandle>,
     /// Cached machine/camera/storage figures for `/api/stats`.
@@ -512,6 +518,7 @@ impl Engine {
             presence: Mutex::new(presence::PresenceState::default()),
             presence_eval: Mutex::new(()),
             alert_pauses: Mutex::new(std::collections::HashMap::new()),
+            switched_off: Mutex::new(HashSet::new()),
             mqtt: std::sync::OnceLock::new(),
             stats: crate::stats::Stats::new(),
             alert_throttle: Mutex::new(alerts::Throttle::default()),
@@ -525,6 +532,8 @@ impl Engine {
         let _ = engine.me.set(Arc::downgrade(&engine));
         engine.move_to_card();
         timed_step("loading alert pauses", || engine.load_alert_pauses());
+        // Cameras switched off stay off (before any camera starts).
+        engine.load_switched_off();
         // Armed or disarmed as when it stopped (nothing saved yet: armed).
         engine.load_shield();
         // Once the NVIDIA add-on is downloaded, load the AI again onto the card.
@@ -711,6 +720,7 @@ impl Engine {
             presence: Mutex::new(presence::PresenceState::default()),
             presence_eval: Mutex::new(()),
             alert_pauses: Mutex::new(std::collections::HashMap::new()),
+            switched_off: Mutex::new(HashSet::new()),
             mqtt: std::sync::OnceLock::new(),
             stats: crate::stats::Stats::new(),
             alert_throttle: Mutex::new(alerts::Throttle::default()),
@@ -832,6 +842,10 @@ impl Engine {
         if !crate::ingest::baichuan::pushx::sender_matches(host, from) {
             return PushOutcome::WrongSender(name);
         }
+        // Switched off: its motion neither wakes it nor records.
+        if self.camera_off(&name) {
+            return PushOutcome::SwitchedOff(name);
+        }
         let until = handle.state.write().unwrap().camera_detections.pulse(secs);
         // A visible marker on the timeline: "<camera> motion" turns on now and
         // off when this push's window ends. The end time doubles as a
@@ -868,16 +882,23 @@ impl Engine {
         let _ = self.db.insert_audit(by, "", what, why, 200);
     }
 
-    pub fn manual_clip(self: &Arc<Engine>, id: usize, seconds: i64) -> bool {
-        let handle = self.camera(id);
-        if handle.is_none() {
-            return false;
+    /// Record camera `id` for `seconds` by hand. The error is what the
+    /// caller is told: no such camera, or one switched off (nothing would be
+    /// recorded, and a battery camera is not woken for it).
+    pub fn manual_clip(self: &Arc<Engine>, id: usize, seconds: i64) -> Result<(), &'static str> {
+        let Some(handle) = self.camera(id) else {
+            return Err("camera not found");
+        };
+        let name = handle.cfg.read().unwrap().name.clone();
+        if self.camera_off(&name) {
+            info!("camera '{name}' is switched off: no manual recording");
+            return Err("camera is switched off");
         }
         let until = Utc::now().timestamp().saturating_add(seconds);
-        handle.unwrap().state.write().unwrap().manual_until = until;
+        handle.state.write().unwrap().manual_until = until;
         // A sleeping battery camera wakes for it (and stays awake until it ends).
         self.wake_camera(id, "a manual recording");
-        true
+        Ok(())
     }
 
     pub fn detector(&self) -> Option<Arc<crate::ai::AiDetector>> {
@@ -961,6 +982,11 @@ impl Engine {
             .cloned()
             .collect();
         for h in targets {
+            // Switched off: neither woken nor recording.
+            let name = h.cfg.read().unwrap().name.clone();
+            if self.camera_off(&name) {
+                continue;
+            }
             // A sleeping battery camera is woken so it can record.
             // (One camera lock at a time: elsewhere the state lock is taken before the settings lock.)
             let on_demand = h.cfg.read().unwrap().on_demand;
@@ -1205,6 +1231,7 @@ impl Engine {
             return Err(e);
         }
         self.rename_alert_pause(old, new);
+        self.rename_switched_off(old, new);
         event_copy::rename_camera(old, new);
         card_fill::rename_camera(old, new);
         card_catchup::rename_camera(old, new);
@@ -1288,6 +1315,8 @@ impl Engine {
         // A new camera given the same name must not inherit its alert pause.
         if let Some(name) = &removed {
             self.pause_alerts(name, Some(0));
+            // ... nor its being switched off.
+            self.forget_switched_off(name);
             // ... nor anyone's snooze of it.
             if let Err(e) = self.db.snooze_forget_camera(&crate::config::slug(name)) {
                 tracing::warn!("could not forget the snoozes of {name}: {e:#}");
@@ -1679,6 +1708,7 @@ fn copy_light_fields(to: &mut CameraConfig, from: &CameraConfig) {
     to.alert_schedule = from.alert_schedule.clone();
     to.alert_channels = from.alert_channels.clone();
     to.alert_priority = from.alert_priority.clone();
+    to.alert_picture = from.alert_picture;
     to.groups = from.groups.clone();
     to.group = from.group.clone();
     // Event copies are read from the config when an event is queued and copied.

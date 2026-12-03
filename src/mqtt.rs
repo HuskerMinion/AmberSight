@@ -10,33 +10,161 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
-use tracing::{info, warn};
+use tracing::{debug, info, warn};
 
 const DEFAULT_PREFIX: &str = "ambersight";
 const DEFAULT_TRIGGER_SECONDS: i64 = 20;
 const DISCOVERY_PREFIX: &str = "homeassistant";
 
-/// Broker address and credentials parsed from `mqtt://user:pass@host:1883`.
+/// Broker address and credentials parsed from `mqtt://user:pass@host:1883`
+/// (or `mqtts://...:8883` for TLS).
 #[derive(Debug, PartialEq, Eq)]
 pub struct Broker {
     pub host: String,
     pub port: u16,
     pub user: Option<String>,
     pub password: Option<String>,
+    /// `mqtts://` (or `ssl://`): TLS, the broker's certificate checked.
+    pub tls: bool,
 }
 
+/// The usual broker ports: plain and TLS.
+const PLAIN_PORT: u16 = 1883;
+const TLS_PORT: u16 = 8883;
+
 pub fn parse_broker(raw: &str) -> Result<Broker> {
-    let u = url::Url::parse(raw).context("invalid mqtt_url")?;
-    if u.scheme() != "mqtt" && u.scheme() != "tcp" {
-        return Err(anyhow!("mqtt_url must start with mqtt:// (TLS brokers are not supported)"));
-    }
-    let host = u.host_str().filter(|h| !h.is_empty()).ok_or_else(|| anyhow!("mqtt_url has no host"))?;
+    let raw = raw.trim();
+    let u = url::Url::parse(raw).map_err(|e| anyhow!("mqtt_url is not a broker address ({e}): use mqtt://host:1883, or mqtts://host:8883 for TLS"))?;
+    let tls = match u.scheme() {
+        "mqtt" | "tcp" => false,
+        "mqtts" | "ssl" => true,
+        other => return Err(anyhow!("mqtt_url must start with mqtt:// (plain) or mqtts:// (TLS), not {other}://")),
+    };
+    let host = match u.host() {
+        Some(url::Host::Domain(d)) if !d.is_empty() => d.to_string(),
+        Some(url::Host::Ipv4(a)) => a.to_string(),
+        // A TLS name check needs the bare address, which the connection
+        // cannot take; a plain connection takes it in brackets.
+        Some(url::Host::Ipv6(_)) if tls => return Err(anyhow!("mqtt_url: an IPv6 address cannot be used with mqtts://; use the broker's host name (or its IPv4 address)")),
+        Some(url::Host::Ipv6(a)) => format!("[{a}]"),
+        _ => return Err(anyhow!("mqtt_url has no broker host name or address")),
+    };
     let decode = |s: &str| percent_encoding::percent_decode_str(s).decode_utf8_lossy().into_owned();
     Ok(Broker {
-        host: host.to_string(),
-        port: u.port().unwrap_or(1883),
+        host,
+        port: u.port().unwrap_or(if tls { TLS_PORT } else { PLAIN_PORT }),
         user: Some(u.username()).filter(|s| !s.is_empty()).map(decode),
         password: u.password().map(decode),
+        tls,
+    })
+}
+
+/// The broker settings as a whole: the address, and a CA file only with TLS.
+/// The plain-words error is what the settings page shows. `read_ca`: the CA
+/// file is read and checked too (only once the caller's password is proved:
+/// the answer tells what is at a path).
+pub fn check_settings(url: Option<&str>, ca_file: Option<&str>, read_ca: bool) -> Result<()> {
+    let url = url.map(str::trim).filter(|u| !u.is_empty());
+    let ca = ca_file.map(str::trim).filter(|f| !f.is_empty());
+    let Some(url) = url else {
+        return match ca {
+            Some(_) => Err(anyhow!("mqtt_ca_file is set but there is no mqtt_url: set an mqtts:// broker address, or clear the CA file")),
+            None => Ok(()),
+        };
+    };
+    let b = parse_broker(url)?;
+    if let Some(f) = ca {
+        if !b.tls {
+            return Err(anyhow!("mqtt_ca_file is only used with TLS: start mqtt_url with mqtts:// (port 8883 by default), or clear the CA file"));
+        }
+        if read_ca {
+            ca_roots(f)?;
+        }
+    }
+    Ok(())
+}
+
+/// The certificates of a PEM file of the broker's own certificate authority.
+fn ca_roots(path: &str) -> Result<rustls::RootCertStore> {
+    use rustls::pki_types::{pem::PemObject, CertificateDer};
+    // A certificate file is small: a device or a huge file is refused, not read.
+    const MAX: u64 = 1024 * 1024;
+    let meta = std::fs::metadata(path).map_err(|e| anyhow!("mqtt_ca_file {path} could not be read: {e}"))?;
+    if !meta.is_file() {
+        return Err(anyhow!("mqtt_ca_file {path} is not a file (it should be a PEM file of certificates)"));
+    }
+    if meta.len() > MAX {
+        return Err(anyhow!("mqtt_ca_file {path} is too large for a certificate file (over 1 MB)"));
+    }
+    let mut pem = Vec::new();
+    std::io::Read::read_to_end(&mut std::io::Read::take(std::fs::File::open(path).map_err(|e| anyhow!("mqtt_ca_file {path} could not be read: {e}"))?, MAX + 1), &mut pem)
+        .map_err(|e| anyhow!("mqtt_ca_file {path} could not be read: {e}"))?;
+    if pem.len() as u64 > MAX {
+        return Err(anyhow!("mqtt_ca_file {path} is too large for a certificate file (over 1 MB)"));
+    }
+    let mut roots = rustls::RootCertStore::empty();
+    for c in CertificateDer::pem_slice_iter(&pem) {
+        // (Not the parser's error: it can quote the file's bytes.)
+        let c = c.map_err(|_| anyhow!("mqtt_ca_file {path} is not a PEM certificate file"))?;
+        roots.add(c).map_err(|e| anyhow!("mqtt_ca_file {path}: a certificate in it cannot be used: {e}"))?;
+    }
+    if roots.is_empty() {
+        return Err(anyhow!("mqtt_ca_file {path} has no certificate in it (it should hold one or more -----BEGIN CERTIFICATE----- blocks)"));
+    }
+    Ok(roots)
+}
+
+/// TLS for an `mqtts://` broker: its certificate must be for the host in
+/// mqtt_url and signed by a well-known authority (the same list as the rest
+/// of AmberSight's connections), or, with `ca_file`, by that authority only.
+/// There is no way to skip the check.
+pub fn tls_config(ca_file: Option<&str>) -> Result<Arc<rustls::ClientConfig>> {
+    let roots = match ca_file.map(str::trim).filter(|f| !f.is_empty()) {
+        Some(f) => ca_roots(f)?,
+        None => rustls::RootCertStore { roots: webpki_roots::TLS_SERVER_ROOTS.to_vec() },
+    };
+    let cfg = rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
+        .with_safe_default_protocol_versions()
+        .context("TLS setup")?
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    Ok(Arc::new(cfg))
+}
+
+/// A lost or refused connection in plain words, with what to do about a
+/// certificate the broker's TLS was refused for.
+fn connection_problem(e: &rumqttc::ConnectionError, host: &str, ca_file: bool) -> String {
+    // (The handshake's rustls error comes inside an I/O error.)
+    let io = match e {
+        rumqttc::ConnectionError::Tls(rumqttc::TlsError::Io(io)) | rumqttc::ConnectionError::Io(io) => io.get_ref().and_then(|i| i.downcast_ref::<rustls::Error>()),
+        _ => None,
+    };
+    let tls = match e {
+        rumqttc::ConnectionError::Tls(rumqttc::TlsError::TLS(r)) => Some(r),
+        _ => io,
+    };
+    match tls.and_then(|r| certificate_hint(r, host, ca_file)) {
+        Some(hint) => format!("{e} ({hint})"),
+        None => e.to_string(),
+    }
+}
+
+/// What to do about a broker certificate TLS refused, in plain words.
+fn certificate_hint(e: &rustls::Error, host: &str, ca_file: bool) -> Option<String> {
+    use rustls::CertificateError as C;
+    let rustls::Error::InvalidCertificate(c) = e else { return None };
+    Some(match c {
+        C::UnknownIssuer | C::BadSignature if ca_file => "the broker's certificate isn't from the CA in mqtt_ca_file; check that it is the CA that signed the broker's certificate".into(),
+        C::UnknownIssuer => "the broker's certificate isn't from a known authority; if it uses its own CA, set mqtt_ca_file".into(),
+        C::NotValidForName | C::NotValidForNameContext { .. } => format!("the broker's certificate is not for {host}; connect by the name in the certificate (an IP address works only when the certificate lists it)"),
+        C::Expired | C::ExpiredContext { .. } => "the broker's certificate has expired; renew it on the broker (or check this computer's clock)".into(),
+        C::NotValidYet | C::NotValidYetContext { .. } => "the broker's certificate is not valid yet; check this computer's clock".into(),
+        // (webpki's CaUsedAsEndEntity, which rustls passes on as Other: a
+        // self-signed broker certificate made as a CA, put in mqtt_ca_file.)
+        C::Other(o) if format!("{o:?}").contains("CaUsedAsEndEntity") => {
+            "the broker's certificate is a self-signed CA certificate; give the broker a certificate signed by a CA and set mqtt_ca_file to that CA".into()
+        }
+        _ => return None,
     })
 }
 
@@ -57,6 +185,12 @@ pub fn wake_filter(prefix: &str) -> String { format!("{prefix}/+/wake") }
 pub fn light_set_filter(prefix: &str) -> String { format!("{prefix}/+/light/set") }
 pub fn light_brightness_filter(prefix: &str) -> String { format!("{prefix}/+/light/brightness/set") }
 pub fn siren_set_filter(prefix: &str) -> String { format!("{prefix}/+/siren/set") }
+/// Switching a camera off and on: `<prefix>/<camera>/enabled/set` with ON or
+/// OFF (only when the admin offered it to Home Assistant,
+/// `mqtt_camera_switch`); its state is `<prefix>/<camera>/enabled`
+/// (retained, published either way). Off: no
+/// recording, detection or alerts, while the stream stays connected.
+pub fn enabled_set_filter(prefix: &str) -> String { format!("{prefix}/+/enabled/set") }
 
 /// The camera of a `<prefix>/<camera>/<a>/<b>...` command topic with this tail.
 pub fn camera_with_tail<'a>(prefix: &str, topic: &'a str, tail: &str) -> Option<&'a str> {
@@ -228,6 +362,8 @@ pub struct DiscoCam {
     pub light: Option<Option<u32>>,
     /// The camera has a siren, and the admin offered sirens to Home Assistant.
     pub siren: bool,
+    /// The admin offered switching cameras off to Home Assistant.
+    pub switch: bool,
 }
 
 /// A named zone as far as discovery is concerned.
@@ -255,6 +391,12 @@ const OBJECT_SENSORS: [(&str, &str, &str, Option<&str>); 3] = [
     ("vehicle", "vehicle", "Vehicle", None),
     ("animal", "animal", "Animal", None),
 ];
+
+/// The person / vehicle / animal sensors from what the camera itself
+/// reports: all off while the camera is switched off (no detection then).
+pub fn object_states(labels: &[String], switched_off: bool) -> Vec<(&'static str, bool)> {
+    OBJECT_SENSORS.iter().map(|(leaf, label, _, _)| (*leaf, !switched_off && labels.iter().any(|l| l == label))).collect()
+}
 
 /// The labels as a comma-separated list; a comma inside a label (a rule or
 /// zone name) becomes a space so the list stays unambiguous.
@@ -386,7 +528,7 @@ pub fn discovery_messages(prefix: &str, cameras: &[DiscoCam], profiles: &[String
             "device": dev,
         }));
     }
-    for DiscoCam { slug: cam, name, on_demand, faces, packages, zones, plates, tamper, light, siren } in cameras {
+    for DiscoCam { slug: cam, name, on_demand, faces, packages, zones, plates, tamper, light, siren, switch } in cameras {
         let dev = json!({
             "identifiers": [format!("{prefix}_{cam}")],
             "name": name,
@@ -496,6 +638,23 @@ pub fn discovery_messages(prefix: &str, cameras: &[DiscoCam], profiles: &[String
             out_empty(&mut out_removals, "siren", &format!("{prefix}_{cam}_siren"));
         }
         add("binary_sensor", &format!("{cam}_online"), binary("Online", "online", Some("connectivity"), true));
+        // Off: no recording, detection or alerts (the stream stays connected).
+        // Only when offered; gone again (an empty config) when not.
+        if *switch {
+            add("switch", &format!("{cam}_enabled"), json!({
+                "name": "Switched on",
+                "unique_id": format!("{prefix}_{cam}_enabled"),
+                "command_topic": camera_topic(prefix, cam, "enabled/set"),
+                "state_topic": camera_topic(prefix, cam, "enabled"),
+                "payload_on": "ON",
+                "payload_off": "OFF",
+                "icon": "mdi:cctv",
+                "availability_topic": avail,
+                "device": dev,
+            }));
+        } else {
+            out_empty(&mut out_removals, "switch", &format!("{prefix}_{cam}_enabled"));
+        }
         if *on_demand {
             add("binary_sensor", &format!("{cam}_asleep"), binary("Asleep", "asleep", None, true));
             add("button", &format!("{cam}_wake"), json!({
@@ -693,7 +852,23 @@ pub fn start(engine: &Arc<Engine>) -> Option<MqttHandle> {
     };
     let prefix = clean_prefix(alerts.mqtt_prefix.as_deref());
     let discovery = alerts.mqtt_discovery;
+    let ca_file = alerts.mqtt_ca_file.clone().filter(|f| !f.trim().is_empty());
+    if ca_file.is_some() && !broker.tls {
+        warn!("mqtt: mqtt_ca_file is only used with an mqtts:// broker; it is left out");
+    }
     let mut opts = MqttOptions::new(format!("ambersight-{}", std::process::id()), &broker.host, broker.port);
+    if broker.tls {
+        match tls_config(ca_file.as_deref()) {
+            Ok(c) => {
+                opts.set_transport(rumqttc::Transport::tls_with_config(rumqttc::TlsConfiguration::Rustls(c)));
+            }
+            Err(e) => {
+                warn!("mqtt disabled: {e:#}");
+                return None;
+            }
+        }
+    }
+    let with_ca = broker.tls && ca_file.is_some();
     opts.set_keep_alive(Duration::from_secs(30));
     opts.set_max_packet_size(8 * 1024 * 1024, 8 * 1024 * 1024);
     if let Some(u) = &broker.user {
@@ -701,7 +876,7 @@ pub fn start(engine: &Arc<Engine>) -> Option<MqttHandle> {
     }
     opts.set_last_will(LastWill::new(status_topic(&prefix), "offline", QoS::AtLeastOnce, true));
     let (client, mut connection) = Client::new(opts, 256);
-    info!("mqtt: connecting to {}:{} with prefix '{}'", broker.host, broker.port, prefix);
+    info!("mqtt: connecting to {}:{}{} with prefix '{}'", broker.host, broker.port, if broker.tls { " (TLS)" } else { "" }, prefix);
 
     let announce = Arc::new(AtomicBool::new(true));
 
@@ -711,13 +886,16 @@ pub fn start(engine: &Arc<Engine>) -> Option<MqttHandle> {
         let client = client.clone();
         let prefix = prefix.clone();
         let announce = announce.clone();
+        let host = broker.host.clone();
         std::thread::spawn(move || {
-            let mut was_down = false;
+            // What was last said about the connection being down: told again
+            // only when it changes (a refused certificate fails every retry).
+            let mut told: Option<String> = None;
             for note in connection.iter() {
                 match note {
                     Ok(MqEvent::Incoming(Packet::ConnAck(_))) => {
                         info!("mqtt: connected");
-                        was_down = false;
+                        told = None;
                         let _ = client.try_publish(status_topic(&prefix), QoS::AtLeastOnce, true, "online");
                         let _ = client.try_subscribe(shield_set_topic(&prefix), QoS::AtLeastOnce);
                         let _ = client.try_subscribe(trigger_filter(&prefix), QoS::AtLeastOnce);
@@ -728,6 +906,7 @@ pub fn start(engine: &Arc<Engine>) -> Option<MqttHandle> {
                         let _ = client.try_subscribe(light_set_filter(&prefix), QoS::AtLeastOnce);
                         let _ = client.try_subscribe(light_brightness_filter(&prefix), QoS::AtLeastOnce);
                         let _ = client.try_subscribe(siren_set_filter(&prefix), QoS::AtLeastOnce);
+                        let _ = client.try_subscribe(enabled_set_filter(&prefix), QoS::AtLeastOnce);
                         announce.store(true, Ordering::Relaxed);
                     }
                     Ok(MqEvent::Incoming(Packet::Publish(p))) => {
@@ -737,9 +916,10 @@ pub fn start(engine: &Arc<Engine>) -> Option<MqttHandle> {
                     }
                     Ok(_) => {}
                     Err(e) => {
-                        if !was_down {
-                            warn!("mqtt: connection lost: {e}; retrying");
-                            was_down = true;
+                        let msg = connection_problem(&e, &host, with_ca);
+                        if told.as_deref() != Some(msg.as_str()) {
+                            warn!("mqtt: connection lost: {msg}; retrying");
+                            told = Some(msg);
                         }
                         std::thread::sleep(Duration::from_secs(3));
                     }
@@ -781,7 +961,7 @@ pub fn takes_message(prefix: &str, topic: &str, retain: bool) -> bool {
     let mut g = TOLD.lock().unwrap_or_else(|e| e.into_inner());
     let told = g.get_or_insert_with(Default::default);
     if told.len() < 1000 && told.insert(topic.to_string()) {
-        warn!("mqtt: ignoring a retained command on {topic}: commands are acted on only when sent (publish them without retain)");
+        warn!("mqtt: ignoring a retained command on {topic:?}: commands are acted on only when sent (publish them without retain)");
     }
     false
 }
@@ -810,7 +990,7 @@ fn handle_command(engine: &Arc<Engine>, prefix: &str, topic: &str, payload: &[u8
                     warn!("mqtt: bad signal name {name:?}");
                 }
             }
-            None => warn!("mqtt: signal {name}: payload should be ON or OFF"),
+            None => warn!("mqtt: signal {name:?}: payload should be ON or OFF"),
         }
     } else if let Some(name) = overlay_var_name(prefix, topic) {
         engine.set_overlay_var(name, &String::from_utf8_lossy(payload));
@@ -830,7 +1010,7 @@ fn handle_command(engine: &Arc<Engine>, prefix: &str, topic: &str, payload: &[u8
         });
     } else if let Some(cam) = camera_with_tail(prefix, topic, "siren/set") {
         if !engine.config.lock().unwrap().alerts.mqtt_siren {
-            warn!("mqtt: siren command for '{cam}' ignored: sirens are not offered to Home Assistant (Settings, Notifications)");
+            warn!("mqtt: siren command for {cam:?} ignored: sirens are not offered to Home Assistant (Settings, Notifications)");
             return;
         }
         let cmd = parse_siren(payload);
@@ -839,22 +1019,42 @@ fn handle_command(engine: &Arc<Engine>, prefix: &str, topic: &str, payload: &[u8
             Some(SirenCmd::Off) => Some(crate::controls::Action::SirenStop),
             None => None,
         });
+    } else if let Some(cam) = camera_with_tail(prefix, topic, "enabled/set") {
+        if !engine.config.lock().unwrap().alerts.mqtt_camera_switch {
+            // (Told once: whoever sends it may keep sending.)
+            static TOLD: std::sync::Once = std::sync::Once::new();
+            TOLD.call_once(|| debug!("mqtt: switching cameras off and on ({cam:?}) ignored: it is not offered to Home Assistant (Settings, Notifications, MQTT)"));
+            return;
+        }
+        let Some(on) = parse_shield(payload) else {
+            warn!("mqtt: enabled for {cam:?}: payload should be ON or OFF");
+            return;
+        };
+        match camera_id_by_slug(engine, cam).and_then(|id| engine.camera(id)) {
+            Some(h) => {
+                let name = h.cfg.read().unwrap().name.clone();
+                engine.set_camera_off(&name, !on, "(mqtt)", "");
+            }
+            None => warn!("mqtt: enabled for unknown camera {cam:?}"),
+        }
     } else if let Some(cam) = trigger_camera(prefix, topic) {
         match camera_id_by_slug(engine, cam) {
             Some(id) => {
                 let secs = parse_trigger_seconds(payload);
-                info!("mqtt: manual clip on '{cam}' for {secs}s");
-                engine.manual_clip(id, secs);
+                info!("mqtt: manual clip on {cam:?} for {secs}s");
+                if let Err(e) = engine.manual_clip(id, secs) {
+                    warn!("mqtt: manual clip on {cam:?}: {e}");
+                }
             }
-            None => warn!("mqtt: trigger for unknown camera '{cam}'"),
+            None => warn!("mqtt: trigger for unknown camera {cam:?}"),
         }
     } else if let Some(cam) = wake_camera_slug(prefix, topic) {
         match camera_id_by_slug(engine, cam) {
             Some(id) => {
-                info!("mqtt: waking '{cam}'");
+                info!("mqtt: waking {cam:?}");
                 engine.wake_camera(id, "an MQTT wake message");
             }
-            None => warn!("mqtt: wake for unknown camera '{cam}'"),
+            None => warn!("mqtt: wake for unknown camera {cam:?}"),
         }
     }
 }
@@ -863,11 +1063,11 @@ fn handle_command(engine: &Arc<Engine>, prefix: &str, topic: &str, payload: &[u8
 /// asked; the MQTT connection must not wait). Recorded in the audit as "(mqtt)".
 fn control(engine: &Arc<Engine>, cam: &str, what: &str, action: impl FnOnce() -> Option<crate::controls::Action>) {
     let Some(id) = camera_id_by_slug(engine, cam) else {
-        warn!("mqtt: {what} for unknown camera '{cam}'");
+        warn!("mqtt: {what} for unknown camera {cam:?}");
         return;
     };
     let Some(a) = action() else {
-        warn!("mqtt: {what} for '{cam}': payload not understood");
+        warn!("mqtt: {what} for {cam:?}: payload not understood");
         return;
     };
     let e = engine.clone();
@@ -875,7 +1075,7 @@ fn control(engine: &Arc<Engine>, cam: &str, what: &str, action: impl FnOnce() ->
     std::thread::spawn(move || {
         let who = crate::controls::Caller { user: "(mqtt)".into(), ip: String::new(), source: "mqtt" };
         if let Err(r) = crate::controls::act(&e, id, &who, a, false) {
-            warn!("mqtt: control of '{cam}': {}", r.msg);
+            warn!("mqtt: control of {cam:?}: {}", r.msg);
         }
     });
 }
@@ -889,9 +1089,9 @@ fn poll_state(engine: Arc<Engine>, client: Client, prefix: String, discovery: bo
     loop {
         std::thread::sleep(Duration::from_millis(250));
         let mut cams: Vec<DiscoCam> = Vec::new();
-        let (faces_cfg, lpr_cfg, siren_offered) = {
+        let (faces_cfg, lpr_cfg, siren_offered, switch) = {
             let c = engine.config.lock().unwrap();
-            (c.faces.clone(), c.lpr.clone(), c.alerts.mqtt_siren)
+            (c.faces.clone(), c.lpr.clone(), c.alerts.mqtt_siren, c.alerts.mqtt_camera_switch)
         };
         let mut states: Vec<(String, String)> = Vec::new();
         for h in engine.cameras.read().unwrap().iter().flatten() {
@@ -901,8 +1101,9 @@ fn poll_state(engine: Arc<Engine>, client: Client, prefix: String, discovery: bo
             let labels = st.camera_detections.labels();
             states.push((camera_topic(&prefix, &s, "motion"), on_off(st.motion).into()));
             states.push((camera_topic(&prefix, &s, "online"), on_off(st.online).into()));
-            for (leaf, label, _, _) in OBJECT_SENSORS {
-                states.push((camera_topic(&prefix, &s, leaf), on_off(labels.iter().any(|l| l == label)).into()));
+            states.push((camera_topic(&prefix, &s, "enabled"), on_off(!engine.camera_off(&st.name)).into()));
+            for (leaf, on) in object_states(&labels, engine.camera_off(&st.name)) {
+                states.push((camera_topic(&prefix, &s, leaf), on_off(on).into()));
             }
             if on_demand {
                 states.push((camera_topic(&prefix, &s, "asleep"), on_off(st.sleeping).into()));
@@ -944,7 +1145,7 @@ fn poll_state(engine: Arc<Engine>, client: Client, prefix: String, discovery: bo
                 states.push((camera_topic(&prefix, &s, "siren/state"), on_off(crate::controls::siren_playing(&engine, &st.name)).into()));
             }
             let light = light.map(|(_, _, range)| range.map(|(_, hi)| hi));
-            cams.push(DiscoCam { slug: s, name: st.name.clone(), on_demand, faces, packages, zones, plates, tamper, light, siren });
+            cams.push(DiscoCam { slug: s, name: st.name.clone(), on_demand, faces, packages, zones, plates, tamper, light, siren, switch });
         }
         let profiles: Vec<String> =
             engine.config.lock().unwrap().automation.profiles.iter().map(|p| p.name.clone()).collect();
@@ -1007,11 +1208,112 @@ mod tests {
     #[test]
     fn broker_parsing() {
         let b = parse_broker("mqtt://us%40er:p%3Aw@10.0.0.5:1884").unwrap();
-        assert_eq!(b, Broker { host: "10.0.0.5".into(), port: 1884, user: Some("us@er".into()), password: Some("p:w".into()) });
+        assert_eq!(b, Broker { host: "10.0.0.5".into(), port: 1884, user: Some("us@er".into()), password: Some("p:w".into()), tls: false });
         let b = parse_broker("mqtt://broker.lan").unwrap();
-        assert_eq!((b.port, b.user), (1883, None));
+        assert_eq!((b.port, b.user, b.tls), (1883, None, false));
+        assert_eq!(parse_broker("tcp://broker.lan").unwrap().port, 1883);
         assert!(parse_broker("http://x").is_err());
         assert!(parse_broker("garbage").is_err());
+        assert!(parse_broker("mqtt://").is_err(), "no host");
+    }
+
+    #[test]
+    fn tls_broker_parsing() {
+        let b = parse_broker(" mqtts://u:p@broker.example.com ").unwrap();
+        assert_eq!(b, Broker { host: "broker.example.com".into(), port: 8883, user: Some("u".into()), password: Some("p".into()), tls: true });
+        let b = parse_broker("ssl://broker.lan:9883").unwrap();
+        assert_eq!((b.host.as_str(), b.port, b.tls), ("broker.lan", 9883, true));
+        // An IPv4 address is a name rustls can check against the certificate.
+        let b = parse_broker("mqtts://192.168.1.5").unwrap();
+        assert_eq!((b.host.as_str(), b.port), ("192.168.1.5", 8883));
+        assert!(rustls::pki_types::ServerName::try_from(b.host.as_str()).is_ok());
+        // IPv6: plain takes it in brackets; TLS says what to use instead.
+        assert_eq!(parse_broker("mqtt://[::1]:1884").unwrap().host, "[::1]");
+        let e = parse_broker("mqtts://[::1]").unwrap_err().to_string();
+        assert!(e.contains("IPv6") && e.contains("host name"), "{e}");
+        let e = parse_broker("https://broker.lan").unwrap_err().to_string();
+        assert!(e.contains("mqtts://") && e.contains("https://"), "{e}");
+    }
+
+    #[test]
+    fn refused_certificates_say_what_to_do() {
+        use rustls::CertificateError as C;
+        // As the handshake gives it: the rustls error inside an I/O error.
+        let refused = |c: C| rumqttc::ConnectionError::Tls(rumqttc::TlsError::Io(std::io::Error::new(std::io::ErrorKind::InvalidData, rustls::Error::InvalidCertificate(c))));
+        let m = connection_problem(&refused(C::UnknownIssuer), "broker.lan", false);
+        assert!(m.contains("UnknownIssuer") && m.contains("isn't from a known authority; if it uses its own CA, set mqtt_ca_file"), "{m}");
+        let m = connection_problem(&refused(C::UnknownIssuer), "broker.lan", true);
+        assert!(m.contains("isn't from the CA in mqtt_ca_file"), "{m}");
+        let m = connection_problem(&refused(C::NotValidForName), "127.0.0.1", true);
+        assert!(m.contains("not for 127.0.0.1; connect by the name in the certificate"), "{m}");
+        let m = connection_problem(&refused(C::Expired), "broker.lan", false);
+        assert!(m.contains("has expired"), "{m}");
+        // A self-signed CA certificate on the broker, its own file as mqtt_ca_file:
+        // the error as rustls really gives it.
+        let ca = {
+            let mut p = rcgen::CertificateParams::new(vec!["broker.lan".to_string()]).unwrap();
+            p.is_ca = rcgen::IsCa::Ca(rcgen::BasicConstraints::Unconstrained);
+            p.self_signed(&rcgen::KeyPair::generate().unwrap()).unwrap()
+        };
+        let mut roots = rustls::RootCertStore::empty();
+        roots.add(ca.der().clone()).unwrap();
+        let v = rustls::client::WebPkiServerVerifier::builder_with_provider(Arc::new(roots), Arc::new(rustls::crypto::ring::default_provider())).build().unwrap();
+        use rustls::client::danger::ServerCertVerifier;
+        let e = v.verify_server_cert(ca.der(), &[], &rustls::pki_types::ServerName::try_from("broker.lan").unwrap(), &[], rustls::pki_types::UnixTime::now()).unwrap_err();
+        let rustls::Error::InvalidCertificate(c) = e else { panic!("{e:?}") };
+        let m = connection_problem(&refused(c), "broker.lan", true);
+        assert!(m.contains("self-signed CA certificate; give the broker a certificate signed by a CA and set mqtt_ca_file to that CA"), "{m}");
+        // Anything else: the error as it is.
+        let e = rumqttc::ConnectionError::NetworkTimeout;
+        assert_eq!(connection_problem(&e, "broker.lan", false), e.to_string());
+    }
+
+    #[test]
+    fn broker_settings_check() {
+        assert!(check_settings(None, None, true).is_ok());
+        assert!(check_settings(Some("  "), Some(""), true).is_ok());
+        assert!(check_settings(Some("mqtt://h"), None, true).is_ok());
+        let e = check_settings(Some("mqtt://h"), Some("/ca.pem"), true).unwrap_err().to_string();
+        assert!(e.contains("only used with TLS"), "{e}");
+        let e = check_settings(None, Some("/ca.pem"), true).unwrap_err().to_string();
+        assert!(e.contains("no mqtt_url"), "{e}");
+        let dir = std::env::temp_dir().join(format!("ambersight-mqtt-ca-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let missing = dir.join("missing.pem");
+        let e = check_settings(Some("mqtts://h"), missing.to_str(), true).unwrap_err().to_string();
+        assert!(e.contains("could not be read"), "{e}");
+        let e = check_settings(Some("mqtts://h"), dir.to_str(), true).unwrap_err().to_string();
+        assert!(e.contains("is not a file"), "{e}");
+        let big = dir.join("big.pem");
+        std::fs::write(&big, vec![b'a'; 1024 * 1024 + 1]).unwrap();
+        let e = check_settings(Some("mqtts://h"), big.to_str(), true).unwrap_err().to_string();
+        assert!(e.contains("too large"), "{e}");
+        #[cfg(unix)]
+        {
+            let e = check_settings(Some("mqtts://h"), Some("/dev/zero"), true).unwrap_err().to_string();
+            assert!(e.contains("is not a file"), "{e}");
+        }
+        let empty = dir.join("empty.pem");
+        std::fs::write(&empty, "not a certificate\n").unwrap();
+        let e = check_settings(Some("mqtts://h"), empty.to_str(), true).unwrap_err().to_string();
+        assert!(e.contains("no certificate"), "{e}");
+        // A broken PEM block: a fixed answer, nothing of what is in the file.
+        let broken = dir.join("broken.pem");
+        std::fs::write(&broken, "-----BEGIN SECRET-----\nhunter2\n").unwrap();
+        let e = check_settings(Some("mqtts://h"), broken.to_str(), true).unwrap_err().to_string();
+        assert!(e.ends_with("is not a PEM certificate file") && !e.contains("SECRET") && !e.contains("hunter2"), "{e}");
+        // Not read at all unless asked (before the password is proved).
+        assert!(check_settings(Some("mqtts://h"), missing.to_str(), false).is_ok());
+        assert!(check_settings(Some("mqtt://h"), missing.to_str(), false).is_err(), "the address is still checked");
+        // A real CA (made here) is taken, and gives a TLS setup.
+        let ca = rcgen::generate_simple_self_signed(vec!["broker.lan".into()]).unwrap();
+        let good = dir.join("ca.pem");
+        std::fs::write(&good, ca.cert.pem()).unwrap();
+        assert!(check_settings(Some("mqtts://broker.lan"), good.to_str(), true).is_ok());
+        assert!(tls_config(good.to_str()).is_ok());
+        let _ = std::fs::remove_dir_all(&dir);
+        // Without a CA file: the well-known authorities.
+        assert!(tls_config(None).is_ok());
     }
 
     #[test]
@@ -1037,7 +1339,7 @@ mod tests {
     }
 
     fn cam(slug: &str, name: &str, on_demand: bool) -> DiscoCam {
-        DiscoCam { slug: slug.into(), name: name.into(), on_demand, faces: false, packages: false, zones: Vec::new(), plates: false, tamper: false, light: None, siren: false }
+        DiscoCam { slug: slug.into(), name: name.into(), on_demand, faces: false, packages: false, zones: Vec::new(), plates: false, tamper: false, light: None, siren: false, switch: false }
     }
 
     #[test]
@@ -1164,10 +1466,18 @@ mod tests {
     #[test]
     fn discovery_json() {
         let profiles = vec!["Home".to_string(), "Away".to_string()];
-        let msgs = discovery_messages("ambersight", &[cam("front_door", "Front Door", false)], &profiles, true);
-        // shield, profile, active profile, problem + motion, 3 objects, online, record clip, snapshot
+        let msgs = discovery_messages("ambersight", &[DiscoCam { switch: true, ..cam("front_door", "Front Door", false) }], &profiles, true);
+        // shield, profile, active profile, problem + motion, 3 objects, online, enabled, record clip, snapshot
         // (+2: the empty light and siren configs of a camera with neither.)
-        assert_eq!(msgs.len(), 4 + 7 + 2);
+        assert_eq!(msgs.len(), 4 + 8 + 2);
+        let v = find(&msgs, "homeassistant/switch/ambersight_front_door_enabled/config");
+        assert_eq!(v["name"], "Switched on");
+        assert_eq!(v["command_topic"], "ambersight/front_door/enabled/set");
+        assert_eq!(v["state_topic"], "ambersight/front_door/enabled");
+        assert_eq!((v["payload_on"].as_str(), v["payload_off"].as_str()), (Some("ON"), Some("OFF")));
+        assert_eq!(v["unique_id"], "ambersight_front_door_enabled");
+        assert_eq!(v["device"]["identifiers"][0], "ambersight_front_door");
+        assert_eq!(v["availability_topic"], "ambersight/status");
         let v = find(&msgs, "homeassistant/binary_sensor/ambersight_problem/config");
         assert_eq!(v["device_class"], "problem");
         assert_eq!(v["state_topic"], "ambersight/problems");
@@ -1244,7 +1554,7 @@ mod tests {
         assert_eq!(v["command_topic"], "p/yard/wake");
         assert_eq!(v["payload_press"], "PRESS");
         assert_eq!(v["availability_topic"], "p/status");
-        assert_eq!(msgs.len(), 10 + 2);
+        assert_eq!(msgs.len(), 11 + 2);
     }
 
     #[test]
@@ -1265,11 +1575,30 @@ mod tests {
         for t in ["homeassistant/siren/p_deck_siren/config", "homeassistant/light/p_shed_light/config", "homeassistant/siren/p_shed_siren/config"] {
             assert!(msgs.iter().any(|(x, p)| x == t && p.is_empty()), "{t}");
         }
+        // Switching cameras off not offered: no switch, and one announced before is removed.
+        assert!(msgs.iter().any(|(x, p)| x == "homeassistant/switch/p_shed_enabled/config" && p.is_empty()));
+        assert!(!msgs.iter().any(|(x, p)| x.starts_with("homeassistant/switch/") && !p.is_empty()));
+    }
+
+    #[test]
+    fn switching_a_camera_over_mqtt_only_when_offered() {
+        let e = crate::engine::Engine::for_test(toml::from_str("").unwrap());
+        let h = e.add_test_camera("Porch");
+        h.cfg.write().unwrap().record = false;
+        h.running.write().unwrap().record = false;
+        // Not offered (the default): ignored.
+        handle_command(&e, "p", "p/porch/enabled/set", b"OFF");
+        assert!(!e.camera_off("Porch"));
+        e.config.lock().unwrap().alerts.mqtt_camera_switch = true;
+        handle_command(&e, "p", "p/porch/enabled/set", b"OFF");
+        assert!(e.camera_off("Porch"));
+        handle_command(&e, "p", "p/porch/enabled/set", b"ON");
+        assert!(!e.camera_off("Porch"));
     }
 
     #[test]
     fn retained_commands_are_not_replayed() {
-        for t in ["p/shield/set", "p/profile/set", "p/yard/siren/set", "p/yard/light/set", "p/yard/trigger", "p/signal/x/set"] {
+        for t in ["p/shield/set", "p/profile/set", "p/yard/siren/set", "p/yard/light/set", "p/yard/trigger", "p/signal/x/set", "p/yard/enabled/set"] {
             assert!(!takes_message("p", t, true), "{t}");
             assert!(takes_message("p", t, false), "{t}");
         }
@@ -1284,6 +1613,18 @@ mod tests {
         assert_eq!(camera_with_tail("p", "p/a/b/light/set", "light/set"), None);
         assert_eq!(camera_with_tail("p", "p//light/set", "light/set"), None);
         assert_eq!(camera_with_tail("p", "q/yard/light/set", "light/set"), None);
+        // Switching a camera off and on.
+        let seen = vec!["person".to_string(), "dog".to_string()];
+        assert_eq!(object_states(&seen, false), vec![("person", true), ("vehicle", false), ("animal", false)]);
+        assert!(object_states(&seen, true).iter().all(|(_, on)| !on), "off: nothing detected");
+        assert_eq!(enabled_set_filter("p"), "p/+/enabled/set");
+        assert_eq!(camera_with_tail("p", "p/front_door/enabled/set", "enabled/set"), Some("front_door"));
+        assert_eq!(camera_with_tail("p", "p/front_door/enabled", "enabled/set"), None, "the state topic is no command");
+        assert_eq!(camera_with_tail("p", "p/a/b/enabled/set", "enabled/set"), None);
+        assert_eq!(camera_with_tail("p", "p/enabled/set", "enabled/set"), None);
+        assert_eq!(trigger_camera("p", "p/front_door/enabled/set"), None);
+        assert_eq!(parse_shield(b"OFF"), Some(false));
+        assert_eq!(parse_shield(b" on "), Some(true));
         assert_eq!(parse_siren(b"ON"), Some(SirenCmd::On(None)));
         assert_eq!(parse_siren(b"off"), Some(SirenCmd::Off));
         assert_eq!(parse_siren(br#"{"state":"ON","duration":12}"#), Some(SirenCmd::On(Some(12))));

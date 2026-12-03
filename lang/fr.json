@@ -3419,8 +3419,8 @@
 "80ce6718"
 ],
 "admin_system.all_operator_rights": [
-"Tous les droits d’opérateur, y compris la sirène, les redémarrages et la suppression d’événements",
-"8de8ae89"
+"Tous les droits d’opérateur, y compris la sirène, les redémarrages, la suppression d’événements et l’extinction des caméras",
+"1af87792"
 ],
 "admin_system.all_users": [
 "Tous les utilisateurs",
@@ -3770,13 +3770,17 @@
 "Faire retentir la sirène d’une caméra (désactivé sauf si coché ; jamais depuis un jeton d’appareil)",
 "fbd636bb"
 ],
+"admin_system.perm_switch_cameras": [
+"Éteindre des caméras (désactivé sauf si coché : une caméra éteinte n’enregistre, ne détecte et n’alerte plus rien jusqu’à ce qu’elle soit rallumée ; les admins sont prévenus ; jamais depuis un jeton d’appareil)",
+"d97e18ec"
+],
 "admin_system.perm_talk": [
 "Parler dans le haut-parleur d’une caméra, enregistrer un clip maintenant",
 "7a52991b"
 ],
 "admin_system.perms_default": [
-"Coché par défaut, sauf la sirène, le redémarrage des caméras et la suppression d’événements. Enregistrer des positions, les autres réglages, les utilisateurs et le stockage restent réservés aux admins.",
-"17b95593"
+"Coché par défaut, sauf la sirène, le redémarrage des caméras, la suppression d’événements et l’extinction des caméras. Enregistrer des positions, les autres réglages, les utilisateurs et le stockage restent réservés aux admins.",
+"0ebe5542"
 ],
 "admin_system.phone_signin": [
 "Connexion par téléphone",
@@ -4019,8 +4023,8 @@
 "1c08d4d9"
 ],
 "admin_system.usual_operator_rights": [
-"Droits d’opérateur habituels (pas de sirène, pas de redémarrage, pas de suppression d’événements)",
-"7cd40e4b"
+"Droits d’opérateur habituels (pas de sirène, pas de redémarrage, pas de suppression d’événements, pas d’extinction des caméras)",
+"8897e005"
 ],
 "admin_system.watch_only": [
 "visionnage uniquement",
@@ -4506,6 +4510,10 @@
 "une autre caméra venait d’envoyer une alerte (le délai entre les alertes, toutes caméras confondues)",
 "cf4647ce"
 ],
+"ai_review.reason_switched_off": [
+"{name} était éteinte à ce moment-là",
+"677ed104"
+],
 "ai_review.reason_visit": [
 "une alerte était déjà partie pour cette visite à {name} (une alerte par visite)",
 "64f65d09"
@@ -4885,6 +4893,14 @@
 "armstrip.sunrise_sunset_note": [
 "Le lever et le coucher du soleil utilisent les heures d’aujourd’hui pour chaque jour (elles dérivent d’une minute ou deux par jour).",
 "a6e0b79f"
+],
+"armstrip.switched_off": [
+"la caméra est éteinte",
+"101a85ce"
+],
+"armstrip.switched_off_note": [
+"Cette caméra est éteinte (ici ou depuis Home Assistant) : rien n’est enregistré, détecté ni envoyé jusqu’à ce qu’elle soit rallumée. Les horaires ci-dessus supposent qu’elle reste éteinte.",
+"2ca937e8"
 ],
 "armstrip.today": [
 "Aujourd’hui",
@@ -5722,13 +5738,101 @@
 "Sirène uniquement la nuit",
 "bdb1ac0b"
 ],
+"cam_controls.siren_sound": [
+"Son de la sirène",
+"a7c9d5e1"
+],
+"cam_controls.siren_sound_hint": [
+"Ce que joue la sirène de la caméra : son son intégré ou un son à vous, jusqu’à {secs} secondes. Un son personnel est porté au volume maximal avant l’envoi.",
+"de382443"
+],
 "cam_controls.siren_while_armed": [
 "sirène en mode armé",
 "21a79494"
 ],
+"cam_controls.sound_builtin": [
+"Intégré",
+"be1d82a5"
+],
+"cam_controls.sound_custom": [
+"Personnel",
+"9525b78e"
+],
+"cam_controls.sound_discard": [
+"Abandonner",
+"1e706c21"
+],
+"cam_controls.sound_https": [
+"Enregistrer ici demande que la page soit ouverte en HTTPS (ou sur localhost). Vous pouvez toujours envoyer un fichier son.",
+"bf915086"
+],
+"cam_controls.sound_no_mic": [
+"Impossible d’utiliser le micro : {error}",
+"9560888c"
+],
+"cam_controls.sound_none": [
+"Pas encore de son personnel sur la caméra.",
+"88ecffe9"
+],
+"cam_controls.sound_read_failed": [
+"Impossible de lire le son de la sirène : {error}",
+"3eba208a"
+],
+"cam_controls.sound_rec_stop": [
+"Arrêter ({n} s)",
+"2be88955"
+],
+"cam_controls.sound_record": [
+"Enregistrer",
+"9f4565ec"
+],
+"cam_controls.sound_recording": [
+"Votre enregistrement",
+"32b40c6d"
+],
+"cam_controls.sound_send": [
+"Envoyer à la caméra",
+"4b740283"
+],
+"cam_controls.sound_send_hint": [
+"{name}. Écoutez d’abord : l’envoi remplace le son personnel de la caméra et règle la sirène sur ce son.",
+"e0736769"
+],
+"cam_controls.sound_sending": [
+"Envoi…",
+"967aa5dd"
+],
+"cam_controls.sound_sent": [
+"Son de la sirène envoyé",
+"0aa95ff5"
+],
 "cam_controls.sound_siren": [
 "Faire sonner la sirène quand c’est armé",
 "cab2a89c"
+],
+"cam_controls.sound_stored": [
+"Son personnel sur la caméra : {kb} Ko.",
+"1d0521e4"
+],
+"cam_controls.sound_to_builtin": [
+"Son de la sirène : intégré",
+"1f195943"
+],
+"cam_controls.sound_to_custom": [
+"Son de la sirène : personnel",
+"e2156400"
+],
+"cam_controls.sound_too_big": [
+"Ce fichier est trop volumineux : 10 Mo au maximum.",
+"63563b76"
+],
+"cam_controls.sound_unknown": [
+"La caméra n’a pas indiqué lequel elle utilise.",
+"f7a722d8"
+],
+"cam_controls.sound_upload": [
+"Envoyer un fichier son",
+"4c3ec442"
 ],
 "cam_controls.spotlight": [
 "Projecteur",
@@ -7862,6 +7966,22 @@
 "Sélecteurs",
 "c1912794"
 ],
+"cameras.picture": [
+"Image dans les alertes",
+"b9f797ef"
+],
+"cameras.picture_hint": [
+"Non envoyée : ntfy, Pushover, Telegram et l’e-mail reçoivent seulement du texte, et Publication d’image n’envoie rien pour cette caméra.",
+"fa3850b8"
+],
+"cameras.picture_off": [
+"non envoyée",
+"cc63a7f4"
+],
+"cameras.picture_on": [
+"envoyée",
+"6261af7f"
+],
 "cameras.plug_address": [
 "Adresse de la prise",
 "fe1fe279"
@@ -8498,6 +8618,22 @@
 "Interrupteur d’alimentation",
 "d9f3d991"
 ],
+"cameras.switch_off": [
+"Éteindre",
+"576c7280"
+],
+"cameras.switch_off_msg": [
+"<b>{name}</b> : aucun enregistrement, aucune détection de mouvement ni par IA, et aucune alerte jusqu’à ce qu’elle soit rallumée. La vue en direct continue de fonctionner (après un bref redémarrage du flux).",
+"23146e64"
+],
+"cameras.switch_off_title": [
+"Éteindre la caméra",
+"999a2591"
+],
+"cameras.switch_on": [
+"Allumer",
+"0b13607e"
+],
 "cameras.switch_password": [
 "Mot de passe de l’interrupteur d’alimentation",
 "098e8812"
@@ -8505,6 +8641,22 @@
 "cameras.switch_user": [
 "Utilisateur de l’interrupteur d’alimentation",
 "a01f91e0"
+],
+"cameras.switched_off_badge": [
+"Éteinte · n’enregistre pas",
+"e3af847e"
+],
+"cameras.switched_off_tip": [
+"Éteinte (ici ou depuis Home Assistant) : aucun enregistrement, aucune détection ni alerte. La vue en direct continue de fonctionner.",
+"48476b51"
+],
+"cameras.switched_off_toast": [
+"{name} est éteinte : aucun enregistrement, aucune détection ni alerte.",
+"dd5ec07d"
+],
+"cameras.switched_on_toast": [
+"{name} est rallumée : enregistrement, détection et alertes selon ses réglages.",
+"76f83a95"
 ],
 "cameras.test": [
 "Tester",
@@ -11171,8 +11323,8 @@
 "67443806"
 ],
 "help.admin_users_accounts_and_what": [
-"Les comptes et leurs autorisations. Chacun possède un <b>rôle</b>. Un <b>visionneur</b> peut regarder le flux vidéo en direct, les événements et les enregistrements. Un <b>opérateur</b> peut également effectuer les actions précisées : déplacer les caméras PTZ, parler et enregistrer des clips, armer et désarmer (changer de profil et mettre les notifications en pause), conserver des événements et les marquer, et modifier les réglages de détection et d’alerte de ses caméras. Décochez ce qu’une personne ne doit pas faire. Trois droits restent désactivés tant que vous ne les cochez pas : faire retentir la <b>sirène</b> d’une caméra, <b>redémarrer</b> une caméra et <b>supprimer des événements</b>. Un <b>administrateur</b> dispose de tous les droits, y compris les réglages et les utilisateurs. Les lecteurs et opérateurs peuvent être limités à certaines caméras (aucune sélection = toutes) ; dans ce cas, l’opérateur ne peut ni armer, ni désarmer, ni changer de profil (ces actions concernent toutes les caméras). Pour créer un opérateur ou lui accorder davantage de droits, il faut saisir votre propre mot de passe ; toute modification effectuée par un opérateur sur une caméra, ainsi que tout événement qu’il supprime, est signalée aux administrateurs. Un <b>code de connexion</b> permet à un appareil de se connecter une seule fois sans saisir de mot de passe (utilisation unique, durée de 10 minutes). Il doit toujours exister au moins un administrateur.",
-"36d121e1"
+"Les comptes et leurs autorisations. Chacun possède un <b>rôle</b>. Un <b>visionneur</b> peut regarder le flux vidéo en direct, les événements et les enregistrements. Un <b>opérateur</b> peut également effectuer les actions précisées : déplacer les caméras PTZ, parler et enregistrer des clips, armer et désarmer (changer de profil et mettre les notifications en pause), conserver des événements et les marquer, et modifier les réglages de détection et d’alerte de ses caméras. Décochez ce qu’une personne ne doit pas faire. Quatre droits restent désactivés tant que vous ne les cochez pas : faire retentir la <b>sirène</b> d’une caméra, <b>redémarrer</b> une caméra, <b>supprimer des événements</b> et <b>éteindre une caméra</b> (elle n’enregistre, ne détecte et n’alerte alors plus rien). Un <b>administrateur</b> dispose de tous les droits, y compris les réglages et les utilisateurs. Les lecteurs et opérateurs peuvent être limités à certaines caméras (aucune sélection = toutes) ; dans ce cas, l’opérateur ne peut ni armer, ni désarmer, ni changer de profil (ces actions concernent toutes les caméras). Pour créer un opérateur ou lui accorder davantage de droits, il faut saisir votre propre mot de passe ; toute modification effectuée par un opérateur sur une caméra, ainsi que tout événement qu’il supprime et toute caméra qu’il éteint, est signalée aux administrateurs. Un <b>code de connexion</b> permet à un appareil de se connecter une seule fois sans saisir de mot de passe (utilisation unique, durée de 10 minutes). Il doit toujours exister au moins un administrateur.",
+"96785421"
 ],
 "help.admin_users_title": [
 "Utilisateurs",
@@ -11542,6 +11694,10 @@
 "Premiers pas",
 "c050521e"
 ],
+"help.home_assistant_enabled_switch": [
+"Avec <b>Laisser Home Assistant éteindre des caméras</b> activé (désactivé par défaut : toute personne pouvant publier sur le broker pourrait arrêter l’enregistrement), chaque caméra reçoit aussi un interrupteur « Switched on » : éteint signifie aucun enregistrement, aucune détection de mouvement ni par IA et aucune alerte pour cette caméra (une caméra sur batterie n’est pas réveillée par ses mouvements), tandis que la vue en direct continue de fonctionner. La caméra affiche alors « Éteinte » ici et peut être rallumée depuis son menu. Pour un broker avec TLS, commencez l’URL du broker par mqtts:// (port 8883).",
+"6612beab"
+],
 "help.home_assistant_title": [
 "Home Assistant et MQTT",
 "8946c4d7"
@@ -11657,6 +11813,10 @@
 "help.settings_alerts_browser_and_phone": [
 "<b>Notifications navigateur et téléphone</b> : les navigateurs activent eux-mêmes les notifications. Les applications mobiles utilisant UnifiedPush envoient les notifications via un serveur de notifications, généralement ntfy ; <b>Serveurs de notifications pour applications mobiles</b> liste ceux pouvant être utilisés. ntfy.sh est le serveur ntfy public ; vous pouvez ajouter l’adresse de votre propre serveur de notifications (adresse ou adresse:port) pour l’utiliser. Le protocole http:// ne fonctionne qu’avec un serveur sur le réseau local ou via Tailscale.",
 "6bd34896"
+],
+"help.settings_alerts_picture_and_body": [
+"<b>Envoyer l’image avec les alertes</b> (Limites &amp; priorité) désactivé, ou <b>Image dans les alertes</b> sur une caméra : ntfy, Pushover, Telegram et l’e-mail reçoivent seulement du texte, et Publication d’image n’envoie rien. Le <b>Corps</b> du webhook peut être votre propre JSON, avec {list} remplis.",
+"3647bc4e"
 ],
 "help.settings_alerts_set_each_service": [
 "Configurez chaque service une seule fois ; les caméras les utilisent tous sauf si l’onglet Alertes de la caméra en sélectionne certains. Les images sont envoyées à <b>ntfy</b>, <b>Pushover</b> et <b>Telegram</b> ; un <b>webhook</b> reçoit du JSON ; Home Assistant et une commande peuvent également être utilisés. Les deux limites retiennent les alertes trop fréquentes (par caméra et pour l’ensemble des caméras) ; les alertes retenues restent toutefois enregistrées. Indiquez <b>l’adresse de ce serveur</b> de manière à ce que votre téléphone puisse la joindre, afin qu’en tapant sur une notification, la caméra s’ouvre immédiatement.",
@@ -13842,6 +14002,22 @@
 "activé",
 "61342fd0"
 ],
+"live.switch_off": [
+"Éteindre…",
+"0eeb3a06"
+],
+"live.switch_on": [
+"Allumer (éteinte : n’enregistre pas)",
+"007591ad"
+],
+"live.switched_off": [
+"Éteinte",
+"713fc8bd"
+],
+"live.switched_off_tip": [
+"Éteinte : aucun enregistrement, aucune détection ni alerte",
+"29096632"
+],
 "live.tap_menu": [
 "Un appui ouvre : {what}...",
 "7d9e0f16"
@@ -15574,17 +15750,17 @@
 "Publier les événements sur un broker de messages (installations domotiques)",
 "997d7741"
 ],
-"settings.card_mqtt_note": [
-"MQTT signale chaque événement (il n’est pas filtré par les limites d’alerte) ainsi que les problèmes du système. Les modifications apportées au broker prennent effet après un redémarrage d’AmberSight.",
-"80b4232e"
+"settings.card_mqtt_note_tls": [
+"MQTT signale chaque événement (il n’est pas filtré par les limites d’alerte) ainsi que les problèmes du système. Pour TLS, utilisez mqtts://host:8883 : le certificat du broker est vérifié auprès des autorités reconnues ou, pour un broker qui a la sienne, auprès du fichier de l’AC. Les modifications apportées au broker prennent effet après un redémarrage d’AmberSight.",
+"a3def2e2"
 ],
 "settings.card_ntfy_gloss": [
 "Application gratuite d’alertes sur téléphone, sans compte",
 "68e96ab2"
 ],
 "settings.card_ntfy_note": [
-"Les alertes incluent l’image de l’événement. Si votre serveur a les pièces jointes désactivées, elles arrivent sous forme de texte.",
-"eb7278ed"
+"Les alertes incluent l’image de l’événement, sauf si elle est désactivée dans Limites &amp; priorité ou pour la caméra. Si votre serveur a les pièces jointes désactivées, elles arrivent sous forme de texte.",
+"c7c9b717"
 ],
 "settings.card_push": [
 "Notifications navigateur et téléphone",
@@ -15617,6 +15793,10 @@
 "settings.card_webhook_gloss": [
 "Envoie chaque alerte sous forme de données à une adresse web",
 "306470ba"
+],
+"settings.card_webhook_note": [
+"Laissez le corps vide pour envoyer l’événement en JSON. Votre propre corps doit être du JSON ; ceux-ci sont remplis : {list}. Mettez ceux de texte entre guillemets. Gardez les secrets dans l’URL, qui reste masquée.",
+"5578292c"
 ],
 "settings.choose_alerts": [
 "Choisissez où les alertes sont envoyées. Configurez chaque service une fois ; toutes les caméras les utilisent tous, sauf si leurs propres réglages (Caméras, une caméra, onglet Alertes) en choisissent certains.",
@@ -15714,6 +15894,10 @@
 "URL du broker",
 "999a6755"
 ],
+"settings.f_camera_switch": [
+"Laisser Home Assistant éteindre des caméras (toute personne pouvant publier sur le broker peut arrêter l’enregistrement)",
+"f1168596"
+],
 "settings.f_chat_id": [
 "ID de discussion",
 "c6a42344"
@@ -15754,6 +15938,10 @@
 "URL de la publication d’image (JPEG binaire)",
 "cfcd3ae5"
 ],
+"settings.f_mqtt_ca_file": [
+"Fichier du certificat de l’AC (facultatif, mqtts:// uniquement)",
+"d68ae4e4"
+],
 "settings.f_password": [
 "Mot de passe",
 "2cc30838"
@@ -15793,6 +15981,10 @@
 "settings.f_user_name": [
 "Nom d’utilisateur",
 "5a6db215"
+],
+"settings.f_webhook_body": [
+"Corps (facultatif)",
+"dabc95f0"
 ],
 "settings.f_webhook_url": [
 "URL du webhook (POST JSON)",
@@ -16277,6 +16469,14 @@
 "settings.search_label": [
 "Recherche intelligente",
 "d45f6bd6"
+],
+"settings.send_picture": [
+"Envoyer l’image avec les alertes",
+"ef130499"
+],
+"settings.send_picture_hint": [
+"Désactivé : ntfy, Pushover, Telegram et l’e-mail reçoivent seulement du texte, et Publication d’image n’envoie rien. Les notifications push du navigateur et du téléphone l’affichent toujours, chargée depuis ce serveur. Une caméra peut choisir elle-même (onglet Alertes).",
+"9a638b13"
 ],
 "settings.send_test": [
 "Envoyer un test",
@@ -17237,6 +17437,14 @@
 "status_page.clock_right": [
 "juste",
 "78e32de5"
+],
+"status_page.clock_right_zone": [
+"juste (heures du flux en heure locale, {zone})",
+"262844e3"
+],
+"status_page.clock_zone_title": [
+"L’horloge de la caméra est juste (lue via ONVIF) ; elle envoie les heures de son flux dans sa propre heure locale, ce qui n’affecte pas les enregistrements.",
+"c9daacb2"
 ],
 "status_page.clocks_hint": [
 "Horloges des caméras : l’heure que chaque caméra inscrit sur son image. Synchroniser active la synchro horaire propre à chaque caméra (NTP) et règle son horloge sur l’heure actuelle de cet ordinateur.",

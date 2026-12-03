@@ -8,6 +8,7 @@
 !static
 !models
 !vendor/retina
+!vendor/rumqttc
 !config.example.toml
 !LICENSE
 !THIRD-PARTY-NOTICES.txt

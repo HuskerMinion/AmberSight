@@ -75,6 +75,7 @@ pub fn build_router(engine: Arc<Engine>) -> Router {
         .route("/cameras/:id/talk", get(camera_talk))
         .route("/shield", post(shield))
         .route("/cameras/:id/pause", post(pause_alerts))
+        .route("/cameras/:id/switch", post(switch_camera))
         .route("/noisy", get(noisy_list))
         .route("/noisy/:id/dismiss", post(noisy_dismiss))
         .route("/profiles", get(list_profiles))
@@ -1023,6 +1024,8 @@ fn operator_route(path: &str, method: &axum::http::Method) -> Option<Perm> {
         ("POST", ["clips", "record"]) => Some(Perm::TalkClip),
         ("POST", ["shield"] | ["profile"]) => Some(Perm::Arm),
         ("POST", ["cameras", id, "pause"]) if cam(id) => Some(Perm::Arm),
+        // Switching one camera off or on (limited accounts: one they may see, camera_allowed).
+        ("POST", ["cameras", id, "switch"]) if cam(id) => Some(Perm::SwitchCameras),
         ("POST", ["events", id, "protect" | "review"]) if !id.is_empty() => Some(Perm::Events),
         // Deleting one event (the handler: only of a camera the caller may see).
         ("DELETE", ["events", id]) if !id.is_empty() => Some(Perm::DeleteEvents),
@@ -2051,6 +2054,9 @@ async fn list_cameras(
             v["alert_night"] = cfg.alert_night.clone().into();
             v["alert_labels_night"] = serde_json::json!(cfg.alert_labels_night);
             // Per-camera overrides (null = the shared default) and groups.
+            // Switched off by hand (MQTT or here): no recording, detection or
+            // alerts; the stream stays connected.
+            v["switched_off"] = engine.camera_off(&cfg.name).into();
             let paused = engine.alerts_paused_until(&cfg.name);
             let extra = serde_json::json!({
                 // Paused notifications; no end time = until resumed.
@@ -2101,6 +2107,8 @@ async fn list_cameras(
             if let (Some(a), serde_json::Value::Object(b)) = (v.as_object_mut(), extra) {
                 a.extend(b);
             }
+            // Its own choice of sending the picture with alerts (unset: the [alerts] one).
+            v["alert_picture"] = cfg.alert_picture.into();
             // Camera controls settings and the actions next to alerts (admins only, below).
             v["controls_cfg"] = serde_json::json!(cfg.controls);
             // Event clips also saved to a folder (admins only, below).
@@ -2429,10 +2437,58 @@ fn check_camera_fields(cam: &crate::config::CameraConfig) -> Result<(), String> 
     crate::controls::check_settings(cam)
 }
 
+/// The caller's own password and code sent along with a camera's settings,
+/// taken out of them (see `pictures_newly_sent`).
+fn take_proof(body: &mut serde_json::Value) -> crate::account_http::MyProof {
+    let mut take = |k: &str| body.as_object_mut().and_then(|o| o.remove(k)).and_then(|v| v.as_str().map(String::from));
+    crate::account_http::MyProof { my_password: take("my_password"), my_code: take("my_code"), my_recovery_code: take("my_recovery_code") }
+}
+
+/// Whether a camera's change sends its alerts' pictures to the services where
+/// they did not go before (`before` None: a new camera, which would otherwise
+/// follow [alerts]). Like turning [alerts] alert_picture back on, that takes
+/// the caller's own password; turning pictures off never does.
+fn pictures_newly_sent(alerts: &AlertConfig, before: Option<&CameraConfig>, after: &CameraConfig) -> bool {
+    alerts.picture_for(Some(after)) && !alerts.picture_for(before)
+}
+
+/// The caller's own password for a camera change that sends pictures where
+/// they did not go (None: not needed, or given). Written to the audit log.
+/// Every one is a full proof: a two-step code is good once, also within a
+/// batch of cameras (the page asks again for each).
+async fn camera_picture_proof(engine: &Arc<Engine>, caller: Option<&Caller>, ip: Option<std::net::IpAddr>, headers: &axum::http::HeaderMap, proof: &crate::account_http::MyProof, before: Option<&CameraConfig>, after: &CameraConfig) -> Option<axum::response::Response> {
+    let alerts = engine.config.lock().unwrap().alerts.clone();
+    let caller = caller.filter(|c| c.0 != "(open)")?;
+    if !pictures_newly_sent(&alerts, before, after) {
+        return None;
+    }
+    let ip = ip.unwrap_or(std::net::IpAddr::V4(std::net::Ipv4Addr::UNSPECIFIED));
+    if let Err(r) = crate::account_http::prove_admin(engine, &caller.0, ip, headers, proof, caller.1).await {
+        return Some(r);
+    }
+    let _ = engine.db.insert_audit(&caller.0, &ip.to_string(), "alert destinations changed", &format!("cameras.{}.alert_picture", after.name), 200);
+    None
+}
+
 async fn add_camera(
     State(engine): State<Arc<Engine>>,
-    Json(mut cam): Json<CameraConfig>,
-) -> (StatusCode, Json<serde_json::Value>) {
+    caller: Option<axum::Extension<Caller>>,
+    peer: Option<axum::extract::ConnectInfo<std::net::SocketAddr>>,
+    headers: axum::http::HeaderMap,
+    Json(mut body): Json<serde_json::Value>,
+) -> axum::response::Response {
+    let proof = take_proof(&mut body);
+    let cam: CameraConfig = match serde_json::from_value(body) {
+        Ok(c) => c,
+        Err(e) => return (StatusCode::BAD_REQUEST, Json(serde_json::json!({ "error": format!("invalid camera settings: {e}") }))).into_response(),
+    };
+    if let Some(r) = camera_picture_proof(&engine, caller.as_ref().map(|c| &c.0), peer.map(|p| p.0.ip()), &headers, &proof, None, &cam).await {
+        return r;
+    }
+    add_camera_checked(engine, cam).await.into_response()
+}
+
+async fn add_camera_checked(engine: Arc<Engine>, mut cam: CameraConfig) -> (StatusCode, Json<serde_json::Value>) {
     cam.normalize_groups();
     // (A mask level or "share without the mask" from a page of 0.11.1 means nothing now.)
     cam.clear_old_mask_fields();
@@ -2873,8 +2929,33 @@ async fn update_camera(
     axum::Extension(role): axum::Extension<Role>,
     caller: Option<axum::Extension<Caller>>,
     peer: Option<axum::extract::ConnectInfo<std::net::SocketAddr>>,
+    headers: axum::http::HeaderMap,
     AxPath(id): AxPath<usize>,
-    Json(body): Json<serde_json::Value>,
+    Json(mut body): Json<serde_json::Value>,
+) -> axum::response::Response {
+    let proof = take_proof(&mut body);
+    // An admin's change that sends this camera's pictures out where they did not
+    // go takes the password first. (Operators cannot change alert_picture.)
+    if role.is_admin() && !crate::remote::is_remote(id) {
+        let cur = engine.camera(id).map(|h| h.cfg.read().unwrap().clone());
+        if let Some(cur) = cur {
+            if let Ok(new) = merge_camera_json(&cur, body.clone()) {
+                if let Some(r) = camera_picture_proof(&engine, caller.as_ref().map(|c| &c.0), peer.map(|p| p.0.ip()), &headers, &proof, Some(&cur), &new).await {
+                    return r;
+                }
+            }
+        }
+    }
+    update_camera_checked(engine, role, caller, peer, id, body).await.into_response()
+}
+
+async fn update_camera_checked(
+    engine: Arc<Engine>,
+    role: Role,
+    caller: Option<axum::Extension<Caller>>,
+    peer: Option<axum::extract::ConnectInfo<std::net::SocketAddr>>,
+    id: usize,
+    body: serde_json::Value,
 ) -> (StatusCode, Json<serde_json::Value>) {
     // (The sign-in layer lets only admins and operators with this right here.)
     let operator = !role.is_admin();
@@ -3119,6 +3200,56 @@ async fn pause_alerts(State(engine): State<Arc<Engine>>, axum::Extension(caller)
     Json(serde_json::json!({ "camera": name, "alerts_paused": until.is_some(), "alerts_paused_until": until.filter(|&u| u != i64::MAX) })).into_response()
 }
 
+#[derive(serde::Deserialize)]
+struct SwitchBody {
+    /// true: on (its own settings again); false: off.
+    on: bool,
+}
+
+/// `POST /api/cameras/:id/switch {on}`: switch a camera off (no recording,
+/// detection or alerts, the stream stays connected) or on again; the same as
+/// the MQTT `<prefix>/<camera>/enabled/set`. Admins, and operators with the
+/// switch_cameras right (limited ones: their own cameras). Written to the
+/// audit log; an operator switching one off is told to admins.
+async fn switch_camera(State(engine): State<Arc<Engine>>, axum::Extension(caller): axum::Extension<Caller>, role: Option<axum::Extension<Role>>, token: Option<axum::Extension<TokenUsed>>, AxPath(id): AxPath<usize>, Json(body): Json<SwitchBody>) -> Response {
+    // (The sign-in layer lets only admins and operators with the right
+    // through; this holds should that change.)
+    if !role.as_ref().is_some_and(|r| r.0.may(Perm::SwitchCameras)) {
+        return (StatusCode::FORBIDDEN, Json(serde_json::json!({ "error": "admin or operator (switch_cameras) access required" }))).into_response();
+    }
+    let Some(h) = engine.camera(id) else {
+        return (StatusCode::NOT_FOUND, "camera not found").into_response();
+    };
+    let name = h.cfg.read().unwrap().name.clone();
+    let source = source_of(&token);
+    let operator = role.as_ref().is_some_and(|r| r.0.is_operator());
+    let e = engine.clone();
+    let n = name.clone();
+    // (Cameras whose recording changes start again: not on this thread.)
+    let _ = tokio::task::spawn_blocking(move || {
+        if e.set_camera_off(&n, !body.on, &caller.0, &source) && operator && !body.on {
+            tell_operator_switch(&e, &caller.0, &n);
+        }
+    })
+    .await;
+    Json(serde_json::json!({ "camera": name, "switched_off": engine.camera_off(&name) })).into_response()
+}
+
+/// Tell admins an operator switched a camera off (it records nothing until
+/// switched on): the first at once, more by the same operator gathered into
+/// one message every few minutes.
+fn tell_operator_switch(engine: &Arc<Engine>, user: &str, camera: &str) {
+    let u = user.to_string();
+    crate::account_http::tell_gathered(
+        engine,
+        format!("operator-switch:{user}"),
+        camera.to_string(),
+        OPERATOR_NOTE_WINDOW,
+        (format!("{camera}: switched off by operator {user}"), format!("{user} switched {camera} off: it does not record, detect or alert until it is switched on again. Every camera an operator switches off is reported; to stop it, turn off the Switch cameras off right in Users.")),
+        move |items, n| (format!("more cameras switched off by operator {u}"), format!("{u} switched {n} more camera(s) off in the last minutes: {items}")),
+    );
+}
+
 async fn record_clip(
     State(engine): State<Arc<Engine>>,
     axum::Extension(access): axum::Extension<Access>,
@@ -3131,10 +3262,9 @@ async fn record_clip(
     }
     // Manual clip: force motion on one camera for N seconds.
     let secs = record_seconds(body.seconds);
-    if engine.manual_clip(body.camera, secs) {
-        Json(serde_json::json!({ "recording": true, "camera": body.camera, "seconds": secs }))
-    } else {
-        Json(serde_json::json!({ "error": "camera not found" }))
+    match engine.manual_clip(body.camera, secs) {
+        Ok(()) => Json(serde_json::json!({ "recording": true, "camera": body.camera, "seconds": secs })),
+        Err(e) => Json(serde_json::json!({ "error": e })),
     }
 }
 
@@ -3389,7 +3519,7 @@ fn caps_of(caps: &Option<String>, download: bool) -> Result<Option<crate::transc
 
 /// `GET /api/whoami` `features`: abilities apps can test for (the version
 /// string is for the updater).
-const FEATURES: &[&str] = &["caps", "operator", "event_copy", "fit_recordings", "alert_search", "fit_download", "battery", "snooze", "demo", "snapshot_no_wake", "events_latest", "apple_plain_mp4", "alerts_ws", "camera_reboot", "siren_sound", "events_keyset", "alert_visits", "alert_night", "alert_sound", "alert_popup", "event_delete"];
+const FEATURES: &[&str] = &["caps", "operator", "event_copy", "fit_recordings", "alert_search", "fit_download", "battery", "snooze", "demo", "snapshot_no_wake", "events_latest", "apple_plain_mp4", "alerts_ws", "camera_reboot", "siren_sound", "events_keyset", "alert_visits", "alert_night", "alert_sound", "alert_popup", "event_delete", "caps_area", "camera_switch"];
 
 /// How a request with caps asks for the bytes: HEAD or `Range: bytes=0-0`
 /// (headers only), a range from further in, or from the start.
@@ -5583,7 +5713,19 @@ fn merge_alerts(cur: &AlertConfig, patch: serde_json::Value) -> Result<AlertConf
             obj.insert(k, val);
         }
     }
-    serde_json::from_value(v).map_err(|e| format!("invalid alert settings: {e}"))
+    let mut out: AlertConfig = serde_json::from_value(v).map_err(|e| format!("invalid alert settings: {e}"))?;
+    // A webhook body is sent as written: it must be JSON once filled in.
+    // (Blank is none. One left as it was is not checked again: a file edited
+    // by hand never blocks saving the other alert settings.)
+    if out.webhook_body.as_deref().is_some_and(|b| b.trim().is_empty()) {
+        out.webhook_body = None;
+    }
+    if out.webhook_body != cur.webhook_body {
+        if let Some(Err(e)) = out.webhook_body.as_deref().map(crate::engine::notify::check_webhook_body) {
+            return Err(format!("Webhook body {e}."));
+        }
+    }
+    Ok(out)
 }
 
 async fn get_settings(State(engine): State<Arc<Engine>>) -> Json<serde_json::Value> {
@@ -5821,7 +5963,9 @@ fn command_changes(cur: Option<&str>, patch: &Option<serde_json::Value>, key: &s
 /// Where alerts go and whether they are heard. Someone with a stolen session must
 /// not be able to quietly silence them or send them, with what they carry, somewhere else.
 const ALERT_DESTINATIONS: &[&str] = &[
-    "pushover_sound", "webhook_url", "image_post_url", "telegram_bot_token", "telegram_chat_id", "telegram_api_url", "ha_url", "ha_token", "ha_entity", "ntfy_url", "ntfy_token", "pushover_token", "pushover_user", "pushover_device", "mqtt_url", "mqtt_prefix", "smtp_host", "smtp_port", "smtp_user", "smtp_password", "smtp_from", "smtp_tls", "email_to",
+    "pushover_sound", "webhook_url", "image_post_url", "telegram_bot_token", "telegram_chat_id", "telegram_api_url", "ha_url", "ha_token", "ha_entity", "ntfy_url", "ntfy_token", "pushover_token", "pushover_user", "pushover_device", "mqtt_url", "mqtt_ca_file", "mqtt_prefix", "smtp_host", "smtp_port", "smtp_user", "smtp_password", "smtp_from", "smtp_tls", "email_to",
+    // What the webhook is sent: a body its service refuses silences it.
+    "webhook_body",
 ];
 
 /// Which alert destinations a settings patch would change, compared after the
@@ -5847,12 +5991,20 @@ fn alert_destinations_changed(cur: &AlertConfig, patch: &Option<serde_json::Valu
     if cur.system_alerts_on() != new.system_alerts_on() {
         out.push("system_alerts");
     }
+    // Pictures sent to the services again, for every camera that follows it.
+    if new.alert_picture != Some(false) && cur.alert_picture == Some(false) {
+        out.push("alert_picture");
+    }
     if cur.system_alert_secs() != new.system_alert_secs() {
         out.push("system_alert_minutes");
     }
     // Sirens offered to whoever can publish to the broker: a physical alarm.
     if new.mqtt_siren && !cur.mqtt_siren {
         out.push("mqtt_siren");
+    }
+    // Cameras switched off (no recording) by whoever can publish to the broker.
+    if new.mqtt_camera_switch && !cur.mqtt_camera_switch {
+        out.push("mqtt_camera_switch");
     }
     out
 }
@@ -6083,6 +6235,19 @@ async fn update_settings(
         if let Err(r) = crate::account_http::prove_admin(&engine, &caller.0, peer.ip(), &headers, &update.proof, caller.1).await {
             return r;
         }
+        // (Before anyone is told: a CA file that will be refused.)
+        let ca = {
+            let cur = engine.config.lock().unwrap().alerts.clone();
+            match update.alerts.clone().map(|a| merge_alerts(&cur, a)) {
+                Some(Ok(new)) => Some((cur, new)),
+                _ => None,
+            }
+        };
+        if let Some((cur, new)) = ca {
+            if let Err(e) = tokio::task::spawn_blocking(move || mqtt_ca_check(&cur, &new)).await.unwrap_or(Ok(())) {
+                return Json(serde_json::json!({ "error": e })).into_response();
+            }
+        }
         // The old destinations hear of it first: whoever is changing them may be
         // silencing alerts. (Not waiting long for a service that does not answer.)
         let (old, changed) = {
@@ -6144,10 +6309,14 @@ fn merge_settings(cfg: &mut crate::config::Config, update: &SettingsUpdate, in_u
         }
     }
     if let Some(a) = update.alerts.clone() {
-        match merge_alerts(&cfg.alerts, a) {
-            Ok(m) => cfg.alerts = m,
-            Err(e) => return Err(e.into()),
+        let m = merge_alerts(&cfg.alerts, a)?;
+        // A new broker address is checked now, in plain words (it is used at
+        // the next start); its CA file only once the password is proved
+        // (`mqtt_ca_check`).
+        if m.mqtt_url != cfg.alerts.mqtt_url || m.mqtt_ca_file != cfg.alerts.mqtt_ca_file {
+            crate::mqtt::check_settings(m.mqtt_url.as_deref(), m.mqtt_ca_file.as_deref(), false).map_err(|e| format!("{e:#}"))?;
         }
+        cfg.alerts = m;
     }
     if let Some(o) = update.odt.clone() {
         match merge_section::<OdtConfig>(&cfg.odt, o) {
@@ -6331,6 +6500,16 @@ async fn check_server_update(engine: &Engine, u: ServerUpdate) -> Result<(crate:
     }
 }
 
+/// A changed MQTT CA file, read and checked. Only after the caller's password
+/// is proved (a CA file change always needs it): the answer tells what is at
+/// a path, so a session without the password must not get it.
+fn mqtt_ca_check(cur: &AlertConfig, new: &AlertConfig) -> Result<(), String> {
+    if new.mqtt_url != cur.mqtt_url || new.mqtt_ca_file != cur.mqtt_ca_file {
+        crate::mqtt::check_settings(new.mqtt_url.as_deref(), new.mqtt_ca_file.as_deref(), true).map_err(|e| format!("{e:#}"))?;
+    }
+    Ok(())
+}
+
 /// What `apply_settings` would refuse in this change, tried on a copy: a change
 /// that will fail anyway asks for no password and tells no one.
 async fn settings_refusal(engine: &Engine, update: &SettingsUpdate) -> Option<String> {
@@ -6373,7 +6552,7 @@ async fn apply_settings(engine: Arc<Engine>, mut update: SettingsUpdate, caller:
         }
         let mut cfg = live.clone();
         old_folders = live.storage.folders.clone();
-        let merged = merge_settings(&mut cfg, &update, &in_use);
+        let merged = merge_settings(&mut cfg, &update, &in_use).and_then(|f| mqtt_ca_check(&live.alerts, &cfg.alerts).map(|_| f));
         fx = match merged {
             Ok(f) => f,
             Err(e) => return Json(serde_json::json!({ "error": e })),
@@ -7054,6 +7233,42 @@ mod apple_flac_tests {
 mod alert_settings_tests {
     use super::*;
 
+    #[tokio::test]
+    async fn a_camera_that_sends_pictures_again_takes_the_password() {
+        let cfg: crate::config::Config = toml::from_str("[alerts]\nalert_picture = false\n[[cameras]]\nname = \"A\"\nurl = \"rtsp://x/a\"\n").unwrap();
+        let cur = cfg.cameras[0].clone();
+        let engine = Engine::for_test(cfg);
+        let admin = Caller("ann".into(), 0);
+        let none = crate::account_http::MyProof::default();
+        let h = axum::http::HeaderMap::new();
+        let with = |v: serde_json::Value| merge_camera_json(&cur, v).unwrap();
+        // Pictures on for this camera while [alerts] has them off: password first.
+        let on = with(serde_json::json!({ "alert_picture": true }));
+        let r = camera_picture_proof(&engine, Some(&admin), None, &h, &none, Some(&cur), &on).await.expect("asked for");
+        assert_eq!(r.status(), StatusCode::FORBIDDEN);
+        let text = String::from_utf8(axum::body::to_bytes(r.into_body(), 4096).await.unwrap().to_vec()).unwrap();
+        assert!(text.starts_with("this change needs your own password"), "{text}");
+        // A new camera that would send them: the same.
+        assert!(camera_picture_proof(&engine, Some(&admin), None, &h, &none, None, &on).await.is_some());
+        // Off, unchanged, or following [alerts]: nothing asked.
+        for v in [serde_json::json!({ "alert_picture": false }), serde_json::json!({ "alert_picture": null }), serde_json::json!({ "name": "B" })] {
+            assert!(camera_picture_proof(&engine, Some(&admin), None, &h, &none, Some(&cur), &with(v.clone())).await.is_none(), "{v}");
+        }
+        assert!(camera_picture_proof(&engine, Some(&admin), None, &h, &none, None, &cur).await.is_none());
+        // Already on for the camera: saving it again asks nothing.
+        assert!(camera_picture_proof(&engine, Some(&admin), None, &h, &none, Some(&on), &on).await.is_none());
+        // Without sign-in (open mode) there is no password to ask for.
+        assert!(camera_picture_proof(&engine, Some(&Caller("(open)".into(), 0)), None, &h, &none, Some(&cur), &on).await.is_none());
+        // The proof rides along with the camera's fields and is taken out of them.
+        let mut body = serde_json::json!({ "alert_picture": true, "my_password": "pw", "my_code": "123456" });
+        let p = take_proof(&mut body);
+        assert_eq!((p.my_password.as_deref(), p.my_code.as_deref(), p.my_recovery_code), (Some("pw"), Some("123456"), None));
+        assert_eq!(body, serde_json::json!({ "alert_picture": true }));
+        // With [alerts] on, a camera turned on is no change.
+        let a = AlertConfig::default();
+        assert!(!pictures_newly_sent(&a, Some(&cur), &on) && pictures_newly_sent(&AlertConfig { alert_picture: Some(false), ..a }, Some(&cur), &on));
+    }
+
     #[test]
     fn secrets_masked_and_kept_partial_updates_merge() {
         let cur: AlertConfig = toml::from_str(
@@ -7096,6 +7311,61 @@ mod alert_settings_tests {
             assert_eq!(out.webhook_url.as_deref(), Some("http://hook/secret"));
             assert_eq!(out.image_post_url.as_deref(), Some("http://img/secret"));
         }
+    }
+
+    #[tokio::test]
+    async fn a_reused_two_step_code_is_refused_on_the_second_camera() {
+        let u = "pbatch-ann";
+        let text = format!("[alerts]\nalert_picture = false\n[[cameras]]\nname = \"A\"\nurl = \"rtsp://x/a\"\n[[server.users]]\nusername = \"{u}\"\npassword = \"{}\"\n", crate::auth::hash_password("pw-pb-1"));
+        let cfg: crate::config::Config = toml::from_str(&text).unwrap();
+        let cur = cfg.cameras[0].clone();
+        let on = merge_camera_json(&cur, serde_json::json!({ "alert_picture": true })).unwrap();
+        let engine = Engine::for_test(cfg);
+        // Two-step codes on for this admin.
+        crate::auth::set_two_step_for_test(u);
+        let secret = crate::twostep::new_secret();
+        let now = chrono::Utc::now().timestamp();
+        let (_, hashes) = crate::twostep::new_recovery_codes();
+        assert!(engine.db.two_step_begin(u, &secret, now).unwrap() && engine.db.two_step_enable(u, 0, &secret, &hashes, now).unwrap());
+        let in_session = || {
+            let s = crate::auth::new_session(crate::auth::Identity { user: u.into(), admin: true });
+            let mut h = axum::http::HeaderMap::new();
+            h.insert(axum::http::header::COOKIE, format!("as_session={s}").parse().unwrap());
+            h
+        };
+        let h = in_session();
+        let admin = Caller(u.into(), crate::auth::generation(u));
+        let ip = Some(std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST));
+        let proof = |at: i64| crate::account_http::MyProof { my_password: Some("pw-pb-1".into()), my_code: Some(crate::twostep::code_for_test(&secret, at)), my_recovery_code: None };
+        let text = |r: axum::response::Response| async move { (r.status(), String::from_utf8(axum::body::to_bytes(r.into_body(), 4096).await.unwrap().to_vec()).unwrap()) };
+        // The first camera of a batch: password and code.
+        assert!(camera_picture_proof(&engine, Some(&admin), ip, &h, &proof(now), Some(&cur), &on).await.is_none());
+        // The second camera with the same proof, in the same session: the code was used.
+        let (s, t) = text(camera_picture_proof(&engine, Some(&admin), ip, &h, &proof(now), Some(&cur), &on).await.expect("refused")).await;
+        assert!(s == StatusCode::FORBIDDEN && t.contains("two-step code is wrong"), "{s} {t}");
+        // What the page sends instead for a two-step account (no proof): the
+        // usual answer, so it asks again; a new code then goes through.
+        let none = crate::account_http::MyProof::default();
+        let (s, t) = text(camera_picture_proof(&engine, Some(&admin), ip, &h, &none, Some(&cur), &on).await.expect("asked for")).await;
+        assert!(s == StatusCode::FORBIDDEN && t.starts_with("this change needs your own password"), "{s} {t}");
+        assert!(camera_picture_proof(&engine, Some(&admin), ip, &h, &proof(now + 30), Some(&cur), &on).await.is_none());
+    }
+
+    #[test]
+    fn a_webhook_body_is_saved_only_when_it_is_json() {
+        let cur = AlertConfig::default();
+        let wecom = r#"{"msgtype":"markdown","markdown":{"content":"**{camera}**: {event} at {time}"}}"#;
+        let out = merge_alerts(&cur, serde_json::json!({ "webhook_body": wecom, "alert_picture": false })).unwrap();
+        assert_eq!((out.webhook_body.as_deref(), out.alert_picture), (Some(wecom), Some(false)));
+        let e = merge_alerts(&cur, serde_json::json!({ "webhook_body": "{\"text\": {camera}}" })).unwrap_err();
+        assert!(e.starts_with("Webhook body is not valid JSON once the placeholders are filled in"), "{e}");
+        assert!(merge_alerts(&cur, serde_json::json!({ "webhook_body": "{\"a\": \"x\"" })).is_err());
+        // Blank is none; the settings page sends it back as it got it.
+        assert_eq!(merge_alerts(&out, serde_json::json!({ "webhook_body": "  " })).unwrap().webhook_body, None);
+        // One written by hand that is not JSON never blocks saving other alert settings.
+        let hand = AlertConfig { webhook_body: Some("{oops".into()), ..Default::default() };
+        assert_eq!(merge_alerts(&hand, serde_json::json!({ "min_interval": 30 })).unwrap().webhook_body.as_deref(), Some("{oops"));
+        assert!(merge_alerts(&hand, serde_json::json!({ "webhook_body": "{oops!" })).is_err());
     }
 
     #[test]
@@ -8544,6 +8814,8 @@ mod viewer_write_tests {
         "/bookmarks/:id",
         "/camera-defaults",
         "/cameras/:id/enable",
+        // Switching a camera off or on: a signed-in account, or MQTT.
+        "/cameras/:id/switch",
         "/cameras/:id/timesync",
         "/timesync/all",
         "/cameras/:id/reboot",
@@ -8750,6 +9022,21 @@ mod viewer_write_tests {
         }
         assert_eq!(ch(j!({"mqtt_siren": true})), vec!["mqtt_siren"], "offering sirens over MQTT");
         assert!(ch(j!({"mqtt_siren": false})).is_empty());
+        assert_eq!(ch(j!({"mqtt_camera_switch": true})), vec!["mqtt_camera_switch"], "switching cameras off over MQTT");
+        assert!(ch(j!({"mqtt_camera_switch": false})).is_empty());
+        // A new webhook body (a wrong one silences the webhook).
+        assert_eq!(ch(j!({"webhook_body": "{\"text\": \"{camera}\"}"})), vec!["webhook_body"]);
+        assert!(ch(j!({"webhook_body": ""})).is_empty() && ch(j!({"webhook_body": null})).is_empty());
+        // A hand-written body with spaces around it, saved back as the page shows it
+        // (it is not trimmed): no change. Trimmed, it would be one.
+        let hand = crate::config::AlertConfig { webhook_body: Some("\n {\"text\": \"{camera}\"}\n".into()), ..cur.clone() };
+        assert!(super::alert_destinations_changed(&hand, &Some(j!({"webhook_body": "\n {\"text\": \"{camera}\"}\n"}))).is_empty());
+        assert_eq!(super::alert_destinations_changed(&hand, &Some(j!({"webhook_body": "{\"text\": \"{camera}\"}"}))), vec!["webhook_body"]);
+        // Pictures turned back on go to the services again; turning them off is not asked for.
+        assert!(ch(j!({"alert_picture": false})).is_empty());
+        let off = crate::config::AlertConfig { alert_picture: Some(false), ..cur.clone() };
+        assert_eq!(super::alert_destinations_changed(&off, &Some(j!({"alert_picture": true}))), vec!["alert_picture"]);
+        assert_eq!(super::alert_destinations_changed(&off, &Some(j!({"alert_picture": null}))), vec!["alert_picture"]);
         assert!(ch(j!(5)).is_empty(), "no merge: refused later");
     }
 
@@ -8825,6 +9112,7 @@ mod viewer_write_tests {
         ("/cameras/:id/talk", "GET", "viewer"),
         ("/shield", "POST", "operator:arm"),
         ("/cameras/:id/pause", "POST", "operator:arm"),
+        ("/cameras/:id/switch", "POST", "operator:switch_cameras"),
         ("/noisy", "GET", "admin"),
         ("/noisy/:id/dismiss", "POST", "admin"),
         ("/profiles", "GET", "viewer"),
@@ -9007,7 +9295,7 @@ mod viewer_write_tests {
 
     fn perms_without(p: &str) -> crate::config::OperatorPerms {
         // (From every right on, also those off by default.)
-        let mut x = crate::config::OperatorPerms { siren: true, reboot: true, delete_events: true, ..Default::default() };
+        let mut x = crate::config::OperatorPerms { siren: true, reboot: true, delete_events: true, switch_cameras: true, ..Default::default() };
         match p {
             "ptz" => x.ptz = false,
             "talk_clip" => x.talk_clip = false,
@@ -9018,6 +9306,7 @@ mod viewer_write_tests {
             "siren" => x.siren = false,
             "reboot" => x.reboot = false,
             "delete_events" => x.delete_events = false,
+            "switch_cameras" => x.switch_cameras = false,
             // Lights or siren: neither.
             "controls" => {
                 x.lights = false;
@@ -9048,7 +9337,7 @@ mod viewer_write_tests {
         for (route, m, _) in ROLE_TABLE {
             assert!(pairs.iter().any(|p| p.0 == *route && p.1 == *m), "{route} {m} is no route");
         }
-        let none = crate::config::OperatorPerms { ptz: false, talk_clip: false, arm: false, events: false, camera_detection: false, lights: false, siren: false, reboot: false, delete_events: false };
+        let none = crate::config::OperatorPerms { ptz: false, talk_clip: false, arm: false, events: false, camera_detection: false, lights: false, siren: false, reboot: false, delete_events: false, switch_cameras: false };
         let sample = |route: &str| route.split('/').map(|p| if p.starts_with(':') { "1" } else { p }).collect::<Vec<_>>().join("/");
         for (route, m, who) in ROLE_TABLE {
             let p = sample(route);
@@ -9061,10 +9350,10 @@ mod viewer_write_tests {
             match who.strip_prefix("operator:") {
                 Some(right) => {
                     // (Default rights, and the ones that are off by default.)
-                    let all = crate::config::OperatorPerms { siren: true, reboot: true, delete_events: true, ..Default::default() };
+                    let all = crate::config::OperatorPerms { siren: true, reboot: true, delete_events: true, switch_cameras: true, ..Default::default() };
                     assert!(ok(Role::Operator(all)), "{route} {m}: operator");
                     assert!(!ok(Role::Operator(perms_without(right))), "{route} {m}: operator without {right}");
-                    for other in ["ptz", "talk_clip", "arm", "events", "camera_detection", "delete_events"].into_iter().filter(|o| o != &right) {
+                    for other in ["ptz", "talk_clip", "arm", "events", "camera_detection", "delete_events", "switch_cameras"].into_iter().filter(|o| o != &right) {
                         assert!(ok(Role::Operator(perms_without(other))), "{route} {m}: operator without {other} only");
                     }
                 }
@@ -9127,6 +9416,11 @@ mod viewer_write_tests {
         for p in ["/cameras/1/pause", "/cameras/1/ptz", "/clips/record", "/events/x-1/protect"] {
             assert!(gate(p, &Method::POST, &op, true).is_ok(), "{p} limited");
         }
+        // Switching a camera off is off for an operator until an admin turns it
+        // on; then also for one limited to some cameras (the handler: their own).
+        assert!(gate("/cameras/1/switch", &Method::POST, &op, false).is_err());
+        let sw = Role::Operator(crate::config::OperatorPerms { switch_cameras: true, arm: false, ..Default::default() });
+        assert!(gate("/cameras/1/switch", &Method::POST, &sw, true).is_ok(), "switch_cameras, not arm");
         assert!(gate("/cameras/1", &Method::PUT, &op, true).is_ok());
         // Restarting cameras is off for an operator until an admin turns it on.
         assert!(gate("/cameras/1/reboot", &Method::POST, &op, false).is_err());
@@ -9276,6 +9570,33 @@ mod viewer_write_tests {
         assert!(merge_settings(&mut copy, &good, &[]).is_ok());
         assert_eq!(copy.alerts.webhook_url.as_deref(), Some("https://example.com/hook"));
         assert!(cfg.alerts.webhook_url.is_none(), "only the copy changes");
+    }
+
+    #[test]
+    fn a_broker_address_is_checked_when_saved() {
+        use super::{merge_settings, settings_need_proof, SettingsUpdate};
+        let cfg: crate::config::Config = toml::from_str("").unwrap();
+        let update = |v: serde_json::Value| serde_json::from_value::<SettingsUpdate>(v).unwrap();
+        let save = |v: serde_json::Value| merge_settings(&mut cfg.clone(), &update(v), &[]);
+        let e = save(serde_json::json!({ "alerts": { "mqtt_url": "https://broker.lan" } })).err().unwrap();
+        assert!(e.contains("mqtts://"), "{e}");
+        let e = save(serde_json::json!({ "alerts": { "mqtt_url": "mqtt://broker.lan", "mqtt_ca_file": "/ca.pem" } })).err().unwrap();
+        assert!(e.contains("only used with TLS"), "{e}");
+        assert!(save(serde_json::json!({ "alerts": { "mqtt_url": "mqtts://u:p@broker.lan" } })).is_ok());
+        // The CA file is not read by the merge (it runs before the password
+        // is proved, see settings_refusal), only by mqtt_ca_check after it.
+        let mut new = cfg.clone();
+        let ca = update(serde_json::json!({ "alerts": { "mqtt_url": "mqtts://broker.lan", "mqtt_ca_file": "/no/such/ca.pem" } }));
+        assert!(merge_settings(&mut new, &ca, &[]).is_ok());
+        let e = super::mqtt_ca_check(&cfg.alerts, &new.alerts).unwrap_err();
+        assert!(e.contains("could not be read"), "{e}");
+        assert!(super::mqtt_ca_check(&new.alerts, &new.alerts).is_ok(), "unchanged: not read again");
+        // A new CA file changes whom alerts trust: it takes the caller's password.
+        assert!(settings_need_proof(&cfg, &update(serde_json::json!({ "alerts": { "mqtt_ca_file": "/ca.pem" } }))));
+        // A saved address that no longer parses does not block other alert settings.
+        let mut old = cfg.clone();
+        old.alerts.mqtt_url = Some("weird".into());
+        assert!(merge_settings(&mut old, &update(serde_json::json!({ "alerts": { "webhook_url": "https://example.com/hook" } })), &[]).is_ok());
     }
 
     #[test]
@@ -10243,6 +10564,15 @@ mod operator_tests {
         assert_eq!((w["role"].as_str(), w["perms"]["arm"].as_bool(), w["perms"]["ptz"].as_bool(), w["perms"]["camera_detection"].as_bool(), w["perms"]["talk_clip"].as_bool()), (Some("operator"), Some(true), Some(true), Some(false), Some(false)), "{w}");
         assert_eq!(call("POST", "/api/shield", "otto", Some("http://evil.example"), disarm).await.0, StatusCode::FORBIDDEN, "another site");
         assert_eq!(call("POST", "/api/cameras/0/pause", "olga", None, "{}").await.0, StatusCode::FORBIDDEN);
+        // Switching a camera off: the switch_cameras right, off by default (no
+        // such camera here: an admin gets through to the handler).
+        let off = r#"{"on":false}"#;
+        assert_eq!(call("POST", "/api/cameras/0/switch", "otto", None, off).await.0, StatusCode::FORBIDDEN, "not with arm alone");
+        assert_eq!(call("POST", "/api/cameras/0/switch", "ann", None, off).await.0, StatusCode::NOT_FOUND);
+        assert_eq!(call("POST", "/api/cameras/0/switch", "olga", None, off).await.0, StatusCode::FORBIDDEN, "right off");
+        assert_eq!(call("POST", "/api/cameras/0/switch", "vic", None, off).await.0, StatusCode::FORBIDDEN);
+        let req = Request::builder().method("POST").uri("/api/cameras/0/switch").header(header::HOST, "localhost:8090").header(header::CONTENT_TYPE, "application/json").header(header::AUTHORIZATION, format!("Bearer {tok}")).body(Body::from(off)).unwrap();
+        assert_eq!(app.clone().oneshot(req).await.unwrap().status(), StatusCode::FORBIDDEN, "not with a device token");
         // Events of their cameras only.
         let keep = r#"{"protect":true}"#;
         assert_eq!(call("POST", "/api/events/porch-1700000000/protect", "olga", None, keep).await.0, StatusCode::OK);
@@ -10516,6 +10846,55 @@ mod demo_and_snooze_tests {
     }
 
     #[tokio::test]
+    async fn switching_cameras_off_admins_and_operators() {
+        let tag = "csw";
+        let mut text = String::from("[server]\n");
+        for (name, extra) in [("ann", "admin = true"), ("otto", "admin = false\nrole = \"operator\""), ("osw", "admin = false\nrole = \"operator\"\ncameras = [\"Garage\"]\nperms = { switch_cameras = true, arm = false }")] {
+            text += &format!("\n[[server.users]]\nusername = \"{tag}{name}\"\npassword = \"{}\"\n{extra}\n", crate::auth::hash_password(&format!("pw-{tag}{name}-1")));
+        }
+        let mut e = crate::engine::Engine::for_test(toml::from_str(&text).unwrap());
+        std::sync::Arc::get_mut(&mut e).unwrap().config_path = config_file(tag);
+        for n in ["Porch", "Garage"] {
+            let h = e.add_test_camera(n);
+            h.cfg.write().unwrap().record = false;
+            h.running.write().unwrap().record = false;
+        }
+        let app = super::build_router(e.clone());
+        let sw = |p: &'static str, u: &str, body: &'static str| Call { basic: Some(format!("{tag}{u}")), body: Some(body), ..call("POST", p) };
+        let (off, on) = (r#"{"on":false}"#, r#"{"on":true}"#);
+        let told = |who: &str| crate::account_http::sent_log().lock().unwrap().iter().filter(|(t, _)| t.contains(&format!("operator {tag}{who}"))).cloned().collect::<Vec<_>>();
+        // Off for an operator unless an admin turned it on (arm is not enough).
+        assert_eq!(send(&app, sw("/api/cameras/0/switch", "otto", off)).await.0, StatusCode::FORBIDDEN);
+        assert!(!e.camera_off("Porch"));
+        let (_, w, _) = send(&app, Call { basic: Some(format!("{tag}otto")), ..call("GET", "/api/whoami") }).await;
+        assert_eq!(json(&w)["perms"]["switch_cameras"].as_bool(), Some(false), "{w}");
+        let (_, w, _) = send(&app, Call { basic: Some(format!("{tag}osw")), ..call("GET", "/api/whoami") }).await;
+        assert_eq!(json(&w)["perms"]["switch_cameras"].as_bool(), Some(true), "{w}");
+        // With the right, limited to Garage: not Porch...
+        assert_eq!(send(&app, sw("/api/cameras/0/switch", "osw", off)).await.0, StatusCode::NOT_FOUND);
+        assert!(!e.camera_off("Porch"));
+        // ...but Garage, and admins are told.
+        let (s, b, _) = send(&app, sw("/api/cameras/1/switch", "osw", off)).await;
+        assert_eq!((s, json(&b)["switched_off"].as_bool()), (StatusCode::OK, Some(true)), "{b}");
+        let t = told("osw");
+        assert!(t.len() == 1 && t[0].0 == format!("Garage: switched off by operator {tag}osw") && t[0].1.contains("switched Garage off"), "{t:?}");
+        // Switching it on again, or off again (no change), tells no one.
+        let (s, b, _) = send(&app, sw("/api/cameras/1/switch", "osw", on)).await;
+        assert_eq!((s, json(&b)["switched_off"].as_bool()), (StatusCode::OK, Some(false)), "{b}");
+        assert_eq!(told("osw").len(), 1);
+        // A device token: never.
+        let (tok, _) = crate::auth::add_token(&format!("{tag}osw"), "control", true, crate::auth::generation(&format!("{tag}osw"))).unwrap().unwrap();
+        assert_eq!(send(&app, Call { bearer: Some(tok), body: Some(off), ..call("POST", "/api/cameras/1/switch") }).await.0, StatusCode::FORBIDDEN);
+        assert!(!e.camera_off("Garage"));
+        // An admin switching: no message about it.
+        let (s, _, _) = send(&app, sw("/api/cameras/0/switch", "ann", off)).await;
+        assert!(s == StatusCode::OK && e.camera_off("Porch"));
+        assert!(told("ann").is_empty());
+        crate::account_http::flush_gathering(&e, &format!("operator-switch:{tag}osw"));
+        assert!(super::FEATURES.contains(&"camera_switch"));
+    }
+
+    #[tokio::test]
     async fn deleting_one_event_admins_and_operators() {
         // As `site`, with a data folder of its own.
         let tag = "evd";
@@ -10621,6 +11000,7 @@ mod demo_and_snooze_tests {
         assert_eq!(send(&app, Call { bearer: Some(tok), ..call("DELETE", "/api/events/garage-1700000000") }).await.0, StatusCode::OK);
         assert!(e.db.get_event("garage-1700000000").unwrap().is_none());
         assert!(super::FEATURES.contains(&"event_delete"));
+        assert!(super::FEATURES.contains(&"caps_area"));
         // The blocking part alone (what still runs when the caller has hung up
         // and the handler was dropped): the event goes and the audit line is there.
         put("porch-1700000900", "Porch", false);

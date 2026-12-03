@@ -837,7 +837,7 @@ function waitText(p) {
 function resetSlot(s) {
   // A request still on its way is dropped (the server then stops making it).
   if (s.abort) { try { s.abort.abort(); } catch (e) { /* ignore */ } s.abort = null; }
-  s.gen++; s.ready = false; s.loading = false; s.start = s.end = 0; s.up = false; s.sub = false; s.shownMs = null;
+  s.gen++; s.ready = false; s.loading = false; s.start = s.end = 0; s.up = false; s.sub = false; s.shownMs = null; s.ct = null; s.ctAt = 0;
   s.v.pause(); s.v.removeAttribute('src'); try { s.v.load(); } catch (e) { /* ignore */ }
 }
 
@@ -858,7 +858,7 @@ function mountPlayer(frame, cam) {
   const ot = Live.addOverlayText(frame, cam, { big: S.solo !== null, at: () => S.playhead, live: () => S.live });
   const p = {
     cam, el, ot, tm: pills.querySelector('.pbr'), msg: el.querySelector('.tlnone'), cv: el.querySelector('.tlstrip'), cvKey: '', cur: 0, failUntil: 0, shownIdx: -1,
-    slots: [...vids].map(v => ({ v, start: 0, end: 0, ready: false, loading: false, since: 0, gen: 0, k: 1 })),
+    slots: [...vids].map(v => ({ v, start: 0, end: 0, ready: false, loading: false, since: 0, gen: 0, k: 1, ct: null, ctAt: 0, ctSeen: 0 })),
   };
   // Scroll to zoom, drag to pan, double-click: as in the full view, when
   // one camera is shown (in the grid the wheel scrolls the page).
@@ -1068,6 +1068,28 @@ function tickVideo(p) {
   const k = tileK(p);
   const back = rev();
   for (const s of p.slots) if ((s.ready || s.loading) && (s.k !== k || !!s.rev !== back)) resetSlot(s);   // speed crossed 16x, to/from keyframes only, or direction changed
+  // A video that is playing but whose time has stopped (a decoder that
+  // stalled, a seek that never finished): drop it, so the moment is asked
+  // for again. Without this the tile held the last frame until the whole
+  // player was rebuilt (a tab switch), which is what happened after
+  // scrubbing.
+  // (Watched without a break only: after a pause in these checks (a hidden
+  // tab, live, pictures instead of video) the time is noted afresh, not
+  // compared with one from before.)
+  for (const s of p.slots) {
+    const v = s.v, t = performance.now(), gap = t - (s.ctSeen || 0) > 1000;
+    s.ctSeen = t;
+    if (!s.ready || document.hidden || !S.playing || S.scrubbing || v.paused || v.seeking || v.readyState < 3) { s.ct = null; s.ctAt = 0; continue; }
+    if (s.ct === null || gap || Math.abs(v.currentTime - s.ct) > 0.02) { s.ct = v.currentTime; s.ctAt = t; continue; }
+    if (t - s.ctAt > 4000) {
+      // (A copy loading behind the one playing: not that quality again for a
+      // minute. The one playing, stalling twice within 30 s: a short wait
+      // before it is asked again, not over and over.)
+      if (s.up) { if (s.sub) p.noDownTo = S.playhead + 60000; else p.noUpTo = S.playhead + 60000; }
+      else { if (now - (p.stallAt || 0) < 30000) p.failUntil = p.stallUntil = now + 10000; p.stallAt = now; }
+      s.ct = null; s.ctAt = 0; if (p.shownIdx >= 0 && p.slots[p.shownIdx] === s) p.shownIdx = -1; resetSlot(s);
+    }
+  }
   // (Backwards a piece covers (start, end]; its time 0 is `end`.)
   const covers = (s) => s.ready && (back ? ts > s.start + 30 && ts <= s.end : ts >= s.start && ts < s.end - 30);
   const wantOf = (s) => (back ? (s.end - ts) / 1000 : (ts - s.start) / 1000 / s.k);
@@ -1089,7 +1111,9 @@ function tickVideo(p) {
   const gapOk = Math.max(1000, cs.k === 1 ? 60000 * Math.max(1, Math.abs(S.speed)) : 1000);
   if (use >= 0 && os.ready && !os.up && !(back ? os.end >= cs.start - 1000 && os.start < cs.start : os.start >= cs.end - 1000 - (cs.end - cs.start) && os.start <= cs.end + gapOk && os.end > cs.end)) resetSlot(os);   // stale preload
   if (use >= 0 && os.up && (os.ready || os.loading) && !(ts >= os.start - 2000)) resetSlot(os);   // upgrade for a moment left behind
-  watchWait(p, use < 0);
+  // (With nothing to play, counted below: not while a window's first
+  // picture is held for the moment just before it.)
+  if (use >= 0) watchWait(p, false);
   if (use < 0) {
     // The video on screen stays (frozen) while the next one loads when it
     // shows about this moment, e.g. at the end of a window: no black, no
@@ -1105,13 +1129,43 @@ function tickVideo(p) {
     // the last picture stays up until it starts (it showed "Loading…" after
     // 3 s; some cameras' recordings have breaks of a few seconds).
     const bridging = shown && !back && p.slots.some(s => s !== shown && ahead(s)) && ts > shownAt;
-    const near = shown && shown.ready && !S.scrubbing && (Math.abs(shownAt - ts) < hold || bridging);
-    for (const s of p.slots) if (s.ready && !(near && s === shown) && !ahead(s)) resetSlot(s);
-    const waiting = p.slots.some(ahead);
-    const into = near ? p.slots.indexOf(shown) === 0 ? 1 : 0 : p.cur;
+    // (A step back to before the window on screen: it can never show that
+    // moment, so it is not held.)
+    const before = shown && (shown.rev ? ts > shown.end : ts < shown.start);
+    const near = shown && shown.ready && !S.scrubbing && !before && (Math.abs(shownAt - ts) < hold || bridging);
+    // A moment just before a stretch begins counts as recorded (see
+    // spanAt), but its window comes back starting at the stretch: that
+    // window is the moment, shown at its first picture until the playhead
+    // gets there (loading it again would bring the same, over and over).
+    const atEdge = (s) => !S.scrubbing && s.ready && (back ? ts > s.end && ts - s.end <= 1500 : s.start > ts && s.start - ts <= 1500);
+    const edge = near ? null : p.slots.find(atEdge) || null;
+    watchWait(p, !edge);
+    // (Shown once it has a picture to show, not black before that.)
+    const edgeUp = !!edge && edge.v.readyState >= 2;
+    // (A window kept ahead waits paused at its start, not playing on hidden.)
+    for (const s of p.slots) if (s.ready && !(near && s === shown)) {
+      if (!ahead(s) && s !== edge) resetSlot(s);
+      else if (!s.v.paused) { s.v.pause(); s.v.currentTime = 0; }
+    }
+    // (Only wait for a window that starts ahead while a picture is actually
+    // being held for it, bridging a break in the recording. With nothing on
+    // screen (a scrub back behind a preloaded window), load this moment now
+    // rather than waiting for the playhead to reach that one.)
+    const waiting = (near && p.slots.some(ahead)) || !!edge;
+    // (Nothing held: into the slot that does not hold that window ahead,
+    // so the preload is still there when the playhead reaches it.)
+    const into = near ? p.slots.indexOf(shown) === 0 ? 1 : 0 : ahead(p.slots[p.cur]) && !ahead(p.slots[1 - p.cur]) ? 1 - p.cur : p.cur;
     const target = p.slots[into];
     // Start on the sub stream (small, starts at once); the full picture follows.
-    if (!waiting && !target.loading && !S.scrubbing && now >= p.failUntil && recorded(p.cam.name, ts)) { p.noUpTo = 0; p.noDownTo = 0; p.cur = into; load(p, into, back ? ts + 500 : ts, 'low', false, FIRST_WIN); }
+    if (!waiting && !target.loading && !S.scrubbing && now >= p.failUntil && recorded(p.cam.name, ts)) {
+      p.noUpTo = 0; p.noDownTo = 0; p.cur = into; load(p, into, back ? ts + 500 : ts, 'low', false, FIRST_WIN);
+      // A window kept ahead stays only when this one runs up to it (or up
+      // to a break in the recording that it follows): otherwise, fast, it
+      // would stop the next window loading and hold the last picture until
+      // the playhead got there.
+      const nx = !recorded(p.cam.name, target.reqTo + 200) ? spanAfter(p.cam.name, target.reqTo) : null;
+      for (const s of p.slots) if (s !== target && ahead(s) && s.start > target.reqTo + 1000 && !(nx && s.start <= nx[0] + 1000)) resetSlot(s);
+    }
     const busy = cs.loading || os.loading;
     const rec = recorded(p.cam.name, ts);
     if (S.scrubbing && scrubSharp(p, ts, rec)) {
@@ -1122,7 +1176,7 @@ function tickVideo(p) {
     // Just back from fast pictures: the last one stays until the video is there.
     // (A sharp picture from dragging the strip: only of about this moment.)
     const picHold = p.pic && p.pic.fromScrub ? (!rec ? 0 : sharpDrag() ? sharpMs(p) : 1000) : 5000 * Math.max(1, Math.abs(S.speed));
-    if (!near && !S.scrubbing && p.pic && p.pic.drawn && p.pic.shownFor !== null && Math.abs(p.pic.shownFor - ts) < picHold) {
+    if (!near && !edgeUp && !S.scrubbing && p.pic && p.pic.drawn && p.pic.shownFor !== null && Math.abs(p.pic.shownFor - ts) < picHold) {
       p.pic.cv.hidden = false; p.cv.hidden = true; p.msg.hidden = true;
       return;
     }
@@ -1133,6 +1187,15 @@ function tickVideo(p) {
       shown.v.hidden = false; shown.v.classList.remove('tlup');
       p.cv.hidden = !S.scrubbing || !drawStrip(p, ts);
       p.msg.hidden = true; p.waitSince = 0;
+      return;
+    }
+    if (edgeUp) {
+      if (!edge.v.paused) edge.v.pause();
+      if (edge.v.currentTime > 0.04 && !edge.v.seeking) edge.v.currentTime = 0;
+      for (const s of p.slots) s.v.hidden = s !== edge;
+      edge.v.classList.remove('tlup');
+      p.shownIdx = p.slots.indexOf(edge);
+      p.cv.hidden = true; p.msg.hidden = true; p.waitSince = 0;
       return;
     }
     // (Not saved yet: the last live picture, see keepLiveShot.)
@@ -1616,6 +1679,9 @@ function setPlayhead(ms) {
   S.lastStep = null;   // (stepAlert sets it again after its own seek)
   S.jumpAt = performance.now();
   S.jumpN = (S.jumpN || 0) + 1;
+  // (A stall before the jump says nothing about the new moment: its wait,
+  // and the count towards it, are dropped. A failed load's wait stays.)
+  players.forEach(p => { if (p.stallUntil && p.failUntil === p.stallUntil) p.failUntil = 0; p.stallAt = 0; p.stallUntil = 0; });
   S.playhead = Math.max(0, Math.min(Math.round(ms), Date.now()));
   S.anchorHead = S.playhead; S.anchorWall = performance.now();
 }
@@ -2969,6 +3035,14 @@ export function initLiveTimeline() {
   });
   initAutoHide();
   bus.on('signedout', exit);
+  // Back from a hidden tab: the playhead is carried by wall time, so the
+  // time spent hidden would jump it forward (and load a window ahead).
+  // Carry on from where it was.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden || !S.on) return;
+    S.anchorHead = S.playhead; S.anchorWall = performance.now();
+    S.jumpAt = performance.now();
+  });
 }
 
 // For diagnosing playback from the browser console: the timeline's state
@@ -2978,6 +3052,9 @@ export function debugState() {
     playhead: S.playhead, playing: S.playing, scrubbing: S.scrubbing,
     device: DEV, budget: G.budget, scale: G.scale,
     tiles: [...players].map(p => ({ cam: p.cam.name, tier: p.tier, pen: p.hl ? p.hl.pen : 0, why: p.hl ? p.hl.why : '', rate: p.hl ? p.hl.rate : 0, streams: CAMQ.get(p.cam.name), picFail: !!p.picFail, pic: p.pic && { wall: p.pic.wall, shown: !p.pic.cv.hidden, lat: Math.round(p.pic.lat), none: p.pic.none }, cur: p.cur, shown: p.shownIdx, failUntil: p.failUntil - Date.now(), noUpTo: p.noUpTo,
-      slots: p.slots.map(s => ({ loading: s.loading, ready: s.ready, q: s.q, up: s.up, sub: s.sub, start: s.start - S.playhead, end: s.end - S.playhead, reqFrom: s.reqFrom - S.playhead, rs: s.v.readyState, seeking: s.v.seeking, err: s.v.error && s.v.error.code })) })),
+      slots: p.slots.map(s => ({ loading: s.loading, ready: s.ready, q: s.q, up: s.up, sub: s.sub, start: s.start - S.playhead, end: s.end - S.playhead, reqFrom: s.reqFrom - S.playhead, rs: s.v.readyState, seeking: s.v.seeking, paused: s.v.paused, ended: s.v.ended, ct: Math.round(s.v.currentTime * 1000), err: s.v.error && s.v.error.code })) })),
   };
 }
+// Also on window, so a frozen player can be inspected from the console
+// without knowing the module's URL.
+window.ambsTimeline = debugState;

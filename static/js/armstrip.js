@@ -157,6 +157,7 @@ export function computeArm(cam, data, now) {
       // recording
       let rec, recWhy;
       if (cam.enabled === false) { rec = 'off'; recWhy = t('armstrip.camera_disabled', 'camera is disabled'); }
+      else if (cam.switched_off) { rec = 'off'; recWhy = t('armstrip.switched_off', 'camera is switched off'); }
       else {
         const on = ov.record != null ? ov.record : cam.record !== false;
         const mo = ov.record_motion_only != null ? ov.record_motion_only : !!cam.record_motion_only;
@@ -171,6 +172,7 @@ export function computeArm(cam, data, now) {
       const mOn = ov.motion != null ? ov.motion : cam.motion_enabled !== false;
       const sound = !!cam.audio_trigger;
       if (cam.enabled === false) detWhy = t('armstrip.camera_disabled', 'camera is disabled');
+      else if (cam.switched_off) detWhy = t('armstrip.switched_off', 'camera is switched off');
       else if (!mOn && !sound) detWhy = ov.motion === false ? t('armstrip.motion_off_profile', 'motion detection is off ({name} profile override)', { name: pname }) : t('armstrip.motion_off_cam', 'motion detection is off for this camera');
       else if (!shield) detWhy = t('armstrip.disarmed', 'disarmed ({why})', { why: shieldNote });
       else if (!winActive(detWin, minute)) detWhy = t('armstrip.outside_window', 'outside the {window}', { window: detWinTxt });
@@ -197,6 +199,7 @@ function notes(cam, data) {
   else if (live.manual) out.push(t('armstrip.profile_held_temp', 'A profile is held by hand for a while; after that the schedule resumes.'));
   out.push(t('armstrip.arm_disarm_manual', 'Arm and Disarm can be switched by hand at any time, so later times assume it stays as it is now unless a profile change sets it.'));
   if ((data.automation.schedule || []).some(r => /sun/i.test(r.from + r.to))) out.push(t('armstrip.sunrise_sunset_note', "Sunrise and sunset use today's times for every day (they drift by a minute or two per day)."));
+  if (cam.switched_off) out.push(t('armstrip.switched_off_note', 'This camera is switched off (here or from Home Assistant): nothing is recorded, detected or sent until it is switched on again. The times above assume it stays off.'));
   if (cam.alerts_paused) out.push(cam.alerts_paused_until ? t('armstrip.cam_paused_until', 'Notifications for this camera are paused until {time}.', { time: new Date(cam.alerts_paused_until * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) }) : t('armstrip.cam_paused', 'Notifications for this camera are paused until resumed.'));
   return out;
 }

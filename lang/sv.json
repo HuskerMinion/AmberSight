@@ -3419,8 +3419,8 @@
 "80ce6718"
 ],
 "admin_system.all_operator_rights": [
-"Alla operatörsrättigheter, även sirenen, omstarter och att radera händelser",
-"8de8ae89"
+"Alla operatörsrättigheter, även sirenen, omstarter, att radera händelser och att stoppa kameror",
+"1af87792"
 ],
 "admin_system.all_users": [
 "Alla användare",
@@ -3770,13 +3770,17 @@
 "Låta en kameras siren ljuda (av om du inte kryssar i det; aldrig från en enhetstoken)",
 "fbd636bb"
 ],
+"admin_system.perm_switch_cameras": [
+"Stoppa kameror (av om du inte kryssar i det: en stoppad kamera spelar inte in, upptäcker inget och aviserar inte förrän den startas igen; administratörer meddelas; aldrig från en enhetstoken)",
+"d97e18ec"
+],
 "admin_system.perm_talk": [
 "Prata genom en kameras högtalare, spela in ett klipp nu",
 "7a52991b"
 ],
 "admin_system.perms_default": [
-"Ikryssat som standard, utom sirenen, omstart av kameror och radering av händelser. Spara positioner, andra inställningar, användare och lagring stannar hos administratörer.",
-"17b95593"
+"Ikryssat som standard, utom sirenen, omstart av kameror, radering av händelser och att stoppa kameror. Spara positioner, andra inställningar, användare och lagring stannar hos administratörer.",
+"0ebe5542"
 ],
 "admin_system.phone_signin": [
 "Telefoninloggning",
@@ -4019,8 +4023,8 @@
 "1c08d4d9"
 ],
 "admin_system.usual_operator_rights": [
-"De vanliga operatörsrättigheterna (ingen siren, inga omstarter, ingen radering av händelser)",
-"7cd40e4b"
+"De vanliga operatörsrättigheterna (ingen siren, inga omstarter, ingen radering av händelser, inget stopp av kameror)",
+"8897e005"
 ],
 "admin_system.watch_only": [
 "bara titta",
@@ -4506,6 +4510,10 @@
 "en annan kamera hade just skickat en avisering (pausen mellan aviseringar för alla kameror)",
 "cf4647ce"
 ],
+"ai_review.reason_switched_off": [
+"{name} var stoppad vid den tiden",
+"677ed104"
+],
 "ai_review.reason_visit": [
 "en avisering hade redan skickats för det här besöket vid {name} (en avisering per besök)",
 "64f65d09"
@@ -4885,6 +4893,14 @@
 "armstrip.sunrise_sunset_note": [
 "Soluppgång och solnedgång använder dagens tider för alla dagar (de driver en minut eller två per dag).",
 "a6e0b79f"
+],
+"armstrip.switched_off": [
+"kameran är stoppad",
+"101a85ce"
+],
+"armstrip.switched_off_note": [
+"Den här kameran är stoppad (här eller från Home Assistant): inget spelas in, upptäcks eller skickas förrän den startas igen. Tiderna ovan förutsätter att den förblir stoppad.",
+"2ca937e8"
 ],
 "armstrip.today": [
 "Idag",
@@ -5722,13 +5738,101 @@
 "Siren bara på natten",
 "bdb1ac0b"
 ],
+"cam_controls.siren_sound": [
+"Sirenljud",
+"a7c9d5e1"
+],
+"cam_controls.siren_sound_hint": [
+"Vad kamerans siren spelar: dess inbyggda ljud eller ett eget, upp till {secs} sekunder. Ett eget ljud höjs till full volym innan det skickas.",
+"de382443"
+],
 "cam_controls.siren_while_armed": [
 "siren när aktiverad",
 "21a79494"
 ],
+"cam_controls.sound_builtin": [
+"Inbyggt",
+"be1d82a5"
+],
+"cam_controls.sound_custom": [
+"Eget",
+"9525b78e"
+],
+"cam_controls.sound_discard": [
+"Släng",
+"1e706c21"
+],
+"cam_controls.sound_https": [
+"För att spela in här måste sidan vara öppnad över HTTPS (eller på localhost). Du kan fortfarande ladda upp en ljudfil.",
+"bf915086"
+],
+"cam_controls.sound_no_mic": [
+"Mikrofonen kunde inte användas: {error}",
+"9560888c"
+],
+"cam_controls.sound_none": [
+"Inget eget ljud på kameran än.",
+"88ecffe9"
+],
+"cam_controls.sound_read_failed": [
+"Sirenljudet kunde inte läsas: {error}",
+"3eba208a"
+],
+"cam_controls.sound_rec_stop": [
+"Stoppa ({n} s)",
+"2be88955"
+],
+"cam_controls.sound_record": [
+"Spela in",
+"9f4565ec"
+],
+"cam_controls.sound_recording": [
+"Din inspelning",
+"32b40c6d"
+],
+"cam_controls.sound_send": [
+"Skicka till kameran",
+"4b740283"
+],
+"cam_controls.sound_send_hint": [
+"{name}. Lyssna först: att skicka ersätter kamerans egna ljud och ställer sirenen på det.",
+"e0736769"
+],
+"cam_controls.sound_sending": [
+"Skickar…",
+"967aa5dd"
+],
+"cam_controls.sound_sent": [
+"Sirenljud skickat",
+"0aa95ff5"
+],
 "cam_controls.sound_siren": [
 "Ljuda sirenen när aktiverad",
 "cab2a89c"
+],
+"cam_controls.sound_stored": [
+"Eget ljud på kameran: {kb} KB.",
+"1d0521e4"
+],
+"cam_controls.sound_to_builtin": [
+"Sirenljud: inbyggt",
+"1f195943"
+],
+"cam_controls.sound_to_custom": [
+"Sirenljud: eget",
+"e2156400"
+],
+"cam_controls.sound_too_big": [
+"Filen är för stor: högst 10 MB.",
+"63563b76"
+],
+"cam_controls.sound_unknown": [
+"Kameran sa inte vilket den använder.",
+"f7a722d8"
+],
+"cam_controls.sound_upload": [
+"Ladda upp en ljudfil",
+"4c3ec442"
 ],
 "cam_controls.spotlight": [
 "Spotlight",
@@ -7862,6 +7966,22 @@
 "Väljare",
 "c1912794"
 ],
+"cameras.picture": [
+"Bild i aviseringar",
+"b9f797ef"
+],
+"cameras.picture_hint": [
+"Skickas inte: ntfy, Pushover, Telegram och e-post får bara text, och Bildpost skickar inget för den här kameran.",
+"fa3850b8"
+],
+"cameras.picture_off": [
+"skickas inte",
+"cc63a7f4"
+],
+"cameras.picture_on": [
+"skickas",
+"6261af7f"
+],
 "cameras.plug_address": [
 "Kontaktens adress",
 "fe1fe279"
@@ -8498,6 +8618,22 @@
 "Strömbrytare",
 "d9f3d991"
 ],
+"cameras.switch_off": [
+"Stoppa",
+"576c7280"
+],
+"cameras.switch_off_msg": [
+"<b>{name}</b>: ingen inspelning, ingen rörelse- eller AI-detektering och inga aviseringar förrän den startas igen. Livevisningen fungerar som vanligt (efter en kort omstart av strömmen).",
+"23146e64"
+],
+"cameras.switch_off_title": [
+"Stoppa kamera",
+"999a2591"
+],
+"cameras.switch_on": [
+"Starta",
+"0b13607e"
+],
 "cameras.switch_password": [
 "Strömbrytarens lösenord",
 "098e8812"
@@ -8505,6 +8641,22 @@
 "cameras.switch_user": [
 "Strömbrytarens användare",
 "a01f91e0"
+],
+"cameras.switched_off_badge": [
+"Stoppad · spelar inte in",
+"e3af847e"
+],
+"cameras.switched_off_tip": [
+"Stoppad (här eller från Home Assistant): ingen inspelning, detektering eller aviseringar. Livevisningen fungerar som vanligt.",
+"48476b51"
+],
+"cameras.switched_off_toast": [
+"{name} är stoppad: ingen inspelning, detektering eller aviseringar.",
+"dd5ec07d"
+],
+"cameras.switched_on_toast": [
+"{name} är igång igen: inspelning, detektering och aviseringar enligt inställningarna.",
+"76f83a95"
 ],
 "cameras.test": [
 "Testa",
@@ -11171,8 +11323,8 @@
 "67443806"
 ],
 "help.admin_users_accounts_and_what": [
-"Konton och vad de får göra. Varje har en <b>roll</b>. En <b>tittare</b> ser livevideo, händelser och inspelningar. En <b>operatör</b> kan också göra de vardagliga saker som är ikryssade för dem: flytta PTZ-kameror, prata och spela in klipp, aktivera och avaktivera (och byta profil och pausa aviseringar), behålla händelser och markera dem, och ändra detekterings- och aviseringsinställningarna för sina kameror. Kryssa ur det någon inte ska få göra. Tre rättigheter är av tills du kryssar i dem: att låta en kameras <b>siren</b> ljuda, att <b>starta om</b> en kamera och att <b>radera händelser</b>. En <b>administratör</b> kan göra allt, inklusive inställningar och användare. Tittare och operatörer kan begränsas till vissa kameror (ingen ikryssad = alla); en operatör styr då bara dem, och kan inte aktivera, avaktivera eller byta profil (de ändrar alla kameror). Att göra någon till operatör, eller ge en fler rättigheter, kräver ditt eget lösenord, och varje ändring en operatör gör på en kamera, och varje händelse en operatör raderar, rapporteras till administratörerna. En <b>inloggningskod</b> låter en enhet logga in en gång utan att skriva lösenordet (en användning, 10 minuter). Det måste alltid finnas minst en administratör.",
-"36d121e1"
+"Konton och vad de får göra. Varje har en <b>roll</b>. En <b>tittare</b> ser livevideo, händelser och inspelningar. En <b>operatör</b> kan också göra de vardagliga saker som är ikryssade för dem: flytta PTZ-kameror, prata och spela in klipp, aktivera och avaktivera (och byta profil och pausa aviseringar), behålla händelser och markera dem, och ändra detekterings- och aviseringsinställningarna för sina kameror. Kryssa ur det någon inte ska få göra. Fyra rättigheter är av tills du kryssar i dem: att låta en kameras <b>siren</b> ljuda, att <b>starta om</b> en kamera, att <b>radera händelser</b> och att <b>stoppa en kamera</b> (den spelar då inte in, upptäcker inget och aviserar inte). En <b>administratör</b> kan göra allt, inklusive inställningar och användare. Tittare och operatörer kan begränsas till vissa kameror (ingen ikryssad = alla); en operatör styr då bara dem, och kan inte aktivera, avaktivera eller byta profil (de ändrar alla kameror). Att göra någon till operatör, eller ge en fler rättigheter, kräver ditt eget lösenord, och varje ändring en operatör gör på en kamera, varje händelse en operatör raderar och varje kamera en operatör stoppar rapporteras till administratörerna. En <b>inloggningskod</b> låter en enhet logga in en gång utan att skriva lösenordet (en användning, 10 minuter). Det måste alltid finnas minst en administratör.",
+"96785421"
 ],
 "help.admin_users_title": [
 "Användare",
@@ -11542,6 +11694,10 @@
 "Kom igång",
 "c050521e"
 ],
+"help.home_assistant_enabled_switch": [
+"Med <b>Låt Home Assistant stoppa kameror</b> påslaget (av som standard: alla som kan publicera till brokern skulle kunna stoppa inspelningen) får varje kamera också en brytare \"Switched on\": av betyder ingen inspelning, ingen rörelse- eller AI-detektering och inga aviseringar för den kameran (en batterikamera väcks inte av sin rörelse), medan livevisningen fortsätter att fungera. Kameran visar då \"Stoppad\" här och kan startas igen från sin meny. För en broker med TLS, börja broker-URL:en med mqtts:// (port 8883).",
+"6612beab"
+],
 "help.home_assistant_title": [
 "Home Assistant och MQTT",
 "8946c4d7"
@@ -11657,6 +11813,10 @@
 "help.settings_alerts_browser_and_phone": [
 "<b>Webbläsar- och telefonpush</b>: webbläsare slår på aviseringar själva. Telefonappar som använder UnifiedPush levererar via en pushserver, oftast ntfy; <b>Pushservrar för telefonappar</b> listar de som de får använda. ntfy.sh är den publika ntfy-servern; lägg till din egen ntfy-servers värd (värd eller värd:port) för att använda den. Vanlig http:// fungerar bara för en server i hemnätverket eller på Tailscale.",
 "6bd34896"
+],
+"help.settings_alerts_picture_and_body": [
+"<b>Skicka bilden med aviseringar</b> (Gränser &amp; prioritet) av, eller <b>Bild i aviseringar</b> på en kamera: ntfy, Pushover, Telegram och e-post får bara text, och Bildpost skickar inget. Webhookens <b>Innehåll</b> kan vara egen JSON med {list} ifyllda.",
+"3647bc4e"
 ],
 "help.settings_alerts_set_each_service": [
 "Ställ in varje tjänst en gång; kameror använder alla om inte deras egen flik Aviseringar väljer några. Bilder går till <b>ntfy</b>, <b>Pushover</b> och <b>Telegram</b>; en <b>webhook</b> får JSON; Home Assistant och ett kommando kan också köras. De två gränserna håller tillbaka aviseringar som kommer för ofta (per kamera och över alla kameror); tillbakahållna spelas ändå in. Ange <b>den här serverns adress</b> till en som din telefon når, så att ett tryck på en avisering öppnar kameran vid det ögonblicket.",
@@ -13842,6 +14002,22 @@
 "på",
 "61342fd0"
 ],
+"live.switch_off": [
+"Stoppa...",
+"0eeb3a06"
+],
+"live.switch_on": [
+"Starta (stoppad: spelar inte in)",
+"007591ad"
+],
+"live.switched_off": [
+"Stoppad",
+"713fc8bd"
+],
+"live.switched_off_tip": [
+"Stoppad: ingen inspelning, detektering eller aviseringar",
+"29096632"
+],
 "live.tap_menu": [
 "Tryck öppnar: {what}...",
 "7d9e0f16"
@@ -15574,17 +15750,17 @@
 "Publicera händelser till en meddelandebroker (smarta hem-system)",
 "997d7741"
 ],
-"settings.card_mqtt_note": [
-"MQTT rapporterar varje händelse (den hålls inte tillbaka av aviseringsgränserna) och systemproblem. Ändringar av brokern börjar gälla efter att AmberSight startats om.",
-"80b4232e"
+"settings.card_mqtt_note_tls": [
+"MQTT rapporterar varje händelse (den hålls inte tillbaka av aviseringsgränserna) och systemproblem. För TLS, använd mqtts://host:8883: brokerns certifikat kontrolleras mot de välkända certifikatutfärdarna, eller mot CA-filen för en broker med en egen. Ändringar av brokern börjar gälla efter att AmberSight startats om.",
+"a3def2e2"
 ],
 "settings.card_ntfy_gloss": [
 "Gratis app för telefonaviseringar, inget konto behövs",
 "68e96ab2"
 ],
 "settings.card_ntfy_note": [
-"Aviseringar innehåller händelsebilden. Om din server har bilagor avstängda kommer de som text.",
-"eb7278ed"
+"Aviseringar innehåller händelsebilden, om den inte är avstängd under Gränser &amp; prioritet eller för kameran. Om din server har bilagor avstängda kommer de som text.",
+"c7c9b717"
 ],
 "settings.card_push": [
 "Webbläsar- och telefon-push",
@@ -15617,6 +15793,10 @@
 "settings.card_webhook_gloss": [
 "Skicka varje avisering som data till en webbadress",
 "306470ba"
+],
+"settings.card_webhook_note": [
+"Lämna innehållet tomt för att skicka händelsen som JSON. Eget innehåll måste vara JSON; dessa fylls i: {list}. Sätt textfälten inom citattecken. Håll hemligheter i URL:en, som förblir dold.",
+"5578292c"
 ],
 "settings.choose_alerts": [
 "Välj vart aviseringar skickas. Ställ in var och en en gång; varje kamera använder alla om inte dess egna inställningar (Kameror, en kamera, fliken Aviseringar) väljer några.",
@@ -15714,6 +15894,10 @@
 "Broker-URL",
 "999a6755"
 ],
+"settings.f_camera_switch": [
+"Låt Home Assistant stoppa kameror (alla som kan publicera till brokern kan stoppa inspelningen)",
+"f1168596"
+],
 "settings.f_chat_id": [
 "Chatt-id",
 "c6a42344"
@@ -15754,6 +15938,10 @@
 "Bildpost-URL (binär JPEG)",
 "cfcd3ae5"
 ],
+"settings.f_mqtt_ca_file": [
+"CA-certifikatfil (valfritt, endast mqtts://)",
+"d68ae4e4"
+],
 "settings.f_password": [
 "Lösenord",
 "2cc30838"
@@ -15793,6 +15981,10 @@
 "settings.f_user_name": [
 "Användarnamn",
 "5a6db215"
+],
+"settings.f_webhook_body": [
+"Innehåll (valfritt)",
+"dabc95f0"
 ],
 "settings.f_webhook_url": [
 "Webhook-URL (JSON POST)",
@@ -16277,6 +16469,14 @@
 "settings.search_label": [
 "Smart sökning",
 "d45f6bd6"
+],
+"settings.send_picture": [
+"Skicka bilden med aviseringar",
+"ef130499"
+],
+"settings.send_picture_hint": [
+"Av: ntfy, Pushover, Telegram och e-post får bara text, och Bildpost skickar inget. Push i webbläsare och telefon visar den ändå, hämtad från den här servern. En kamera kan välja själv (fliken Aviseringar).",
+"9a638b13"
 ],
 "settings.send_test": [
 "Skicka test",
@@ -17237,6 +17437,14 @@
 "status_page.clock_right": [
 "rätt",
 "78e32de5"
+],
+"status_page.clock_right_zone": [
+"rätt (strömmens tider i lokal tid, {zone})",
+"262844e3"
+],
+"status_page.clock_zone_title": [
+"Kamerans klocka går rätt (läst via ONVIF); den skickar strömmens tider i sin egen lokala tid, vilket inte påverkar inspelningarna.",
+"c9daacb2"
 ],
 "status_page.clocks_hint": [
 "Kamerornas klockor: tiden varje kamera stämplar på sin bild. Synka slår på varje kameras egen tidssynkning (NTP) och ställer dess klocka efter den här datorns tid nu.",

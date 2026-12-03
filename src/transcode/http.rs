@@ -627,6 +627,10 @@ fn cache_key(user: &str, src: &ClipSrc, caps: &Caps, low: bool, apple: bool) -> 
         ClipSrc::Event { id, offset } => format!("e|{id}|{offset}"),
     };
     let mut c: Vec<String> = caps.0.iter().map(|c| format!("{:?}", c)).collect();
+    // (Judged by area or per side: a different answer.)
+    if caps.1 {
+        c.push("area".into());
+    }
     c.sort();
     super::cache::key(&[user, &what, &c.join(";"), if low { "low" } else { "main" }, if apple { "apple" } else { "" }])
 }
@@ -983,5 +987,7 @@ mod tests {
         assert_ne!(cache_key("bob", &s, &a, false, false), cache_key("amy", &s, &a, false, false));
         assert_ne!(cache_key("bob", &s, &a, false, false), cache_key("bob", &s, &a, true, false));
         assert_ne!(cache_key("bob", &s, &a, false, false), cache_key("bob", &s, &a, false, true), "Apple players' answers are kept apart");
+        let by_area = Caps::parse("h264:1920x1080,hevc:3840x2160@30,area:1920x1080").unwrap();
+        assert_ne!(cache_key("bob", &s, &a, false, false), cache_key("bob", &s, &by_area, false, false), "judged by area: another answer");
     }
 }

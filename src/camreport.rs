@@ -927,6 +927,7 @@ fn baichuan_part(cfg: &CameraConfig) -> Value {
         "target": t.describe(),
         "signed_in": st.as_ref().map(|s| s.signed_in),
         "aes": st.as_ref().and_then(|s| s.aes),
+        "encryption": st.as_ref().and_then(|s| s.encryption.clone()),
         "device_type": st.as_ref().and_then(|s| s.device_type.clone()),
         "channels": st.as_ref().and_then(|s| s.channels),
         "firmware": st.as_ref().and_then(|s| s.firmware.clone()),
@@ -981,8 +982,9 @@ fn summary(r: &Value) -> String {
     let _ = writeln!(t, "Last error: {} ({})", s(&st["last_error"]), s(&st["last_error_at"]));
     let b = &r["baichuan"];
     if !b.is_null() {
+        let enc = b["encryption"].as_str().unwrap_or("BC/XOR");
         let _ = writeln!(t, "Connect with: {}  session: {}  signed in: {}  AES: {}{}", s(&b["connect"]), s(&b["target"]), s(&b["signed_in"]), s(&b["aes"]),
-            if b["aes"] == Value::Bool(false) { " (NOT AES-encrypted: the camera chose BC/XOR)" } else { "" });
+            if b["aes"] == Value::Bool(false) { format!(" (NOT AES-encrypted: the camera chose {enc})") } else if b["encryption"].is_string() { format!(" ({enc})") } else { String::new() });
         let _ = writeln!(t, "Baichuan: device {} with {} channel(s), firmware {}; damaged-media holds {}, stray packets {}; refused: {}; last error: {}",
             s(&b["device_type"]), s(&b["channels"]), s(&b["firmware"]), s(&b["damaged"]), s(&b["unmatched"]), s(&b["refused"]), s(&b["last_error"]));
     }

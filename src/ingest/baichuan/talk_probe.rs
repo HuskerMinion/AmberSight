@@ -53,7 +53,7 @@ fn talk_probe() {
             return;
         }
     };
-    println!("{host}: signed in, aes={}", s.uses_aes);
+    println!("{host}: signed in, encryption={}", s.enc_label());
     for tag in ["type", "name", "firmVersion", "channelNum", "audioNum"] {
         if let Some(v) = bc::xml_tag(&s.login_xml, tag) {
             println!("  {tag} = {v}");

@@ -171,15 +171,27 @@ pub struct Cap {
     pub fps: Option<u32>,
 }
 
+/// The decoders a player lists, and whether it asked for frame sizes to be
+/// judged by area (an `area:WxH` entry, see [`Caps::parse`]).
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
-pub struct Caps(pub Vec<Cap>);
+pub struct Caps(pub Vec<Cap>, pub bool);
 
 impl Caps {
     /// `codec:WxH[@fps]`, comma separated. Codecs this server does not know
     /// (a newer player's av1, say) are skipped; a malformed entry is an
     /// error.
+    ///
+    /// An `area:WxH` entry (its size is not used, but must be well formed,
+    /// so a server that does not know it skips it as an unknown codec) asks
+    /// for each listed size to be taken as a decoder limit on the picture's
+    /// area, not on each side: a frame fits when it has no more pixels than
+    /// W×H and its longer side is at most √(8·W·H), the way HEVC and H.264
+    /// levels bound a picture. Apple's decoders work that way (an iPhone that
+    /// says 4096x2304 plays 4608x1728); Android's MediaCodec and browsers
+    /// give real per-side limits and do not send it.
     pub fn parse(s: &str) -> Result<Caps, String> {
         let mut out = Vec::new();
+        let mut by_area = false;
         for item in s.split(',').map(str::trim).filter(|x| !x.is_empty()) {
             if out.len() >= 16 {
                 return Err("caps: at most 16 entries".into());
@@ -199,6 +211,10 @@ impl Caps {
                 None => None,
             };
             let codec = match codec.trim().to_ascii_lowercase().as_str() {
+                "area" => {
+                    by_area = true;
+                    continue;
+                }
                 "h264" | "avc" => CapCodec::H264,
                 "hevc" | "h265" => CapCodec::Hevc,
                 "hevc10" | "h26510" => CapCodec::Hevc10,
@@ -209,13 +225,43 @@ impl Caps {
         if out.is_empty() {
             return Err("caps: no codec this server can send (h264, hevc, hevc10)".into());
         }
-        Ok(Caps(out))
+        Ok(Caps(out, by_area))
     }
 
     /// Whether this source plays untouched.
     pub fn fits(&self, s: &Source) -> bool {
-        self.0.iter().any(|c| codec_ok(c.codec, s) && size_fits(c.w, c.h, s.width, s.height) && fps_ok(c.fps, s.fps))
+        self.0.iter().any(|c| codec_ok(c.codec, s) && self.size_ok(c, s) && fps_ok(c.fps, s.fps))
     }
+
+    /// The source's frame size is within this decoder's limit: per side, or
+    /// by area when the player asked for that.
+    fn size_ok(&self, c: &Cap, s: &Source) -> bool {
+        if self.1 {
+            area_fits(c.w, c.h, s.width, s.height)
+        } else {
+            size_fits(c.w, c.h, s.width, s.height)
+        }
+    }
+
+    /// The size a conversion for this decoder makes: the source's own (made
+    /// even) when it fits, by area when the player asked for that (a
+    /// conversion for its frame rate or codec keeps it); else fitted in the
+    /// box per side, keeping the aspect.
+    fn target_size(&self, c: &Cap, s: &Source) -> (u32, u32) {
+        if self.1 && area_fits(c.w, c.h, s.width, s.height) {
+            (even_down(s.width as u64), even_down(s.height as u64))
+        } else {
+            fit_size(c.w, c.h, s.width, s.height)
+        }
+    }
+}
+
+/// No more pixels than the box, and the longer side at most √(8 × its area)
+/// (the bound HEVC and H.264 levels put on a picture's sides).
+fn area_fits(cw: u32, ch: u32, w: u32, h: u32) -> bool {
+    let (box_area, area) = (cw as u64 * ch as u64, w as u64 * h as u64);
+    let max_side = ((8 * box_area) as f64).sqrt().floor() as u64;
+    area <= box_area && (w.max(h) as u64) <= max_side
 }
 
 /// The source's codec and bit depth decode on this kind of decoder.
@@ -335,7 +381,7 @@ pub fn decide(caps: &Caps, s: &Source) -> Option<(Target, Why)> {
     let matching: Vec<&Cap> = caps.0.iter().filter(|c| codec_ok(c.codec, s)).collect();
     let why = if matching.is_empty() {
         Why::Codec
-    } else if matching.iter().any(|c| size_fits(c.w, c.h, s.width, s.height)) {
+    } else if matching.iter().any(|c| caps.size_ok(c, s)) {
         Why::Fps
     } else {
         Why::TooBig
@@ -344,7 +390,7 @@ pub fn decide(caps: &Caps, s: &Source) -> Option<(Target, Why)> {
     // (each with its own size limit); on a tie H.264 (every decoder does it
     // well), then HEVC (8-bit, which a 10-bit decoder also takes).
     let area = |c: &Cap| {
-        let (w, h) = fit_size(c.w, c.h, s.width, s.height);
+        let (w, h) = caps.target_size(c, s);
         w as u64 * h as u64
     };
     let rank = |c: &Cap| match c.codec {
@@ -354,7 +400,7 @@ pub fn decide(caps: &Caps, s: &Source) -> Option<(Target, Why)> {
     };
     let cap = caps.0.iter().max_by_key(|c| (area(c), rank(c)))?;
     let codec = if cap.codec == CapCodec::H264 { OutCodec::H264 } else { OutCodec::Hevc };
-    let (width, height) = fit_size(cap.w, cap.h, s.width, s.height);
+    let (width, height) = caps.target_size(cap, s);
     // The source's rate capped; not before the source's rate is known (a
     // cap above it would repeat frames).
     let fps = match (cap.fps, s.fps) {
@@ -1376,6 +1422,44 @@ mod tests {
         assert_eq!(decide(&Caps::parse("hevc10:8192x4320@30").unwrap(), &s), None, "a 10-bit decoder takes 8-bit");
         // Portrait source in a landscape box.
         assert_eq!(decide(&Caps::parse("hevc:4608x1728").unwrap(), &src(VideoCodec::Hevc, 8, 1728, 4608, 20.0)), None);
+    }
+
+    #[test]
+    fn an_iphone_that_asks_by_area_plays_a_wide_camera_untouched() {
+        // An iPhone 11 Pro's caps, with and without the area entry, and
+        // Garage-Flood-like HEVC 4608x1728 at 20 fps (7.96 MP < 9.4 MP).
+        let iphone = "h264:4096x2304@30,hevc:4096x2304@30,hevc10:4096x2304@30";
+        let s = src(VideoCodec::Hevc, 8, 4608, 1728, 20.0);
+        let by_area = Caps::parse(&format!("{iphone},area:4096x2304")).unwrap();
+        assert!(by_area.1 && by_area.0.len() == 3, "the area entry is a flag, not a decoder");
+        assert_eq!(decide(&by_area, &s), None, "plays untouched");
+        assert_eq!(decide(&by_area, &src(VideoCodec::Hevc, 8, 1728, 4608, 20.0)), None, "portrait too");
+        // Without it (Android, browsers, older apps): per side, as before.
+        let (t, why) = decide(&Caps::parse(iphone).unwrap(), &s).unwrap();
+        assert_eq!((t.width, t.height, why), (4096, 1536, Why::TooBig));
+        // By area, still bounded: more pixels than the box, or a side past
+        // sqrt(8 x area) (8689 for 4096x2304), is fitted as before.
+        let (t, why) = decide(&by_area, &src(VideoCodec::Hevc, 8, 3840, 2880, 20.0)).unwrap();
+        assert_eq!((why, t.width <= 4096 && t.height <= 2304), (Why::TooBig, true));
+        assert!(decide(&by_area, &src(VideoCodec::Hevc, 8, 8700, 1000, 20.0)).is_some(), "8.7 MP but a side past 8689");
+        assert_eq!(decide(&by_area, &src(VideoCodec::Hevc, 8, 8688, 1086, 20.0)), None, "the side bound itself");
+        // Codec and fps are judged as always.
+        let (t, why) = decide(&by_area, &src(VideoCodec::Hevc, 8, 4608, 1728, 60.0)).unwrap();
+        assert_eq!((why, t.width, t.height, t.fps), (Why::Fps, 4608, 1728, Some(30)), "converted for its rate, at its own size");
+        // Converted for its codec (10-bit HEVC to a player without hevc10):
+        // its own size too, made even.
+        let (t, why) = decide(&Caps::parse("h264:4096x2304@30,hevc:4096x2304@30,area:4096x2304").unwrap(), &src(VideoCodec::Hevc, 10, 4607, 1727, 20.0)).unwrap();
+        assert_eq!((why, t.codec, t.width, t.height), (Why::Codec, OutCodec::H264, 4606, 1726));
+        // The entry is chosen by what it takes by area: 4400x1700 would give
+        // 4400x1650 per side (more than 4096x2304's 4096x1536), but by area
+        // 4096x2304 takes the whole 4608x1728.
+        let (t, _) = decide(&Caps::parse("hevc:4400x1700@30,h264:4096x2304@30,area:16x16").unwrap(), &src(VideoCodec::Hevc, 10, 4608, 1728, 20.0)).unwrap();
+        assert_eq!((t.codec, t.width, t.height), (OutCodec::H264, 4608, 1728));
+        assert_eq!(decide(&Caps::parse("h264:4096x2304@30,area:16x16").unwrap(), &s).map(|x| x.1), Some(Why::Codec));
+        // Order and spelling: anywhere in the list; malformed is still an error.
+        assert_eq!(Caps::parse("area:4096x2304,hevc:4096x2304").unwrap(), Caps::parse("hevc:4096x2304,AREA:16x16").unwrap());
+        assert!(Caps::parse("hevc:4096x2304,area").is_err());
+        assert!(Caps::parse("area:4096x2304").is_err(), "no decoder at all");
     }
 
     #[test]

@@ -18,7 +18,7 @@ import { isPhone, device } from './device.js';
 import { startLive, startJpeg, markFirstFrame } from './player.js';
 import { fitRect } from './fit.js';
 export { startLive, startJpeg, noSound, liveStream, playableStream } from './player.js';
-import { openCameraDialog, setCameraEnabled, pauseAlertsDlg, resumeAlerts, pausedText, rebootDlg, canReboot } from './cameras.js';
+import { openCameraDialog, setCameraEnabled, pauseAlertsDlg, resumeAlerts, pausedText, rebootDlg, canReboot, setCameraSwitch, switchOffDlg } from './cameras.js';
 
 function smoothGrid() { return Layouts.getPrefs().quality === 'smooth'; }
 
@@ -125,15 +125,22 @@ function tileMenu(ev, c, anchor) {
     sep();
     items.push(['timeline', t('live.open_on', 'Open on {site}', { site: c.remote.site }), () => openOnSite(c)]);
   } else {
-  if (can('talk_clip')) items.push(['rec', t('live.record_20s_clip', 'Record a 20 s clip'), () => clipNow(c.id)]);
+  // (Switched off: nothing would be recorded.)
+  if (can('talk_clip') && !c.switched_off) items.push(['rec', t('live.record_20s_clip', 'Record a 20 s clip'), () => clipNow(c.id)]);
   sep();
   items.push(['timeline', t('live.timeline', 'Timeline'), () => bus.emit('timeline-for', c.id)]);
   items.push(['play', t('live.clips', 'Clips'), () => { if (inFull) closeFull(); openClipsFor(c); }]);
   const what = dblOpens(c) === 'timeline' ? t('live.timeline', 'Timeline') : t('live.full_view', 'Full view');
   items.push(['expand', tapOnly() ? t('live.tap_menu', 'A tap opens: {what}...', { what }) : t('live.dbl_menu', 'Double-click opens: {what}...', { what }), () => dblClickDlg(c)]);
   }
-  if ((can('pause') || can('camera_detection') || (can('reboot') && canReboot(c)) || state.isAdmin) && !c.remote) {
+  if ((can('pause') || can('switch_cameras') || can('camera_detection') || (can('reboot') && canReboot(c)) || state.isAdmin) && !c.remote) {
     sep();
+    // Switched off (here or from Home Assistant): no recording, detection or alerts.
+    // (Admins, and operators an admin let switch cameras off.)
+    if (can('switch_cameras')) {
+      if (c.switched_off) items.push(['camera', t('live.switch_on', 'Switch on (switched off: not recording)'), () => setCameraSwitch(c, true)]);
+      else if (c.enabled !== false) items.push(['camoff', t('live.switch_off', 'Switch off...'), () => switchOffDlg(c)]);
+    }
     if (can('pause')) {
       if (c.alerts_paused) items.push(['play', t('live.resume_notifications', 'Resume notifications (paused {text})', { text: pausedText(c) }), () => resumeAlerts(c)]);
       else items.push(['belloff', t('live.pause_notifications', 'Pause notifications...'), () => pauseAlertsDlg(c)]);
@@ -484,8 +491,8 @@ function buildPills(host, root, c, o) {
   const mk = (cls, html, into) => { const e = document.createElement('div'); e.className = cls; if (html) e.innerHTML = html; (into || host).appendChild(e); return e; };
   const p = { root, c, retry: o.retry || null, chipKey: null };
   const top = mk('ptop'), bot = mk('pbot');
-  p.tl = o.name === false ? null : mk('pill ptl', '<i class="sdot"></i><span class="nm"></span><span class="bat" hidden></span><span class="pz" hidden>' + ic('belloff') + '<span class="pzt">' + esc(t('live.notifications_paused', 'Notifications paused')) + '</span></span>', top);
-  if (p.tl) { p.dot = p.tl.querySelector('.sdot'); p.nm = p.tl.querySelector('.nm'); p.pz = p.tl.querySelector('.pz'); p.bat = p.tl.querySelector('.bat'); }
+  p.tl = o.name === false ? null : mk('pill ptl', '<i class="sdot"></i><span class="nm"></span><span class="bat" hidden></span><span class="pz" hidden>' + ic('belloff') + '<span class="pzt">' + esc(t('live.notifications_paused', 'Notifications paused')) + '</span></span><span class="pz so" hidden>' + ic('camoff') + '<span class="pzt">' + esc(t('live.switched_off', 'Switched off')) + '</span></span>', top);
+  if (p.tl) { p.dot = p.tl.querySelector('.sdot'); p.nm = p.tl.querySelector('.nm'); p.pz = p.tl.querySelector('.pz:not(.so)'); p.so = p.tl.querySelector('.pz.so'); p.bat = p.tl.querySelector('.bat'); }
   p.tr = mk('ptr', '', top);
   p.chip = document.createElement('span'); p.chip.className = 'pill dchip'; p.chip.hidden = true;
   p.tr.appendChild(p.chip);
@@ -510,9 +517,10 @@ function paintPills(p, c, now) {
     const label = camLabel(c);
     if (p.nm.textContent !== label) p.nm.textContent = label;
     const groups = (c.groups || []).concat(Array.isArray(c.labels) ? c.labels : []);
-    const tip = label + (groups.length ? '\n' + groups.join(', ') : '') + (c.enabled === false ? '\n' + t('live.disabled_word', 'Disabled') : '') + (c.alerts_paused ? '\n' + t('live.paused_tip', 'Notifications paused {text} (still recording)', { text: pausedText(c) }) : '');
+    const tip = label + (groups.length ? '\n' + groups.join(', ') : '') + (c.enabled === false ? '\n' + t('live.disabled_word', 'Disabled') : '') + (c.alerts_paused ? '\n' + t('live.paused_tip', 'Notifications paused {text} (still recording)', { text: pausedText(c) }) : '') + (c.switched_off ? '\n' + t('live.switched_off_tip', 'Switched off: no recording, detection or alerts') : '');
     if (p.tl.title !== tip) p.tl.title = tip;
-    p.pz.hidden = !c.alerts_paused;
+    p.so.hidden = !c.switched_off;
+    p.pz.hidden = !c.alerts_paused || !!c.switched_off;
     paintBattery(p.bat, c, now);
   }
   // Detection chip (class icon + name) while an AI result is recent; the hover buttons otherwise.
@@ -525,7 +533,7 @@ function paintPills(p, c, now) {
     p.chip.dataset.cls = st.ai ? st.ai.cls : '';
     p.tr.classList.toggle('has-chip', !!st.ai);
   }
-  const rec = !!c.record && !c.remote && c.enabled !== false && c.online && (!c.record_motion_only || !!c.motion);
+  const rec = !!c.record && !c.remote && c.enabled !== false && !c.switched_off && c.online && (!c.record_motion_only || !!c.motion);
   p.bl.hidden = !rec;
   if (rec) p.bl.title = c.record_motion_only ? t('live.recording_motion','Recording (motion)') : (c.record_sub && c.sub_url ? t('live.recording_sub','Recording (sub stream and events)') : t('live.recording','Recording'));
   p.br.textContent = fmtClock(new Date(now));
@@ -1199,7 +1207,7 @@ export function renderLive() {
       act.appendChild(b);
     };
     mk('camera', t('live.save_snapshot_p', 'Save snapshot (P)'), () => snapshot(c.id));
-    if (can('talk_clip') && !c.remote) mk('rec', t('live.record_clip', 'Record a 20 s clip now (C)'), () => clipNow(c.id));
+    if (can('talk_clip') && !c.remote && !c.switched_off) mk('rec', t('live.record_clip', 'Record a 20 s clip now (C)'), () => clipNow(c.id));
     mk('expand', t('live.full_screen', 'Full screen'), () => enterTv(c.id));
     if (!c.remote) { const cb = controlsButton(c); if (cb) act.appendChild(cb); }
     tl.act = act;

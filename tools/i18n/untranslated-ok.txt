@@ -69,7 +69,7 @@ help.js:mqtt home assistant sensor motion problem automation
 help.js:named zones area line loitering crossing tripwire direction arrow gate driveway person stays
 help.js:name short name groups enabled
 help.js:notifications channels hours interval priority quiet
-help.js:ntfy pushover telegram webhook home assistant system problems offline disk full test interval priority link browser phone push unifiedpush app push servers
+help.js:ntfy pushover telegram webhook home assistant system problems offline disk full test interval priority picture body link browser phone push unifiedpush app push servers
 help.js:object detection person car dog confidence parked labels confirm strict stricter false alerts remembered spots same spot bush shrub bin not a person camera own detection agree
 help.js:Other settings
 help.js:playback scrub rewind speed alerts strip history L

@@ -187,7 +187,7 @@ function sirenSound(d, c) {
       (st.error ? '<div class="hint">' + esc(st.error) + '</div>' : '') +
       '<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px">' +
       '<button type="button" class="btn" data-snd-file' + dis + '>' + t('cam_controls.sound_upload', 'Upload a sound file') + '</button>' +
-      '<input type="file" accept="audio/*,.wav,.mp3,.m4a,.aac,.ogg,.oga,.opus,.webm,.flac,.caf" data-snd-input hidden>' +
+      '<input type="file" accept="audio/*,.wav,.mp3,.m4a,.aac,.ogg,.oga,.opus,.webm,.flac,.caf" data-snd-input data-nosig hidden>' +
       (rec ? '<button type="button" class="primary danger" data-snd-recstop>' + t('cam_controls.sound_rec_stop', 'Stop ({n} s)', { n: rec.left }) + '</button>'
         : '<button type="button" class="btn" data-snd-rec' + (secure && !starting ? '' : ' disabled') + dis + '>' + t('cam_controls.sound_record', 'Record') + '</button>') +
       '</div>' +

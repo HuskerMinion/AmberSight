@@ -194,7 +194,15 @@ post_roll = 10          # seconds of footage after the trigger
 
 # Alerts fire when a motion clip is finalized. Both may be set together.
 # [alerts]
-# webhook_url = "https://hooks.example.com/notify"   # POSTs JSON {id,camera,start,end,score,clip,thumb}
+# webhook_url = "https://hooks.example.com/notify"   # POSTs JSON {id,camera_id,camera,start,end,score,clip,thumb,objects,protect}
+# Your own webhook body instead (for chat services that want their own JSON). Sent as
+# written with these filled in: {id} {camera} {event} {time} {score} {clip} {thumb}
+# ({event} = what was detected, e.g. "person"; {time} = local "YYYY-MM-DD HH:MM:SS").
+# Each value is escaped for a JSON string, so put text ones inside quotes. It must be
+# JSON once filled in. Keep tokens in webhook_url (hidden in Settings), not here.
+# Only event alerts use it: the morning summary and system alerts still send their own JSON.
+# WeCom (WeChat Work) group bot:
+# webhook_body = '{"msgtype":"markdown","markdown":{"content":"**{camera}**: {event} at {time}"}}'
 # telegram_bot_token = "12345:YOUR_TOKEN"            # Telegram sendMessage (classic NVR "Alerts" equivalent)
 # telegram_chat_id = "-123456789"                    # chat id (negative for channels)
 # telegram_api_url = "https://api.telegram.org"      # optional API base override
@@ -205,8 +213,13 @@ post_roll = 10          # seconds of footage after the trigger
 # smtp_host = "smtp.example.com"                     # e-mail (see Settings > Detection & alerts > Alerts)
 # email_to = ["you@example.com"]
 # mqtt_url = "mqtt://192.168.1.5:1883"               # events and states for Home Assistant
+# mqtt_url = "mqtts://user:pass@broker.example.com"  # the same over TLS (port 8883; certificate checked)
+# mqtt_ca_file = "/etc/ambersight/broker-ca.pem"     # mqtts:// broker with its own certificate authority
 # mqtt_siren = false        # also offer cameras' sirens over MQTT / Home Assistant (anyone who
 #                           # can publish to the broker could then sound them)
+# mqtt_camera_switch = false # also let MQTT / Home Assistant switch a camera off and on
+#                           # (<prefix>/<cam>/enabled/set; anyone who can publish to the broker
+#                           # could then stop its recording)
 # ha_url = "http://homeassistant.local:8123"         # Home Assistant notify service
 # link_url = "https://nvr.example:8090"              # tap a notification to open the camera at the event
 # action_command = "/path/to/script {clip}"          # run a program for each alert (no shell)
@@ -214,6 +227,13 @@ post_roll = 10          # seconds of footage after the trigger
 # group_interval = 20    # and one across all cameras per 20 s; MQTT still reports every event
 # system_alerts = false  # no alerts about the system itself (camera offline, no recordings, disk nearly full)
 # system_alert_minutes = 5   # how long such a problem must last before it is reported
+# alert_picture = false  # alerts go out without the event picture: ntfy, Pushover, Telegram and
+#                        # e-mail get text only, image_post_url gets nothing (default true;
+#                        # a camera's own alert_picture wins). Browser and app push load it
+#                        # from this server. The switch covers alerts sent to outside
+#                        # services (ntfy, Pushover, email, Telegram, image post, morning
+#                        # summary); MQTT's per-event "snapshot" topic is separate and still
+#                        # carries the picture to the broker.
 
 # Optional object detection (classic NVR ODT equivalent): any command printing one
 # JSON line {"objects":[{"label":"person","score":0.9}]} on stdout.
@@ -409,7 +429,8 @@ post_roll = 10          # seconds of footage after the trigger
 # # classic-style arm window, local time; wraps past midnight. Unset = armed 24/7.
 # # schedule = "07:00-19:00"
 # # Per-camera notifications: alerts = false, alert_channels = ["ntfy"],
-# # alert_interval = 120, alert_priority = "high"
+# # alert_interval = 120, alert_priority = "high",
+# # alert_picture = false (true or false wins over [alerts] alert_picture)
 # # Notify only when the event holds one of these objects ("person", "car",
 # # "vehicle", "animal"...; needs AI to name them). Detection, events, search and
 # # MQTT are not affected; sounds, doorbell presses and packages always notify.

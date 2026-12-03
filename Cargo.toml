@@ -1,6 +1,6 @@
 [package]
 name = "ambersight"
-version = "0.13.12"
+version = "0.13.13"
 edition = "2021"
 description = "AmberSight - a self-hosted camera security and recording server"
 license = "PolyForm-Noncommercial-1.0.0"
@@ -35,7 +35,10 @@ sha2 = "0.10"
 # AES-256-GCM and HMAC for off-site backups (already used by rustls).
 ring = "0.17"
 zeroize = "1"
-rumqttc = { version = "0.24", default-features = false }
+# MQTT; mqtts:// brokers use our rustls (ring) with the webpki roots, the
+# same trust store as ureq and lettre (use-rustls-no-provider: no aws-lc).
+rumqttc = { version = "0.25.1", default-features = false, features = ["use-rustls-no-provider"] }
+webpki-roots = "1"
 lettre = { version = "0.11.23", default-features = false, features = ["builder", "smtp-transport", "rustls-tls", "ring", "hostname"] }
 hyper = { version = "1", features = ["server", "http1", "http2"] }
 hyper-util = { version = "0.1", features = ["server-auto", "tokio", "http1", "http2"] }
@@ -113,3 +116,6 @@ libc = "0.2"
 # retina 0.4.21 with local patches: OPTIONS before DESCRIBE, framing-error recovery (see vendor/retina/AMBERSIGHT-PATCH.md)
 [patch.crates-io]
 retina = { path = "vendor/retina" }
+# rumqttc 0.25.1 without rustls-webpki 0.102, rustls-pemfile and the platform
+# certificate store, which only its own TLS setup used (see vendor/rumqttc/AMBERSIGHT-PATCH.md).
+rumqttc = { path = "vendor/rumqttc" }

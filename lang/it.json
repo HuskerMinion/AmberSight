@@ -3419,8 +3419,8 @@
 "80ce6718"
 ],
 "admin_system.all_operator_rights": [
-"Tutti i permessi di operatore, compresi la sirena, i riavvii e l’eliminazione degli eventi",
-"8de8ae89"
+"Tutti i permessi di operatore, compresi la sirena, i riavvii, l’eliminazione degli eventi e lo spegnimento delle telecamere",
+"1af87792"
 ],
 "admin_system.all_users": [
 "Tutti gli utenti",
@@ -3770,13 +3770,17 @@
 "Attiva la sirena di una telecamera (disattivata se non la selezioni; mai da un token di dispositivo)",
 "fbd636bb"
 ],
+"admin_system.perm_switch_cameras": [
+"Spegnere le telecamere (disattivato se non lo selezioni: una telecamera spenta non registra, non rileva e non avvisa finché non viene riaccesa; gli amministratori vengono avvisati; mai da un token di dispositivo)",
+"d97e18ec"
+],
 "admin_system.perm_talk": [
 "Parla tramite l’altoparlante della telecamera, registra subito una clip",
 "7a52991b"
 ],
 "admin_system.perms_default": [
-"Spuntato per impostazione predefinita, tranne la sirena, il riavvio delle telecamere e l’eliminazione degli eventi. Salvare posizioni, altre impostazioni, utenti e archiviazione restano agli amministratori.",
-"17b95593"
+"Spuntato per impostazione predefinita, tranne la sirena, il riavvio delle telecamere, l’eliminazione degli eventi e lo spegnimento delle telecamere. Salvare posizioni, altre impostazioni, utenti e archiviazione restano agli amministratori.",
+"0ebe5542"
 ],
 "admin_system.phone_signin": [
 "Accesso dal telefono",
@@ -4019,8 +4023,8 @@
 "1c08d4d9"
 ],
 "admin_system.usual_operator_rights": [
-"I soliti permessi di operatore (senza sirena, senza riavvii, senza eliminare eventi)",
-"7cd40e4b"
+"I soliti permessi di operatore (senza sirena, senza riavvii, senza eliminare eventi, senza spegnere telecamere)",
+"8897e005"
 ],
 "admin_system.watch_only": [
 "solo visualizzazione",
@@ -4506,6 +4510,10 @@
 "un’altra telecamera aveva appena inviato un avviso (la pausa tra gli avvisi di tutte le telecamere)",
 "cf4647ce"
 ],
+"ai_review.reason_switched_off": [
+"{name} era spenta in quel momento",
+"677ed104"
+],
 "ai_review.reason_visit": [
 "era già partito un avviso per questa visita a {name} (un avviso per visita)",
 "64f65d09"
@@ -4885,6 +4893,14 @@
 "armstrip.sunrise_sunset_note": [
 "L'alba e il tramonto usano gli orari di oggi per ogni giorno (si spostano di un minuto o due al giorno).",
 "a6e0b79f"
+],
+"armstrip.switched_off": [
+"la telecamera è spenta",
+"101a85ce"
+],
+"armstrip.switched_off_note": [
+"Questa telecamera è spenta (qui o da Home Assistant): nulla viene registrato, rilevato o inviato finché non viene riaccesa. Gli orari sopra presumono che resti spenta.",
+"2ca937e8"
 ],
 "armstrip.today": [
 "Oggi",
@@ -5722,13 +5738,101 @@
 "Sirena solo di notte",
 "bdb1ac0b"
 ],
+"cam_controls.siren_sound": [
+"Suono della sirena",
+"a7c9d5e1"
+],
+"cam_controls.siren_sound_hint": [
+"Cosa suona la sirena della telecamera: il suo suono integrato o uno tuo, fino a {secs} secondi. Un suono tuo viene portato al volume massimo prima dell’invio.",
+"de382443"
+],
 "cam_controls.siren_while_armed": [
 "sirena quando inserito",
 "21a79494"
 ],
+"cam_controls.sound_builtin": [
+"Integrato",
+"be1d82a5"
+],
+"cam_controls.sound_custom": [
+"Personale",
+"9525b78e"
+],
+"cam_controls.sound_discard": [
+"Scarta",
+"1e706c21"
+],
+"cam_controls.sound_https": [
+"Per registrare qui la pagina deve essere aperta in HTTPS (o su localhost). Puoi comunque caricare un file audio.",
+"bf915086"
+],
+"cam_controls.sound_no_mic": [
+"Impossibile usare il microfono: {error}",
+"9560888c"
+],
+"cam_controls.sound_none": [
+"Ancora nessun suono personale sulla telecamera.",
+"88ecffe9"
+],
+"cam_controls.sound_read_failed": [
+"Impossibile leggere il suono della sirena: {error}",
+"3eba208a"
+],
+"cam_controls.sound_rec_stop": [
+"Ferma ({n} s)",
+"2be88955"
+],
+"cam_controls.sound_record": [
+"Registra",
+"9f4565ec"
+],
+"cam_controls.sound_recording": [
+"La tua registrazione",
+"32b40c6d"
+],
+"cam_controls.sound_send": [
+"Invia alla telecamera",
+"4b740283"
+],
+"cam_controls.sound_send_hint": [
+"{name}. Ascoltalo prima: l’invio sostituisce il suono personale della telecamera e imposta la sirena su di esso.",
+"e0736769"
+],
+"cam_controls.sound_sending": [
+"Invio…",
+"967aa5dd"
+],
+"cam_controls.sound_sent": [
+"Suono della sirena inviato",
+"0aa95ff5"
+],
 "cam_controls.sound_siren": [
 "Fai suonare la sirena quando è inserito",
 "cab2a89c"
+],
+"cam_controls.sound_stored": [
+"Suono personale sulla telecamera: {kb} KB.",
+"1d0521e4"
+],
+"cam_controls.sound_to_builtin": [
+"Suono della sirena: integrato",
+"1f195943"
+],
+"cam_controls.sound_to_custom": [
+"Suono della sirena: personale",
+"e2156400"
+],
+"cam_controls.sound_too_big": [
+"Il file è troppo grande: al massimo 10 MB.",
+"63563b76"
+],
+"cam_controls.sound_unknown": [
+"La telecamera non ha detto quale usa.",
+"f7a722d8"
+],
+"cam_controls.sound_upload": [
+"Carica un file audio",
+"4c3ec442"
 ],
 "cam_controls.spotlight": [
 "Faro",
@@ -7862,6 +7966,22 @@
 "Selettori",
 "c1912794"
 ],
+"cameras.picture": [
+"Immagine negli avvisi",
+"b9f797ef"
+],
+"cameras.picture_hint": [
+"Non inviata: ntfy, Pushover, Telegram ed e-mail ricevono solo testo, e Invia immagine non invia nulla per questa telecamera.",
+"fa3850b8"
+],
+"cameras.picture_off": [
+"non inviata",
+"cc63a7f4"
+],
+"cameras.picture_on": [
+"inviata",
+"6261af7f"
+],
 "cameras.plug_address": [
 "Indirizzo della presa",
 "fe1fe279"
@@ -8498,6 +8618,22 @@
 "Interruttore di alimentazione",
 "d9f3d991"
 ],
+"cameras.switch_off": [
+"Spegni",
+"576c7280"
+],
+"cameras.switch_off_msg": [
+"<b>{name}</b>: nessuna registrazione, nessun rilevamento di movimento o IA e nessun avviso finché non viene riaccesa. La visione dal vivo continua a funzionare (dopo un breve riavvio dello stream).",
+"23146e64"
+],
+"cameras.switch_off_title": [
+"Spegni telecamera",
+"999a2591"
+],
+"cameras.switch_on": [
+"Accendi",
+"0b13607e"
+],
 "cameras.switch_password": [
 "Password dell’interruttore di alimentazione",
 "098e8812"
@@ -8505,6 +8641,22 @@
 "cameras.switch_user": [
 "Utente dell’interruttore di alimentazione",
 "a01f91e0"
+],
+"cameras.switched_off_badge": [
+"Spenta · non registra",
+"e3af847e"
+],
+"cameras.switched_off_tip": [
+"Spenta (qui o da Home Assistant): nessuna registrazione, rilevamento o avviso. La visione dal vivo continua a funzionare.",
+"48476b51"
+],
+"cameras.switched_off_toast": [
+"{name} è spenta: nessuna registrazione, rilevamento o avviso.",
+"dd5ec07d"
+],
+"cameras.switched_on_toast": [
+"{name} è di nuovo accesa: registrazione, rilevamento e avvisi come impostati.",
+"76f83a95"
 ],
 "cameras.test": [
 "Test",
@@ -11171,8 +11323,8 @@
 "67443806"
 ],
 "help.admin_users_accounts_and_what": [
-"Gli account e cosa possono fare. Ognuno ha un <b>ruolo</b>. Un <b>visualizzatore</b> guarda video live, eventi e registrazioni. Un <b>operatore</b> può fare anche le cose di tutti i giorni che gli vengono spuntate: muovere le telecamere PTZ, parlare e registrare clip, inserire e disinserire (e cambiare profilo e mettere in pausa le notifiche), conservare gli eventi e segnarli, e cambiare le impostazioni di rilevamento e avvisi delle sue telecamere. Togli la spunta a ciò che una persona non deve fare. Tre permessi restano disattivati finché non li selezioni: attivare la <b>sirena</b> di una telecamera, <b>riavviare</b> una telecamera ed <b>eliminare gli eventi</b>. Un <b>amministratore</b> può fare tutto, comprese le impostazioni e gli utenti. Visualizzatori e operatori possono essere limitati ad alcune telecamere (nessuna spuntata = tutte); un operatore allora controlla solo quelle e non può inserire, disinserire né cambiare profilo (queste azioni valgono per tutte le telecamere). Creare un operatore, o dargli più permessi, richiede la tua password, e ogni modifica che un operatore fa a una telecamera, e ogni evento che un operatore elimina, viene segnalato agli amministratori. Un <b>codice di accesso</b> permette a un dispositivo di accedere una volta senza digitare la password (un solo uso, 10 minuti). Deve esserci sempre almeno un amministratore.",
-"36d121e1"
+"Gli account e cosa possono fare. Ognuno ha un <b>ruolo</b>. Un <b>visualizzatore</b> guarda video live, eventi e registrazioni. Un <b>operatore</b> può fare anche le cose di tutti i giorni che gli vengono spuntate: muovere le telecamere PTZ, parlare e registrare clip, inserire e disinserire (e cambiare profilo e mettere in pausa le notifiche), conservare gli eventi e segnarli, e cambiare le impostazioni di rilevamento e avvisi delle sue telecamere. Togli la spunta a ciò che una persona non deve fare. Quattro permessi restano disattivati finché non li selezioni: attivare la <b>sirena</b> di una telecamera, <b>riavviare</b> una telecamera, <b>eliminare gli eventi</b> e <b>spegnere una telecamera</b> (allora non registra, non rileva e non avvisa). Un <b>amministratore</b> può fare tutto, comprese le impostazioni e gli utenti. Visualizzatori e operatori possono essere limitati ad alcune telecamere (nessuna spuntata = tutte); un operatore allora controlla solo quelle e non può inserire, disinserire né cambiare profilo (queste azioni valgono per tutte le telecamere). Creare un operatore, o dargli più permessi, richiede la tua password, e ogni modifica che un operatore fa a una telecamera, ogni evento che un operatore elimina e ogni telecamera che un operatore spegne viene segnalato agli amministratori. Un <b>codice di accesso</b> permette a un dispositivo di accedere una volta senza digitare la password (un solo uso, 10 minuti). Deve esserci sempre almeno un amministratore.",
+"96785421"
 ],
 "help.admin_users_title": [
 "Utenti",
@@ -11542,6 +11694,10 @@
 "Primi passi",
 "c050521e"
 ],
+"help.home_assistant_enabled_switch": [
+"Con <b>Lascia che Home Assistant spenga le telecamere</b> attivo (disattivato per impostazione predefinita: chiunque possa pubblicare sul broker potrebbe fermare la registrazione), ogni telecamera riceve anche un interruttore \"Switched on\": spento significa nessuna registrazione, nessun rilevamento di movimento o IA e nessun avviso per quella telecamera (una telecamera a batteria non viene svegliata dal suo movimento), mentre la visione dal vivo continua a funzionare. La telecamera mostra qui \"Spenta\" e si può riaccendere dal suo menu. Per un broker con TLS, inizia l'URL del broker con mqtts:// (porta 8883).",
+"6612beab"
+],
 "help.home_assistant_title": [
 "Home Assistant e MQTT",
 "8946c4d7"
@@ -11657,6 +11813,10 @@
 "help.settings_alerts_browser_and_phone": [
 "<b>Notifiche nel browser e sul telefono</b>: i browser attivano autonomamente le notifiche. Le app per telefono che usano UnifiedPush inviano le notifiche tramite un server push, di solito ntfy; <b>Server push per app per telefono</b> elenca quelli che possono essere utilizzati. ntfy.sh è il server ntfy pubblico; puoi aggiungere l’host del tuo server ntfy (host o host:port) per utilizzarlo. Il protocollo http:// funziona solo con un server nella tua rete locale o su Tailscale.",
 "6bd34896"
+],
+"help.settings_alerts_picture_and_body": [
+"<b>Invia l’immagine con gli avvisi</b> (Limiti e priorità) disattivato, o <b>Immagine negli avvisi</b> su una telecamera: ntfy, Pushover, Telegram ed e-mail ricevono solo testo, e Invia immagine non invia nulla. Il <b>Corpo</b> del webhook può essere un tuo JSON con {list} inseriti.",
+"3647bc4e"
 ],
 "help.settings_alerts_set_each_service": [
 "Configura ogni servizio una volta sola; le telecamere li usano tutti, a meno che nella loro scheda Avvisi non ne selezionino alcuni. Le immagini vengono inviate a <b>ntfy</b>, <b>Pushover</b> e <b>Telegram</b>; un <b>webhook</b> riceve i dati in formato JSON; si può anche far partire Home Assistant o un comando. I due limiti impediscono l’invio di avvisi troppo frequenti (per singola telecamera e per tutte le telecamere); quelli bloccati vengono comunque registrati. Imposta <b>l’indirizzo di questo server</b> in modo che il tuo telefono possa raggiungerlo, così cliccando su una notifica si apre subito la telecamera.",
@@ -13842,6 +14002,22 @@
 "attivo",
 "61342fd0"
 ],
+"live.switch_off": [
+"Spegni...",
+"0eeb3a06"
+],
+"live.switch_on": [
+"Accendi (spenta: non registra)",
+"007591ad"
+],
+"live.switched_off": [
+"Spenta",
+"713fc8bd"
+],
+"live.switched_off_tip": [
+"Spenta: nessuna registrazione, rilevamento o avviso",
+"29096632"
+],
 "live.tap_menu": [
 "Tocca per aprire: {what}...",
 "7d9e0f16"
@@ -15574,17 +15750,17 @@
 "Pubblica gli eventi su un broker di messaggi (per sistemi smart home)",
 "997d7741"
 ],
-"settings.card_mqtt_note": [
-"MQTT segnala ogni evento (non è trattenuto dai limiti degli avvisi) e i problemi di sistema. Le modifiche al broker si applicano dopo il riavvio di AmberSight.",
-"80b4232e"
+"settings.card_mqtt_note_tls": [
+"MQTT segnala ogni evento (non è trattenuto dai limiti degli avvisi) e i problemi di sistema. Per TLS usa mqtts://host:8883: il certificato del broker viene verificato con le autorità note o, per un broker con una propria, con il file della CA. Le modifiche al broker si applicano dopo il riavvio di AmberSight.",
+"a3def2e2"
 ],
 "settings.card_ntfy_gloss": [
 "App per avvisi gratuiti sul telefono, senza bisogno di account",
 "68e96ab2"
 ],
 "settings.card_ntfy_note": [
-"Gli avvisi includono l'immagine dell'evento. Se il tuo server ha disattivato gli allegati, arrivano solo come testo.",
-"eb7278ed"
+"Gli avvisi includono l'immagine dell'evento, a meno che sia disattivata in Limiti e priorità o per la telecamera. Se il tuo server ha disattivato gli allegati, arrivano solo come testo.",
+"c7c9b717"
 ],
 "settings.card_push": [
 "Notifiche per browser e telefono",
@@ -15617,6 +15793,10 @@
 "settings.card_webhook_gloss": [
 "Invia ogni avviso a un indirizzo web come dati",
 "306470ba"
+],
+"settings.card_webhook_note": [
+"Lascia vuoto il corpo per inviare l’evento come JSON. Un corpo tuo deve essere JSON; vengono inseriti: {list}. Metti quelli di testo tra virgolette. Tieni i segreti nell’URL, che resta nascosto.",
+"5578292c"
 ],
 "settings.choose_alerts": [
 "Scegli dove inviare gli avvisi. Configura ciascuno una volta sola; tutte le telecamere li utilizzeranno, a meno che le loro specifiche impostazioni (Telecamere, una telecamera, scheda Avvisi) ne selezionino solo alcuni.",
@@ -15714,6 +15894,10 @@
 "URL del broker",
 "999a6755"
 ],
+"settings.f_camera_switch": [
+"Lascia che Home Assistant spenga le telecamere (chiunque possa pubblicare sul broker può fermare la registrazione)",
+"f1168596"
+],
 "settings.f_chat_id": [
 "ID chat",
 "c6a42344"
@@ -15754,6 +15938,10 @@
 "URL per l'invio delle immagini (JPEG binario)",
 "cfcd3ae5"
 ],
+"settings.f_mqtt_ca_file": [
+"File del certificato CA (facoltativo, solo mqtts://)",
+"d68ae4e4"
+],
 "settings.f_password": [
 "Password",
 "2cc30838"
@@ -15793,6 +15981,10 @@
 "settings.f_user_name": [
 "Nome utente",
 "5a6db215"
+],
+"settings.f_webhook_body": [
+"Corpo (facoltativo)",
+"dabc95f0"
 ],
 "settings.f_webhook_url": [
 "URL del webhook (POST JSON)",
@@ -16277,6 +16469,14 @@
 "settings.search_label": [
 "Ricerca intelligente",
 "d45f6bd6"
+],
+"settings.send_picture": [
+"Invia l’immagine con gli avvisi",
+"ef130499"
+],
+"settings.send_picture_hint": [
+"Disattivato: ntfy, Pushover, Telegram ed e-mail ricevono solo testo, e Invia immagine non invia nulla. Le notifiche push del browser e del telefono la mostrano ancora, caricata da questo server. Ogni telecamera può scegliere (scheda Avvisi).",
+"9a638b13"
 ],
 "settings.send_test": [
 "Invia test",
@@ -17237,6 +17437,14 @@
 "status_page.clock_right": [
 "esatto",
 "78e32de5"
+],
+"status_page.clock_right_zone": [
+"esatto (orari dello stream in ora locale, {zone})",
+"262844e3"
+],
+"status_page.clock_zone_title": [
+"L’orologio della telecamera è esatto (letto via ONVIF); invia gli orari dello stream nella propria ora locale, il che non influisce sulle registrazioni.",
+"c9daacb2"
 ],
 "status_page.clocks_hint": [
 "Orologi delle telecamere: l’ora che ogni telecamera imprime sulla propria immagine. Sincronizza attiva la sincronizzazione oraria (NTP) di ogni telecamera e imposta il suo orologio sull’ora attuale di questo computer.",

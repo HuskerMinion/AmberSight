@@ -216,6 +216,7 @@ fn handle(engine: &Arc<Engine>, stream: TcpStream) -> std::io::Result<()> {
         match parse_uid(&path) {
             Some(uid) => match engine.pushx_motion(uid, peer_ip) {
                 crate::engine::PushOutcome::Motion(name) => info!("pushx: motion from {peer} -> camera '{name}'"),
+                crate::engine::PushOutcome::SwitchedOff(name) => info!("pushx: motion from {peer} -> camera '{name}', switched off: not woken"),
                 crate::engine::PushOutcome::UnknownUid => warn_now_and_then(&format!("pushx: a push from {peer} for a camera uid that is not configured")),
                 crate::engine::PushOutcome::WrongSender(name) => warn_now_and_then(&format!(
                     "pushx: ignored a push for camera '{name}' from {peer}, which is not that camera's address"

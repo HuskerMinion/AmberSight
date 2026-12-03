@@ -2126,7 +2126,9 @@ pub(super) fn process_frame(
             }
         }
     }
-    let shielded = engine.armed_now();
+    // A camera switched off is as if disarmed: no motion, sound or another
+    // camera's trigger starts anything (switched_off.rs).
+    let shielded = engine.armed_now() && !engine.camera_off(&cfg.name);
     let armed = engine.motion_enabled(cfg) && shielded && schedule_active(win, minute_of_day);
     // A loud sound (the camera's sound trigger) counts like motion, inside
     // the same arm window, even with motion detection off for this camera.

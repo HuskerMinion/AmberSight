@@ -3419,8 +3419,8 @@
 "80ce6718"
 ],
 "admin_system.all_operator_rights": [
-"Alle Operator-Rechte, auch die Sirene, Neustarts und das Löschen von Ereignissen",
-"8de8ae89"
+"Alle Operator-Rechte, auch die Sirene, Neustarts, das Löschen von Ereignissen und das Ausschalten von Kameras",
+"1af87792"
 ],
 "admin_system.all_users": [
 "Alle Benutzer",
@@ -3770,13 +3770,17 @@
 "Die Sirene einer Kamera auslösen (aus, wenn du es nicht anhakst; nie über ein Geräte-Token)",
 "fbd636bb"
 ],
+"admin_system.perm_switch_cameras": [
+"Kameras ausschalten (aus, wenn du es nicht anhakst: eine ausgeschaltete Kamera nimmt nichts auf, erkennt nichts und alarmiert nicht, bis sie wieder eingeschaltet wird; Admins werden benachrichtigt; nie mit einem Geräte-Token)",
+"d97e18ec"
+],
 "admin_system.perm_talk": [
 "Über den Lautsprecher einer Kamera sprechen, jetzt einen Clip aufnehmen",
 "7a52991b"
 ],
 "admin_system.perms_default": [
-"Standardmäßig angehakt, außer der Sirene, dem Neustart von Kameras und dem Löschen von Ereignissen. Positionen speichern, andere Einstellungen, Benutzer und Speicher bleiben Admins vorbehalten.",
-"17b95593"
+"Standardmäßig angehakt, außer der Sirene, dem Neustart von Kameras, dem Löschen von Ereignissen und dem Ausschalten von Kameras. Positionen speichern, andere Einstellungen, Benutzer und Speicher bleiben Admins vorbehalten.",
+"0ebe5542"
 ],
 "admin_system.phone_signin": [
 "Telefon-Anmeldung",
@@ -4019,8 +4023,8 @@
 "1c08d4d9"
 ],
 "admin_system.usual_operator_rights": [
-"Die üblichen Operator-Rechte (keine Sirene, keine Neustarts, kein Löschen von Ereignissen)",
-"7cd40e4b"
+"Die üblichen Operator-Rechte (keine Sirene, keine Neustarts, kein Löschen von Ereignissen, kein Ausschalten von Kameras)",
+"8897e005"
 ],
 "admin_system.watch_only": [
 "nur ansehen",
@@ -4506,6 +4510,10 @@
 "eine andere Kamera hatte gerade einen Alarm gesendet (die Pause zwischen Alarmen über alle Kameras)",
 "cf4647ce"
 ],
+"ai_review.reason_switched_off": [
+"{name} war zu der Zeit ausgeschaltet",
+"677ed104"
+],
 "ai_review.reason_visit": [
 "für diesen Besuch bei {name} war schon eine Meldung rausgegangen (eine Meldung pro Besuch)",
 "64f65d09"
@@ -4885,6 +4893,14 @@
 "armstrip.sunrise_sunset_note": [
 "Sonnenaufgang und Sonnenuntergang nutzen für jeden Tag die heutigen Zeiten (sie verschieben sich um ein bis zwei Minuten pro Tag).",
 "a6e0b79f"
+],
+"armstrip.switched_off": [
+"Kamera ist ausgeschaltet",
+"101a85ce"
+],
+"armstrip.switched_off_note": [
+"Diese Kamera ist ausgeschaltet (hier oder über Home Assistant): Bis sie wieder eingeschaltet wird, wird nichts aufgenommen, erkannt oder gesendet. Die Zeiten oben gehen davon aus, dass sie aus bleibt.",
+"2ca937e8"
 ],
 "armstrip.today": [
 "Heute",
@@ -5722,13 +5738,101 @@
 "Sirene nur nachts",
 "bdb1ac0b"
 ],
+"cam_controls.siren_sound": [
+"Sirenenton",
+"a7c9d5e1"
+],
+"cam_controls.siren_sound_hint": [
+"Was die Sirene der Kamera abspielt: ihren eingebauten Ton oder einen eigenen, bis zu {secs} Sekunden. Ein eigener Ton wird vor dem Senden auf volle Lautstärke gebracht.",
+"de382443"
+],
 "cam_controls.siren_while_armed": [
 "Sirene bei scharf",
 "21a79494"
 ],
+"cam_controls.sound_builtin": [
+"Eingebaut",
+"be1d82a5"
+],
+"cam_controls.sound_custom": [
+"Eigener",
+"9525b78e"
+],
+"cam_controls.sound_discard": [
+"Verwerfen",
+"1e706c21"
+],
+"cam_controls.sound_https": [
+"Aufnehmen braucht hier die Seite über HTTPS (oder auf localhost). Du kannst trotzdem eine Tondatei hochladen.",
+"bf915086"
+],
+"cam_controls.sound_no_mic": [
+"Das Mikrofon konnte nicht verwendet werden: {error}",
+"9560888c"
+],
+"cam_controls.sound_none": [
+"Noch kein eigener Ton auf der Kamera.",
+"88ecffe9"
+],
+"cam_controls.sound_read_failed": [
+"Der Sirenenton konnte nicht gelesen werden: {error}",
+"3eba208a"
+],
+"cam_controls.sound_rec_stop": [
+"Stopp ({n} s)",
+"2be88955"
+],
+"cam_controls.sound_record": [
+"Aufnehmen",
+"9f4565ec"
+],
+"cam_controls.sound_recording": [
+"Deine Aufnahme",
+"32b40c6d"
+],
+"cam_controls.sound_send": [
+"An die Kamera senden",
+"4b740283"
+],
+"cam_controls.sound_send_hint": [
+"{name}. Hör es dir zuerst an: Senden ersetzt den eigenen Ton der Kamera und stellt die Sirene darauf um.",
+"e0736769"
+],
+"cam_controls.sound_sending": [
+"Wird gesendet…",
+"967aa5dd"
+],
+"cam_controls.sound_sent": [
+"Sirenenton gesendet",
+"0aa95ff5"
+],
 "cam_controls.sound_siren": [
 "Sirene auslösen, solange scharf",
 "cab2a89c"
+],
+"cam_controls.sound_stored": [
+"Eigener Ton auf der Kamera: {kb} KB.",
+"1d0521e4"
+],
+"cam_controls.sound_to_builtin": [
+"Sirenenton: eingebaut",
+"1f195943"
+],
+"cam_controls.sound_to_custom": [
+"Sirenenton: eigener",
+"e2156400"
+],
+"cam_controls.sound_too_big": [
+"Diese Datei ist zu groß: höchstens 10 MB.",
+"63563b76"
+],
+"cam_controls.sound_unknown": [
+"Die Kamera hat nicht gesagt, welchen sie verwendet.",
+"f7a722d8"
+],
+"cam_controls.sound_upload": [
+"Tondatei hochladen",
+"4c3ec442"
 ],
 "cam_controls.spotlight": [
 "Scheinwerfer",
@@ -7862,6 +7966,22 @@
 "Auswahlfelder",
 "c1912794"
 ],
+"cameras.picture": [
+"Bild in Benachrichtigungen",
+"b9f797ef"
+],
+"cameras.picture_hint": [
+"Nicht gesendet: ntfy, Pushover, Telegram und E-Mail erhalten nur Text, und Bild-Post sendet für diese Kamera nichts.",
+"fa3850b8"
+],
+"cameras.picture_off": [
+"nicht gesendet",
+"cc63a7f4"
+],
+"cameras.picture_on": [
+"gesendet",
+"6261af7f"
+],
 "cameras.plug_address": [
 "Adresse der Steckdose",
 "fe1fe279"
@@ -8498,6 +8618,22 @@
 "Stromschalter",
 "d9f3d991"
 ],
+"cameras.switch_off": [
+"Ausschalten",
+"576c7280"
+],
+"cameras.switch_off_msg": [
+"<b>{name}</b>: keine Aufnahme, keine Bewegungs- oder KI-Erkennung und keine Alarme, bis sie wieder eingeschaltet wird. Die Liveansicht funktioniert weiter (nach einem kurzen Neustart des Streams).",
+"23146e64"
+],
+"cameras.switch_off_title": [
+"Kamera ausschalten",
+"999a2591"
+],
+"cameras.switch_on": [
+"Einschalten",
+"0b13607e"
+],
 "cameras.switch_password": [
 "Passwort des Stromschalters",
 "098e8812"
@@ -8505,6 +8641,22 @@
 "cameras.switch_user": [
 "Benutzer des Stromschalters",
 "a01f91e0"
+],
+"cameras.switched_off_badge": [
+"Ausgeschaltet · keine Aufnahme",
+"e3af847e"
+],
+"cameras.switched_off_tip": [
+"Ausgeschaltet (hier oder über Home Assistant): keine Aufnahme, Erkennung oder Alarme. Die Liveansicht funktioniert weiter.",
+"48476b51"
+],
+"cameras.switched_off_toast": [
+"{name} ist ausgeschaltet: keine Aufnahme, Erkennung oder Alarme.",
+"dd5ec07d"
+],
+"cameras.switched_on_toast": [
+"{name} ist wieder an: Aufnahme, Erkennung und Alarme wie eingestellt.",
+"76f83a95"
 ],
 "cameras.test": [
 "Testen",
@@ -11171,8 +11323,8 @@
 "67443806"
 ],
 "help.admin_users_accounts_and_what": [
-"Konten und was sie dürfen. Jedes hat eine <b>Rolle</b>. Ein <b>Betrachter</b> sieht Live-Video, Ereignisse und Aufnahmen. Ein <b>Operator</b> kann zusätzlich die alltäglichen Dinge, die für ihn angehakt sind: PTZ-Kameras bewegen, sprechen und Clips aufnehmen, scharf und unscharf schalten (und Profile wechseln und Benachrichtigungen pausieren), Ereignisse behalten und markieren und die Erkennungs- und Alarmeinstellungen seiner Kameras ändern. Entferne das Häkchen bei dem, was jemand nicht tun soll. Drei Rechte sind aus, bis du sie anhakst: die <b>Sirene</b> einer Kamera auslösen, eine Kamera <b>neu starten</b> und <b>Ereignisse löschen</b>. Ein <b>Admin</b> kann alles, auch Einstellungen und Benutzer. Betrachter und Operatoren können auf einige Kameras begrenzt werden (keine angehakt = alle); ein Operator steuert dann nur diese und kann nicht scharf oder unscharf schalten oder Profile wechseln (das betrifft jede Kamera). Einen Operator anzulegen oder ihm mehr Rechte zu geben fragt nach deinem eigenen Passwort, und jede Änderung, die ein Operator an einer Kamera macht, und jedes Ereignis, das ein Operator löscht, wird den Admins gemeldet. Ein <b>Anmeldecode</b> lässt ein Gerät sich einmal ohne Passworteingabe anmelden (einmal nutzbar, 10 Minuten). Es muss immer mindestens einen Admin geben.",
-"36d121e1"
+"Konten und was sie dürfen. Jedes hat eine <b>Rolle</b>. Ein <b>Betrachter</b> sieht Live-Video, Ereignisse und Aufnahmen. Ein <b>Operator</b> kann zusätzlich die alltäglichen Dinge, die für ihn angehakt sind: PTZ-Kameras bewegen, sprechen und Clips aufnehmen, scharf und unscharf schalten (und Profile wechseln und Benachrichtigungen pausieren), Ereignisse behalten und markieren und die Erkennungs- und Alarmeinstellungen seiner Kameras ändern. Entferne das Häkchen bei dem, was jemand nicht tun soll. Vier Rechte sind aus, bis du sie anhakst: die <b>Sirene</b> einer Kamera auslösen, eine Kamera <b>neu starten</b>, <b>Ereignisse löschen</b> und <b>eine Kamera ausschalten</b> (sie nimmt dann nichts auf, erkennt nichts und alarmiert nicht). Ein <b>Admin</b> kann alles, auch Einstellungen und Benutzer. Betrachter und Operatoren können auf einige Kameras begrenzt werden (keine angehakt = alle); ein Operator steuert dann nur diese und kann nicht scharf oder unscharf schalten oder Profile wechseln (das betrifft jede Kamera). Einen Operator anzulegen oder ihm mehr Rechte zu geben fragt nach deinem eigenen Passwort, und jede Änderung, die ein Operator an einer Kamera macht, jedes Ereignis, das ein Operator löscht, und jede Kamera, die ein Operator ausschaltet, wird den Admins gemeldet. Ein <b>Anmeldecode</b> lässt ein Gerät sich einmal ohne Passworteingabe anmelden (einmal nutzbar, 10 Minuten). Es muss immer mindestens einen Admin geben.",
+"96785421"
 ],
 "help.admin_users_title": [
 "Benutzer",
@@ -11542,6 +11694,10 @@
 "Erste Schritte",
 "c050521e"
 ],
+"help.home_assistant_enabled_switch": [
+"Ist <b>Home Assistant Kameras ausschalten lassen</b> eingeschaltet (standardmäßig aus: jeder, der an den Broker senden kann, könnte die Aufnahme stoppen), bekommt jede Kamera außerdem einen Schalter „Switched on“: Aus bedeutet keine Aufnahme, keine Bewegungs- oder KI-Erkennung und keine Alarme für diese Kamera (eine Akkukamera wird für ihre Bewegung nicht geweckt), während die Liveansicht weiter funktioniert. Die Kamera zeigt hier „Ausgeschaltet“ und lässt sich über ihr Menü wieder einschalten. Für einen Broker mit TLS beginne die Broker-URL mit mqtts:// (Port 8883).",
+"6612beab"
+],
 "help.home_assistant_title": [
 "Home Assistant und MQTT",
 "8946c4d7"
@@ -11657,6 +11813,10 @@
 "help.settings_alerts_browser_and_phone": [
 "<b>Browser- und Telefon-Push</b>: Browser schalten Benachrichtigungen selbst ein. Telefon-Apps mit UnifiedPush liefern über einen Push-Server, meist ntfy. <b>Push-Server für Telefon-Apps</b> listet die, die sie nutzen dürfen. ntfy.sh ist der öffentliche ntfy-Server. Trage den Host deines eigenen ntfy-Servers ein (Host oder Host:Port), um ihn zu nutzen. Reines http:// funktioniert nur für einen Server im Heimnetz oder in Tailscale.",
 "6bd34896"
+],
+"help.settings_alerts_picture_and_body": [
+"<b>Bild mit Benachrichtigungen senden</b> (Grenzen und Priorität) aus, oder <b>Bild in Benachrichtigungen</b> bei einer Kamera: ntfy, Pushover, Telegram und E-Mail erhalten nur Text, und Bild-Post sendet nichts. Der <b>Text</b> des Webhooks kann eigenes JSON sein, mit {list} eingesetzt.",
+"3647bc4e"
 ],
 "help.settings_alerts_set_each_service": [
 "Richte jeden Dienst einmal ein. Kameras nutzen alle, solange nicht ihr eigener Tab Alarme einige auswählt. Bilder gehen an <b>ntfy</b>, <b>Pushover</b> und <b>Telegram</b>, ein <b>Webhook</b> bekommt JSON, und Home Assistant und ein Befehl können ebenfalls laufen. Die zwei Limits halten zu häufige Alarme zurück (pro Kamera und über alle Kameras). Zurückgehaltene werden trotzdem aufgenommen. Setze <b>die Adresse dieses Servers</b> auf eine, die dein Telefon erreicht, damit ein Tipp auf eine Benachrichtigung die Kamera zu diesem Zeitpunkt öffnet.",
@@ -13842,6 +14002,22 @@
 "an",
 "61342fd0"
 ],
+"live.switch_off": [
+"Ausschalten…",
+"0eeb3a06"
+],
+"live.switch_on": [
+"Einschalten (ausgeschaltet: keine Aufnahme)",
+"007591ad"
+],
+"live.switched_off": [
+"Ausgeschaltet",
+"713fc8bd"
+],
+"live.switched_off_tip": [
+"Ausgeschaltet: keine Aufnahme, Erkennung oder Alarme",
+"29096632"
+],
 "live.tap_menu": [
 "Tippen öffnet: {what}…",
 "7d9e0f16"
@@ -15574,17 +15750,17 @@
 "Ereignisse an einen Message-Broker senden (Smart-Home-Setups)",
 "997d7741"
 ],
-"settings.card_mqtt_note": [
-"MQTT meldet jedes Ereignis (es wird nicht von den Alarmgrenzen zurückgehalten) und Systemprobleme. Änderungen am Broker gelten nach einem Neustart von AmberSight.",
-"80b4232e"
+"settings.card_mqtt_note_tls": [
+"MQTT meldet jedes Ereignis (es wird nicht von den Alarmgrenzen zurückgehalten) und Systemprobleme. Für TLS nutze mqtts://host:8883: Das Zertifikat des Brokers wird gegen die bekannten Zertifizierungsstellen geprüft oder, bei einem Broker mit eigener, gegen die CA-Datei. Änderungen am Broker gelten nach einem Neustart von AmberSight.",
+"a3def2e2"
 ],
 "settings.card_ntfy_gloss": [
 "Kostenlose App für Handy-Alarme, kein Konto nötig",
 "68e96ab2"
 ],
 "settings.card_ntfy_note": [
-"Alarme enthalten das Ereignisbild. Wenn bei deinem Server Anhänge ausgeschaltet sind, kommen sie als Text an.",
-"eb7278ed"
+"Alarme enthalten das Ereignisbild, außer es ist unter Grenzen und Priorität oder für die Kamera ausgeschaltet. Wenn bei deinem Server Anhänge ausgeschaltet sind, kommen sie als Text an.",
+"c7c9b717"
 ],
 "settings.card_push": [
 "Browser- und Handy-Push",
@@ -15617,6 +15793,10 @@
 "settings.card_webhook_gloss": [
 "Jeden Alarm als Daten an eine Webadresse senden",
 "306470ba"
+],
+"settings.card_webhook_note": [
+"Lass den Text leer, um das Ereignis als JSON zu senden. Ein eigener Text muss JSON sein; diese werden eingesetzt: {list}. Setze Textfelder in Anführungszeichen. Geheimnisse gehören in die URL, sie bleibt verborgen.",
+"5578292c"
 ],
 "settings.choose_alerts": [
 "Wähle, wohin Alarme gesendet werden. Richte jeden einmal ein; jede Kamera nutzt alle, außer ihre eigenen Einstellungen (Kameras, eine Kamera, Tab Alarme) wählen einige aus.",
@@ -15714,6 +15894,10 @@
 "Broker-URL",
 "999a6755"
 ],
+"settings.f_camera_switch": [
+"Home Assistant Kameras ausschalten lassen (jeder, der an den Broker senden kann, kann die Aufnahme stoppen)",
+"f1168596"
+],
 "settings.f_chat_id": [
 "Chat-ID",
 "c6a42344"
@@ -15754,6 +15938,10 @@
 "Bild-Post-URL (binäres JPEG)",
 "cfcd3ae5"
 ],
+"settings.f_mqtt_ca_file": [
+"CA-Zertifikatsdatei (optional, nur mqtts://)",
+"d68ae4e4"
+],
 "settings.f_password": [
 "Passwort",
 "2cc30838"
@@ -15793,6 +15981,10 @@
 "settings.f_user_name": [
 "Benutzername",
 "5a6db215"
+],
+"settings.f_webhook_body": [
+"Text (optional)",
+"dabc95f0"
 ],
 "settings.f_webhook_url": [
 "Webhook-URL (JSON-POST)",
@@ -16277,6 +16469,14 @@
 "settings.search_label": [
 "Intelligente Suche",
 "d45f6bd6"
+],
+"settings.send_picture": [
+"Bild mit Benachrichtigungen senden",
+"ef130499"
+],
+"settings.send_picture_hint": [
+"Aus: ntfy, Pushover, Telegram und E-Mail erhalten nur Text, und Bild-Post sendet nichts. Browser- und Telefon-Push zeigen es weiter, von diesem Server geladen. Eine Kamera kann selbst wählen (Reiter Benachrichtigungen).",
+"9a638b13"
 ],
 "settings.send_test": [
 "Test senden",
@@ -17237,6 +17437,14 @@
 "status_page.clock_right": [
 "richtig",
 "78e32de5"
+],
+"status_page.clock_right_zone": [
+"richtig (Stream-Zeiten in Ortszeit, {zone})",
+"262844e3"
+],
+"status_page.clock_zone_title": [
+"Die Uhr der Kamera geht richtig (über ONVIF gelesen); sie sendet ihre Stream-Zeiten in ihrer eigenen Ortszeit, was die Aufnahmen nicht beeinflusst.",
+"c9daacb2"
 ],
 "status_page.clocks_hint": [
 "Kamerauhren: die Zeit, die jede Kamera in ihr Bild einblendet. Sync schaltet die eigene Zeitsynchronisierung (NTP) jeder Kamera ein und stellt ihre Uhr auf die aktuelle Zeit dieses Computers.",

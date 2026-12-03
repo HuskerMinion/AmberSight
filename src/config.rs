@@ -116,11 +116,16 @@ pub struct OperatorPerms {
     /// Off unless an admin turns it on (keeping an event does not stop it).
     #[serde(default = "no")]
     pub delete_events: bool,
+    /// Switch a camera they may see off (no recording, detection or alerts)
+    /// and on again. Off unless an admin turns it on: an operator switching a
+    /// camera off stops its recording (admins are told).
+    #[serde(default = "no")]
+    pub switch_cameras: bool,
 }
 
 impl Default for OperatorPerms {
     fn default() -> Self {
-        OperatorPerms { ptz: true, talk_clip: true, arm: true, events: true, camera_detection: true, lights: true, siren: false, reboot: false, delete_events: false }
+        OperatorPerms { ptz: true, talk_clip: true, arm: true, events: true, camera_detection: true, lights: true, siren: false, reboot: false, delete_events: false, switch_cameras: false }
     }
 }
 
@@ -146,8 +151,8 @@ pub fn account_warnings(text: &str) -> Vec<String> {
             Some(r) => out.push(format!("account {name} has role = \"{r}\", which is not one: it is a viewer (the role can be \"operator\")")),
         }
         if let Some(p) = u.get("perms").and_then(|x| x.as_table()) {
-            for k in p.keys().filter(|k| !matches!(k.as_str(), "ptz" | "talk_clip" | "arm" | "events" | "camera_detection" | "lights" | "siren" | "reboot" | "delete_events")) {
-                out.push(format!("account {name}: \"{k}\" in perms is not a right (ptz, talk_clip, arm, events, camera_detection, lights, siren, reboot, delete_events); it does nothing"));
+            for k in p.keys().filter(|k| !matches!(k.as_str(), "ptz" | "talk_clip" | "arm" | "events" | "camera_detection" | "lights" | "siren" | "reboot" | "delete_events" | "switch_cameras")) {
+                out.push(format!("account {name}: \"{k}\" in perms is not a right (ptz, talk_clip, arm, events, camera_detection, lights, siren, reboot, delete_events, switch_cameras); it does nothing"));
             }
         }
     }
@@ -814,6 +819,10 @@ pub struct CameraConfig {
     /// "urgent"); unset = [alerts].priority.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub alert_priority: Option<String>,
+    /// Send the event picture with this camera's alerts; unset = [alerts]
+    /// alert_picture.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alert_picture: Option<bool>,
     /// Overrides [ai].min_score for this camera.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[serde(serialize_with = "ser_opt_f32")]
@@ -1739,6 +1748,17 @@ pub struct AlertConfig {
     /// POSTed a JSON event payload when a motion clip is finalized.
     #[serde(default)]
     pub webhook_url: Option<String>,
+    /// The webhook's body instead of the event JSON: sent as written, with
+    /// {id} {camera} {event} {time} {score} {clip} {thumb} filled in (each
+    /// escaped as JSON string text). Must be JSON once filled in. Unset =
+    /// the event JSON.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub webhook_body: Option<String>,
+    /// Send the event picture with alerts (ntfy, Pushover, email, Telegram,
+    /// image post). Off: no picture leaves the server with an alert. None =
+    /// on; a camera's own `alert_picture` wins.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alert_picture: Option<bool>,
     /// Telegram bot alert (classic NVR "Alerts" equivalent). Both required to enable.
     #[serde(default)]
     pub telegram_bot_token: Option<String>,
@@ -1787,9 +1807,14 @@ pub struct AlertConfig {
     /// Default notification priority: "low", "normal", "high" or "urgent".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub priority: Option<String>,
-    /// MQTT broker, e.g. "mqtt://user:pass@host:1883".
+    /// MQTT broker, e.g. "mqtt://user:pass@host:1883", or with TLS
+    /// "mqtts://user:pass@host:8883" (the broker's certificate is checked).
     #[serde(default)]
     pub mqtt_url: Option<String>,
+    /// For an mqtts:// broker with its own certificate authority: a PEM file
+    /// of that authority, trusted instead of the well-known ones.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mqtt_ca_file: Option<String>,
     /// Topic prefix (default "ambersight").
     #[serde(default)]
     pub mqtt_prefix: Option<String>,
@@ -1801,6 +1826,12 @@ pub struct AlertConfig {
     /// sound them.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub mqtt_siren: bool,
+    /// Also let Home Assistant switch cameras off and on (MQTT discovery's
+    /// switch and `<prefix>/<camera>/enabled/set`). Off by default: anyone who
+    /// can publish to the broker could stop a camera recording. The state
+    /// `<prefix>/<camera>/enabled` is published either way.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub mqtt_camera_switch: bool,
     /// Email alerts over SMTP; needs smtp_host, smtp_from and email_to.
     #[serde(default)]
     pub smtp_host: Option<String>,
@@ -1967,6 +1998,16 @@ impl AlertConfig {
 
     pub fn system_alerts_on(&self) -> bool {
         self.system_alerts != Some(false)
+    }
+    /// Whether an alert of this camera (None: no camera) sends its picture to
+    /// the services: the camera's own setting, else [alerts] alert_picture.
+    pub fn picture_for(&self, cam: Option<&CameraConfig>) -> bool {
+        cam.and_then(|c| c.alert_picture).unwrap_or(self.alert_picture != Some(false))
+    }
+    /// The webhook body template in use: None when unset, blank or not valid
+    /// (then the event JSON goes out, as without one).
+    pub fn webhook_template(&self) -> Option<&str> {
+        self.webhook_body.as_deref().filter(|b| !b.trim().is_empty() && crate::engine::notify::check_webhook_body(b).is_ok())
     }
     pub fn system_alert_secs(&self) -> i64 {
         self.system_alert_minutes.unwrap_or(5).clamp(1, 24 * 60) as i64 * 60
@@ -2733,6 +2774,12 @@ impl Config {
         // leaves it out until it exists (or another is chosen).
         if let Err(e) = cfg.presence.validate(&cfg.automation) {
             tracing::warn!("presence: {e}; it is ignored until then");
+        }
+        // A webhook body that is not JSON once filled in is kept as written,
+        // but the event JSON goes out until it is fixed (recording never
+        // stops for it; saving alert settings asks for it to be fixed).
+        if let Some(Err(e)) = cfg.alerts.webhook_body.as_deref().filter(|b| !b.trim().is_empty()).map(crate::engine::notify::check_webhook_body) {
+            tracing::warn!("{path}: alerts.webhook_body {e}; the webhook sends the event JSON until it is fixed");
         }
         Ok(cfg)
     }

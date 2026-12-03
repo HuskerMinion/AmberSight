@@ -3419,8 +3419,8 @@
 "80ce6718"
 ],
 "admin_system.all_operator_rights": [
-"Todos os direitos de operador, inclusive o da sirene, o de reiniciar e o de excluir eventos",
-"8de8ae89"
+"Todos os direitos de operador, inclusive o da sirene, o de reiniciar, o de excluir eventos e o de desligar câmeras",
+"1af87792"
 ],
 "admin_system.all_users": [
 "Todos os usuários",
@@ -3770,13 +3770,17 @@
 "Acionar a sirene de uma câmera (desativado, a menos que você marque; nunca por um token de dispositivo)",
 "fbd636bb"
 ],
+"admin_system.perm_switch_cameras": [
+"Desligar câmeras (desativado, a menos que você marque: uma câmera desligada não grava, não detecta e não alerta até ser ligada de novo; os administradores são avisados; nunca por um token de dispositivo)",
+"d97e18ec"
+],
 "admin_system.perm_talk": [
 "Falar pelo alto-falante de uma câmera, gravar um clipe agora",
 "7a52991b"
 ],
 "admin_system.perms_default": [
-"Marcado por padrão, exceto a sirene, reiniciar câmeras e excluir eventos. Salvar posições, outras configurações, usuários e armazenamento ficam com os administradores.",
-"17b95593"
+"Marcado por padrão, exceto a sirene, reiniciar câmeras, excluir eventos e desligar câmeras. Salvar posições, outras configurações, usuários e armazenamento ficam com os administradores.",
+"0ebe5542"
 ],
 "admin_system.phone_signin": [
 "Acesso pelo celular",
@@ -4019,8 +4023,8 @@
 "1c08d4d9"
 ],
 "admin_system.usual_operator_rights": [
-"Os direitos usuais do operador (sem sirene, sem reiniciar, sem excluir eventos)",
-"7cd40e4b"
+"Os direitos usuais do operador (sem sirene, sem reiniciar, sem excluir eventos, sem desligar câmeras)",
+"8897e005"
 ],
 "admin_system.watch_only": [
 "apenas visualização",
@@ -4506,6 +4510,10 @@
 "outra câmera acabou de enviar um alerta (o intervalo entre alertas de todas as câmeras)",
 "cf4647ce"
 ],
+"ai_review.reason_switched_off": [
+"{name} estava desligada no momento",
+"677ed104"
+],
 "ai_review.reason_visit": [
 "um alerta já tinha sido enviado para esta visita a {name} (um alerta por visita)",
 "64f65d09"
@@ -4885,6 +4893,14 @@
 "armstrip.sunrise_sunset_note": [
 "O nascer e o pôr do sol usam os horários de hoje para todos os dias (eles variam um minuto ou dois por dia).",
 "a6e0b79f"
+],
+"armstrip.switched_off": [
+"a câmera está desligada",
+"101a85ce"
+],
+"armstrip.switched_off_note": [
+"Esta câmera está desligada (aqui ou pelo Home Assistant): nada é gravado, detectado ou enviado até que ela seja ligada de novo. Os horários acima supõem que ela continue desligada.",
+"2ca937e8"
 ],
 "armstrip.today": [
 "Hoje",
@@ -5722,13 +5738,101 @@
 "Sirene só à noite",
 "bdb1ac0b"
 ],
+"cam_controls.siren_sound": [
+"Som da sirene",
+"a7c9d5e1"
+],
+"cam_controls.siren_sound_hint": [
+"O que a sirene da câmera toca: o som embutido ou um seu, de até {secs} segundos. Um som seu é levado ao volume máximo antes de ser enviado.",
+"de382443"
+],
 "cam_controls.siren_while_armed": [
 "sirene enquanto armado",
 "21a79494"
 ],
+"cam_controls.sound_builtin": [
+"Embutido",
+"be1d82a5"
+],
+"cam_controls.sound_custom": [
+"Personalizado",
+"9525b78e"
+],
+"cam_controls.sound_discard": [
+"Descartar",
+"1e706c21"
+],
+"cam_controls.sound_https": [
+"Gravar aqui exige a página por HTTPS (ou em localhost). Você ainda pode enviar um arquivo de som.",
+"bf915086"
+],
+"cam_controls.sound_no_mic": [
+"Não foi possível usar o microfone: {error}",
+"9560888c"
+],
+"cam_controls.sound_none": [
+"Ainda não há som personalizado na câmera.",
+"88ecffe9"
+],
+"cam_controls.sound_read_failed": [
+"Não foi possível ler o som da sirene: {error}",
+"3eba208a"
+],
+"cam_controls.sound_rec_stop": [
+"Parar ({n} s)",
+"2be88955"
+],
+"cam_controls.sound_record": [
+"Gravar",
+"9f4565ec"
+],
+"cam_controls.sound_recording": [
+"Sua gravação",
+"32b40c6d"
+],
+"cam_controls.sound_send": [
+"Enviar para a câmera",
+"4b740283"
+],
+"cam_controls.sound_send_hint": [
+"{name}. Ouça antes: enviar substitui o som personalizado da câmera e passa a sirene para ele.",
+"e0736769"
+],
+"cam_controls.sound_sending": [
+"Enviando…",
+"967aa5dd"
+],
+"cam_controls.sound_sent": [
+"Som da sirene enviado",
+"0aa95ff5"
+],
 "cam_controls.sound_siren": [
 "Tocar a sirene enquanto armado",
 "cab2a89c"
+],
+"cam_controls.sound_stored": [
+"Som personalizado na câmera: {kb} KB.",
+"1d0521e4"
+],
+"cam_controls.sound_to_builtin": [
+"Som da sirene: embutido",
+"1f195943"
+],
+"cam_controls.sound_to_custom": [
+"Som da sirene: personalizado",
+"e2156400"
+],
+"cam_controls.sound_too_big": [
+"Esse arquivo é grande demais: no máximo 10 MB.",
+"63563b76"
+],
+"cam_controls.sound_unknown": [
+"A câmera não informou qual usa.",
+"f7a722d8"
+],
+"cam_controls.sound_upload": [
+"Enviar um arquivo de som",
+"4c3ec442"
 ],
 "cam_controls.spotlight": [
 "Holofote",
@@ -7862,6 +7966,22 @@
 "Seletores",
 "c1912794"
 ],
+"cameras.picture": [
+"Imagem nos alertas",
+"b9f797ef"
+],
+"cameras.picture_hint": [
+"Não enviada: ntfy, Pushover, Telegram e e-mail recebem só texto, e Envio de imagem não envia nada para esta câmera.",
+"fa3850b8"
+],
+"cameras.picture_off": [
+"não enviada",
+"cc63a7f4"
+],
+"cameras.picture_on": [
+"enviada",
+"6261af7f"
+],
 "cameras.plug_address": [
 "Endereço do plug",
 "fe1fe279"
@@ -8498,6 +8618,22 @@
 "Controle de energia",
 "d9f3d991"
 ],
+"cameras.switch_off": [
+"Desligar",
+"576c7280"
+],
+"cameras.switch_off_msg": [
+"<b>{name}</b>: sem gravação, sem detecção de movimento ou de IA e sem alertas até ser ligada de novo. A visualização ao vivo continua funcionando (após um breve reinício do stream).",
+"23146e64"
+],
+"cameras.switch_off_title": [
+"Desligar câmera",
+"999a2591"
+],
+"cameras.switch_on": [
+"Ligar",
+"0b13607e"
+],
 "cameras.switch_password": [
 "Senha do controle de energia",
 "098e8812"
@@ -8505,6 +8641,22 @@
 "cameras.switch_user": [
 "Usuário do controle de energia",
 "a01f91e0"
+],
+"cameras.switched_off_badge": [
+"Desligada · sem gravar",
+"e3af847e"
+],
+"cameras.switched_off_tip": [
+"Desligada (aqui ou pelo Home Assistant): sem gravação, detecção ou alertas. A visualização ao vivo continua funcionando.",
+"48476b51"
+],
+"cameras.switched_off_toast": [
+"{name} está desligada: sem gravação, detecção ou alertas.",
+"dd5ec07d"
+],
+"cameras.switched_on_toast": [
+"{name} está ligada de novo: gravação, detecção e alertas conforme configurado.",
+"76f83a95"
 ],
 "cameras.test": [
 "Testar",
@@ -11171,8 +11323,8 @@
 "67443806"
 ],
 "help.admin_users_accounts_and_what": [
-"Contas e o que cada uma pode fazer. Cada uma tem uma <b>função</b>. Um <b>visualizador</b> assiste a vídeo ao vivo, eventos e gravações. Um <b>operador</b> também pode realizar as ações permitidas: mover câmeras PTZ, falar e gravar clipes, armar e desarmar (além de trocar de perfil e pausar notificações), manter eventos e marcá-los, e alterar as configurações de detecção e alerta das câmeras. Desmarque o que não se deseja permitir. Três permissões ficam desativadas até que você as marque: acionar a <b>sirene</b> de uma câmera, <b>reiniciar</b> uma câmera e <b>excluir eventos</b>. Um <b>administrador</b> pode fazer tudo, inclusive as configurações e os usuários. Visualizadores e operadores podem ter acesso limitado a algumas câmeras (nenhuma marcada = todas); nesse caso, o operador controla apenas essas e não pode armar, desarmar ou trocar de perfil (isso afeta todas as câmeras). Para criar um operador ou dar mais permissões, é preciso informar sua própria senha; além disso, toda alteração feita por um operador nas câmeras, e todo evento que um operador exclui, é reportado aos administradores. Um <b>código de entrada</b> permite que um dispositivo entre uma única vez sem precisar digitar a senha (uso único, válido por 10 minutos). Deve haver sempre pelo menos um administrador.",
-"36d121e1"
+"Contas e o que cada uma pode fazer. Cada uma tem uma <b>função</b>. Um <b>visualizador</b> assiste a vídeo ao vivo, eventos e gravações. Um <b>operador</b> também pode realizar as ações permitidas: mover câmeras PTZ, falar e gravar clipes, armar e desarmar (além de trocar de perfil e pausar notificações), manter eventos e marcá-los, e alterar as configurações de detecção e alerta das câmeras. Desmarque o que não se deseja permitir. Quatro permissões ficam desativadas até que você as marque: acionar a <b>sirene</b> de uma câmera, <b>reiniciar</b> uma câmera, <b>excluir eventos</b> e <b>desligar uma câmera</b> (ela então não grava, não detecta e não alerta). Um <b>administrador</b> pode fazer tudo, inclusive as configurações e os usuários. Visualizadores e operadores podem ter acesso limitado a algumas câmeras (nenhuma marcada = todas); nesse caso, o operador controla apenas essas e não pode armar, desarmar ou trocar de perfil (isso afeta todas as câmeras). Para criar um operador ou dar mais permissões, é preciso informar sua própria senha; além disso, toda alteração feita por um operador nas câmeras, todo evento que um operador exclui e toda câmera que um operador desliga é reportado aos administradores. Um <b>código de entrada</b> permite que um dispositivo entre uma única vez sem precisar digitar a senha (uso único, válido por 10 minutos). Deve haver sempre pelo menos um administrador.",
+"96785421"
 ],
 "help.admin_users_title": [
 "Usuários",
@@ -11542,6 +11694,10 @@
 "Primeiros passos",
 "c050521e"
 ],
+"help.home_assistant_enabled_switch": [
+"Com <b>Permite que o Home Assistant desligue câmeras</b> ativado (desativado por padrão: qualquer um que consiga publicar no broker poderia parar a gravação), cada câmera também ganha um interruptor \"Switched on\": desligado significa sem gravação, sem detecção de movimento ou de IA e sem alertas para essa câmera (uma câmera a bateria não é acordada pelo seu movimento), enquanto a visualização ao vivo continua funcionando. A câmera mostra \"Desligada\" aqui e pode ser ligada pelo seu menu. Para um broker com TLS, comece a URL do broker com mqtts:// (porta 8883).",
+"6612beab"
+],
 "help.home_assistant_title": [
 "Home Assistant e MQTT",
 "8946c4d7"
@@ -11657,6 +11813,10 @@
 "help.settings_alerts_browser_and_phone": [
 "<b>Notificações no navegador e no celular</b>: os navegadores ativam as notificações por conta própria. Os apps para celular que usam UnifiedPush enviam notificações por meio de um servidor de push, geralmente o ntfy; <b>Servidores de push para apps de celular</b> lista os servidores que podem ser usados. O ntfy.sh é o servidor público do ntfy; você pode adicionar o host do seu próprio servidor ntfy (host ou host:porta) para usá-lo. O protocolo http:// funciona apenas para servidores na rede local ou no Tailscale.",
 "6bd34896"
+],
+"help.settings_alerts_picture_and_body": [
+"<b>Enviar a imagem com os alertas</b> (Limites e prioridade) desligado, ou <b>Imagem nos alertas</b> em uma câmera: ntfy, Pushover, Telegram e e-mail recebem só texto, e Envio de imagem não envia nada. O <b>Corpo</b> do webhook pode ser seu próprio JSON com {list} preenchidos.",
+"3647bc4e"
 ],
 "help.settings_alerts_set_each_service": [
 "Configure cada serviço uma vez; as câmeras usam todos eles, a menos que a aba Alertas da própria câmera escolha alguns. As imagens são enviadas para <b>ntfy</b>, <b>Pushover</b> e <b>Telegram</b>; um <b>webhook</b> recebe dados em formato JSON; também é possível usar o Home Assistant ou um comando. Os dois limites seguram alertas que chegam com frequência demais (por câmera e em todas as câmeras); os alertas segurados ainda são gravados. Defina o <b>endereço deste servidor</b> como um que seu celular consiga acessar, para que ao tocar numa notificação a câmera seja aberta na hora.",
@@ -13842,6 +14002,22 @@
 "ativado",
 "61342fd0"
 ],
+"live.switch_off": [
+"Desligar...",
+"0eeb3a06"
+],
+"live.switch_on": [
+"Ligar (desligada: sem gravar)",
+"007591ad"
+],
+"live.switched_off": [
+"Desligada",
+"713fc8bd"
+],
+"live.switched_off_tip": [
+"Desligada: sem gravação, detecção ou alertas",
+"29096632"
+],
 "live.tap_menu": [
 "Toque para abrir: {what}...",
 "7d9e0f16"
@@ -15574,17 +15750,17 @@
 "Publica eventos em um broker de mensagens (para configurações de casa inteligente).",
 "997d7741"
 ],
-"settings.card_mqtt_note": [
-"O MQTT reporta todo evento (sem limitação de quantidade de alertas) e também problemas do sistema. As alterações no broker entram em vigor após a reinicialização do AmberSight.",
-"80b4232e"
+"settings.card_mqtt_note_tls": [
+"O MQTT reporta todo evento (sem limitação de quantidade de alertas) e também problemas do sistema. Para TLS use mqtts://host:8883: o certificado do broker é verificado com as autoridades conhecidas ou, para um broker com a sua própria, com o arquivo da CA. As alterações no broker entram em vigor após a reinicialização do AmberSight.",
+"a3def2e2"
 ],
 "settings.card_ntfy_gloss": [
 "Aplicativo gratuito para alertas no celular, sem necessidade de conta",
 "68e96ab2"
 ],
 "settings.card_ntfy_note": [
-"Os alertas incluem a imagem do evento. Se o seu servidor tiver anexos desativados, elas chegarão apenas como texto.",
-"eb7278ed"
+"Os alertas incluem a imagem do evento, a menos que ela esteja desligada em Limites e prioridade ou para a câmera. Se o seu servidor tiver anexos desativados, elas chegarão apenas como texto.",
+"c7c9b717"
 ],
 "settings.card_push": [
 "Push no navegador e no celular",
@@ -15617,6 +15793,10 @@
 "settings.card_webhook_gloss": [
 "Envia cada alerta para um endereço da web como dados.",
 "306470ba"
+],
+"settings.card_webhook_note": [
+"Deixe o corpo vazio para enviar o evento como JSON. Um corpo próprio precisa ser JSON; estes são preenchidos: {list}. Coloque os de texto entre aspas. Guarde segredos na URL, que fica oculta.",
+"5578292c"
 ],
 "settings.choose_alerts": [
 "Escolha para onde os alertas são enviados. Configure cada um uma vez; todas as câmeras usam todos eles, a menos que as configurações próprias de uma câmera (Câmeras, uma câmera, aba Alertas) escolham só alguns.",
@@ -15714,6 +15894,10 @@
 "URL do broker",
 "999a6755"
 ],
+"settings.f_camera_switch": [
+"Permite que o Home Assistant desligue câmeras (qualquer um que consiga publicar no broker pode parar a gravação)",
+"f1168596"
+],
 "settings.f_chat_id": [
 "ID do chat",
 "c6a42344"
@@ -15754,6 +15938,10 @@
 "URL de envio da imagem (JPEG binário)",
 "cfcd3ae5"
 ],
+"settings.f_mqtt_ca_file": [
+"Arquivo do certificado da CA (opcional, só mqtts://)",
+"d68ae4e4"
+],
 "settings.f_password": [
 "Senha",
 "2cc30838"
@@ -15793,6 +15981,10 @@
 "settings.f_user_name": [
 "Nome de usuário",
 "5a6db215"
+],
+"settings.f_webhook_body": [
+"Corpo (opcional)",
+"dabc95f0"
 ],
 "settings.f_webhook_url": [
 "URL do webhook (POST JSON)",
@@ -16277,6 +16469,14 @@
 "settings.search_label": [
 "Pesquisa inteligente",
 "d45f6bd6"
+],
+"settings.send_picture": [
+"Enviar a imagem com os alertas",
+"ef130499"
+],
+"settings.send_picture_hint": [
+"Desligado: ntfy, Pushover, Telegram e e-mail recebem só texto, e Envio de imagem não envia nada. As notificações push do navegador e do celular ainda a mostram, carregada deste servidor. Cada câmera pode escolher (aba Alertas).",
+"9a638b13"
 ],
 "settings.send_test": [
 "Enviar teste",
@@ -17237,6 +17437,14 @@
 "status_page.clock_right": [
 "certo",
 "78e32de5"
+],
+"status_page.clock_right_zone": [
+"certo (horários do stream no horário local, {zone})",
+"262844e3"
+],
+"status_page.clock_zone_title": [
+"O relógio da câmera está certo (lido via ONVIF); ela envia os horários do stream no próprio horário local, o que não afeta as gravações.",
+"c9daacb2"
 ],
 "status_page.clocks_hint": [
 "Os relógios das câmeras: o horário que cada câmera registra nas imagens. A sincronização ativa a sincronização de horário de cada câmera (NTP) e ajusta seu relógio ao horário atual deste computador.",

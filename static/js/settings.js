@@ -334,6 +334,7 @@ function rulesPane(el) {
         t('settings.arm_delay_expl', '0 = starts at once. Held-back alerts are still recorded as events and still sent over MQTT; the next alert that goes out says how many were held back.')) +
       '<div class="sec">' + t('settings.all_picture_notifications', 'All picture notifications') + '</div>' +
       selectHtml(t('settings.default_priority', 'Default priority'), 'stPrio', [['low', t('settings.prio_low', 'Low (quiet)')], ['normal', t('settings.prio_normal', 'Normal')], ['high', t('settings.prio_high', 'High (through Do Not Disturb on most phones)')], ['urgent', t('settings.prio_urgent', 'Urgent (Pushover repeats until acknowledged)')]], a.priority || 'normal') +
+      sw('stPic', t('settings.send_picture', 'Send the picture with alerts'), t('settings.send_picture_hint', 'Off: ntfy, Pushover, Telegram and email get text only, and Image post sends nothing. Browser and phone push still show it, loaded from this server. A camera can choose for itself (Alerts tab).'), a.alert_picture !== false) +
       '<div class="sec">' + t('settings.system_problems', 'System problems') + '</div>' +
       sw('stSysOn', t('settings.alert_when_wrong', 'Alert when something is wrong'), t('settings.system_alert_desc', 'A camera offline, a camera online but no recordings being written, a drive nearly full or unreadable. Sent once to your services (no picture), and again when it is resolved. Security warnings (a new device signing in, wrong codes, a recovery code used and the like) still go out when this is off.'), a.system_alerts !== false) +
       num(t('settings.alert_after_problem', 'Alert after the problem has lasted'), 'stSysMin', a.system_alert_minutes || 5, 'min="1" max="1440"', t('settings.unit_minutes', 'minutes')) +
@@ -341,7 +342,7 @@ function rulesPane(el) {
       more(t('settings.more_settings', 'More settings'), inp(t('settings.server_address_open_links', "This server's address for \"open\" links"), 'stLink', a.link_url || '', 'placeholder="' + esc(location.origin) + '"',
         t('settings.link_hint', 'Tapping a notification opens that camera at the moment of the alert. Use an address your phone can reach (home network or Tailscale). Leave empty to use the address you are using now.')) +
         '<div class="hint">' + t('settings.mqtt_problem_sensor', 'MQTT gets a Problem sensor for system problems.') + '</div>'); },
-    live: { stSysOn: (on) => ({ alerts: { system_alerts: on ? null : false } }) },
+    live: { stSysOn: (on) => ({ alerts: { system_alerts: on ? null : false } }), stPic: (on) => ({ alerts: { alert_picture: on ? null : false } }) },
     body: (el) => ({ alerts: {
       link_url: rd(el, 'stLink').trim() || null, priority: rd(el, 'stPrio') || 'normal',
       min_interval: Math.max(0, parseInt(rd(el, 'stMinInt'), 10) || 0), group_interval: Math.max(0, parseInt(rd(el, 'stGrpInt'), 10) || 0),
@@ -379,7 +380,7 @@ const CARDS = [
     sum: (a) => t('settings.sum_chat', 'Chat {id}', { id: a.telegram_chat_id }) },
   { id: 'ntfy', label: 'ntfy', ch: 'ntfy', test: /ntfy/i, grp: 'apps', gloss: t('settings.card_ntfy_gloss', 'Free phone alerts app, no account needed'),
     fields: [['ntfy_url', t('settings.f_topic_url', 'Topic URL (ntfy.sh or your own server)'), '', 'placeholder="https://ntfy.example.com/cameras"'], ['ntfy_token', t('settings.f_access_token', 'Access token (only for protected topics)'), 'secret']],
-    note: t('settings.card_ntfy_note', 'Alerts include the event picture. If your server has attachments turned off, they arrive as text.'),
+    note: t('settings.card_ntfy_note', 'Alerts include the event picture unless it is turned off in Limits &amp; priority or for the camera. If your server has attachments turned off, they arrive as text.'),
     sum: (a) => a.ntfy_url },
   { id: 'pushover', label: 'Pushover', ch: 'pushover', test: /pushover/i, grp: 'apps', gloss: t('settings.card_pushover_gloss', 'Paid phone alerts app that can repeat until you answer'),
     fields: [['pushover_token', t('settings.f_app_token', 'Application token'), 'secret'], ['pushover_user', t('settings.f_user_key', 'User or group key')], ['pushover_device', t('settings.f_device', 'Device (blank = all your devices)')], ['pushover_sound', t('settings.f_sound', 'Sound (blank = your default)'), '', 'placeholder="' + t('settings.ph_siren', 'e.g. siren') + '"']],
@@ -389,7 +390,10 @@ const CARDS = [
       ['smtp_user', t('settings.f_user_name', 'User name')], ['smtp_password', t('settings.f_password', 'Password'), 'secret'], ['smtp_from', t('settings.f_from_address', 'From address')], ['email_to', t('settings.f_send_to', 'Send to (comma separated)'), 'list']],
     sum: (a) => t('settings.sum_email', '{to} via {host}', { to: (a.email_to || []).join(', '), host: a.smtp_host }) },
   { id: 'webhook', label: t('settings.card_webhook', 'Webhook'), ch: 'webhook', test: /webhook/i, grp: 'adv', gloss: t('settings.card_webhook_gloss', 'Send each alert to a web address as data'),
-    fields: [['webhook_url', t('settings.f_webhook_url', 'Webhook URL (JSON POST)'), 'secret']], sum: (a) => (a.webhook_url ? t('settings.sum_set', 'set') : '') },
+    fields: [['webhook_url', t('settings.f_webhook_url', 'Webhook URL (JSON POST)'), 'secret'],
+      ['webhook_body', t('settings.f_webhook_body', 'Body (optional)'), 'text', 'placeholder="' + esc('{"msgtype":"markdown","markdown":{"content":"**{camera}**: {event} at {time}"}}') + '"']],
+    note: t('settings.card_webhook_note', 'Leave the body empty to send the event as JSON. Your own body must be JSON; these are filled in: {list}. Put text ones inside quotes. Keep secrets in the URL, which stays hidden.', { list: '{id} {camera} {event} {time} {score} {clip} {thumb}' }),
+    sum: (a) => (a.webhook_url ? t('settings.sum_set', 'set') : '') },
   { id: 'home_assistant', label: 'Home Assistant', ch: 'home_assistant', grp: 'apps', gloss: t('settings.card_ha_gloss', 'Lets your smart home react to events'),
     fields: [['ha_url', t('settings.f_ha_url', 'Home Assistant URL')], ['ha_token', t('settings.f_ha_token', 'Long-lived access token'), 'secret'], ['ha_entity', t('settings.f_entity', 'Entity')]],
     note: t('settings.card_ha_note', 'Called on every event. Not part of the test: it has no system-problem message.'), sum: (a) => a.ha_entity ? t('settings.sum_ha', '{entity} at {url}', { entity: a.ha_entity, url: a.ha_url }) : a.ha_url },
@@ -398,14 +402,15 @@ const CARDS = [
   { id: 'action', label: t('settings.card_action', 'Action command'), ch: 'action', grp: 'adv', gloss: t('settings.card_action_gloss', 'Run a program of yours on every event'),
     fields: [['action_command', t('settings.f_command', "Command (argv, '{image}' '{clip}' macros)")]], note: t('settings.card_action_note', 'Runs a program on every event; no shell is used. Events only, so there is no test.'), sum: (a) => a.action_command },
   { id: 'mqtt', label: 'MQTT', ch: 'mqtt', grp: 'adv', gloss: t('settings.card_mqtt_gloss', 'Publish events to a message broker (smart-home setups)'),
-    fields: [['mqtt_url', t('settings.f_broker_url', 'Broker URL'), 'secret', 'placeholder="mqtt://user:pass@host:1883"'], ['mqtt_prefix', t('settings.f_topic_prefix', 'Topic prefix'), '', 'placeholder="ambersight"'], ['mqtt_discovery', t('settings.f_discovery', 'Publish Home Assistant discovery messages'), 'bool'], ['mqtt_siren', t('settings.f_siren', 'Offer camera sirens to Home Assistant (anyone who can publish to the broker can sound them)'), 'bool']],
-    note: t('settings.card_mqtt_note', 'MQTT reports every event (it is not held back by the alert limits) and system problems. Changes to the broker apply after AmberSight restarts.'), sum: (a) => a.mqtt_url === '<set>' ? t('settings.sum_broker_set', 'Broker set') : a.mqtt_url },
+    fields: [['mqtt_url', t('settings.f_broker_url', 'Broker URL'), 'secret', 'placeholder="mqtt://user:pass@host:1883"'], ['mqtt_ca_file', t('settings.f_mqtt_ca_file', 'CA certificate file (optional, mqtts:// only)'), '', 'placeholder="/etc/mosquitto/ca.pem"'], ['mqtt_prefix', t('settings.f_topic_prefix', 'Topic prefix'), '', 'placeholder="ambersight"'], ['mqtt_discovery', t('settings.f_discovery', 'Publish Home Assistant discovery messages'), 'bool'], ['mqtt_siren', t('settings.f_siren', 'Offer camera sirens to Home Assistant (anyone who can publish to the broker can sound them)'), 'bool'], ['mqtt_camera_switch', t('settings.f_camera_switch', 'Let Home Assistant switch cameras off (anyone who can publish to the broker can stop recording)'), 'bool']],
+    note: t('settings.card_mqtt_note_tls', 'MQTT reports every event (it is not held back by the alert limits) and system problems. For TLS use mqtts://host:8883: the broker\'s certificate is checked against the well-known authorities, or against the CA file for a broker with its own. Changes to the broker apply after AmberSight restarts.'), sum: (a) => a.mqtt_url === '<set>' ? t('settings.sum_broker_set', 'Broker set') : a.mqtt_url },
 ];
 
 function cardFieldHtml(f, a) {
   const [k, label, kind, extra] = f, v = a[k];
   if (kind === 'bool') return swHtml('data-f="' + k + '" data-live', !!v, esc(label));
   if (kind === 'tls') return '<label class="fld"><span class="fld-l">' + esc(label) + '</span><select data-f="' + k + '">' + [['starttls', t('settings.tls_starttls', 'STARTTLS (port 587)')], ['tls', t('settings.tls_tls', 'TLS (port 465)')], ['none', t('settings.tls_none', 'None')]].map(([o, text]) => '<option value="' + o + '"' + ((v || 'starttls') === o ? ' selected' : '') + '>' + text + '</option>').join('') + '</select></label>';
+  if (kind === 'text') return '<label class="fld"><span class="fld-l">' + esc(label) + '</span><span class="fld-in"><textarea data-f="' + k + '" rows="4" spellcheck="false" autocapitalize="off" ' + (extra || '') + '>\n' + esc(v == null ? '' : v) + '</textarea></span></label>';
   if (kind === 'secret') {
     const set = v === '<set>';
     return '<label class="fld"><span class="fld-l">' + esc(label) + '</span><span class="fld-in"><input data-f="' + k + '" type="password" autocomplete="new-password" value="" placeholder="' + (set ? t('settings.stored_keep', 'stored - leave blank to keep') : '') + '" ' + (set ? '' : (extra || '')) + '></span></label>';
@@ -461,7 +466,8 @@ function servicesPane(el) {
       for (const [k, , kind] of card.fields) {
         if (kind === 'bool') continue;
         const i = body.querySelector('[data-f="' + k + '"]');
-        let v = i.value.trim();
+        // (A body is sent as written: trimmed, a hand-written one with spaces around it would count as changed.)
+        let v = kind === 'text' && i.value.trim() ? i.value : i.value.trim();
         if (kind === 'secret' && !v) { if (s.alerts[k]) continue; patch[k] = null; continue; }
         if (k === 'smtp_port') { if (v && (!/^\d+$/.test(v) || +v < 1 || +v > 65535)) throw new Error(t('settings.port_error', 'Port must be a number from 1 to 65535.')); if (!v) continue; patch[k] = +v; continue; }
         if (kind === 'list') { patch[k] = v.split(/[,;\s]+/).filter(Boolean); continue; }

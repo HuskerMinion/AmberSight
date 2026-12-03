@@ -37,7 +37,7 @@ fn lab_probe() {
             return;
         }
     };
-    println!("signed in: aes={} login_xml={} bytes", s.uses_aes, s.login_xml.len());
+    println!("signed in: encryption={} login_xml={} bytes", s.enc_label(), s.login_xml.len());
     for tag in ["type", "name", "firmVersion", "channelNum", "audioNum", "sdCard", "exactType", "boardInfo", "IOInputNum", "pakSuffix"] {
         if let Some(v) = bc::xml_tag(&s.login_xml, tag) {
             println!("  {tag} = {v}");

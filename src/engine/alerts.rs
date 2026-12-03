@@ -144,6 +144,39 @@ fn local_minute_of_day() -> u32 {
     chrono::Timelike::hour(&now) * 60 + chrono::Timelike::minute(&now)
 }
 
+/// What an alert says was detected, for the webhook body's {event}: an
+/// alert rule's name, else the first object ("person") as the title names
+/// it, else "motion".
+pub(super) fn event_label(ev: &Event, over: Option<&AlertOver>) -> String {
+    match over {
+        Some(o) => o.name.clone(),
+        None => ev.objects.iter().find(|o| *o != "unusual").map(|o| o.to_lowercase()).unwrap_or_else(|| "motion".into()),
+    }
+}
+
+/// What the webhook sends for an event: the event JSON, or the body set in
+/// [alerts] webhook_body with its placeholders filled in.
+pub(super) fn webhook_payload(alerts: &crate::config::AlertConfig, ev: &Event, event: &str) -> String {
+    let Some(t) = alerts.webhook_template() else {
+        return serde_json::to_string(ev).unwrap_or("{}".into());
+    };
+    let time = chrono::DateTime::<chrono::Utc>::from_timestamp(ev.start, 0)
+        .map(|t| t.with_timezone(&chrono::Local).format("%Y-%m-%d %H:%M:%S").to_string())
+        .unwrap_or_default();
+    let score = serde_json::to_string(&ev.score).unwrap_or_default();
+    let body = super::notify::render_webhook(
+        t,
+        &super::notify::WebhookVals { id: &ev.id, camera: &ev.camera, event, time: &time, score: &score, clip: ev.clip.as_deref().unwrap_or(""), thumb: ev.thumb.as_deref().unwrap_or("") },
+    );
+    // (Checked again with this event's values: a body that is not JSON for it
+    // is not sent; the event JSON goes instead.)
+    if serde_json::from_str::<serde::de::IgnoredAny>(&body).is_err() {
+        warn!("webhook: the body is not JSON for event {}; sending the event JSON instead", ev.id);
+        return serde_json::to_string(ev).unwrap_or("{}".into());
+    }
+    body
+}
+
 impl Engine {
     /// An event's picture to send out (MQTT, email).
     pub(super) fn event_picture_to_send(&self, ev: &Event) -> Option<Vec<u8>> {
@@ -190,6 +223,12 @@ impl Engine {
                 }
             }
         };
+        // Switched off (an event finishing as it was switched off).
+        if self.camera_off(&ev.camera) {
+            tracing::debug!("{} is switched off", ev.camera);
+            not_sent("switched_off");
+            return;
+        }
         // Paused for a while from the camera's menu.
         if self.alerts_paused_until(&ev.camera).is_some() {
             tracing::debug!("alerts for {} are paused", ev.camera);
@@ -287,8 +326,10 @@ impl Engine {
             }
             std::mem::take(&mut th.held)
         };
+        // The picture goes to the services only when the camera (or [alerts]) allows it.
+        let pic = alerts.picture_for(cam.as_ref());
         if uses("email") {
-            self.send_email(ev, &alerts);
+            self.send_email(ev, &alerts, pic);
         }
         let endpoint = alerts.webhook_url.clone().filter(|u| !u.is_empty() && uses("webhook"));
         let bot = alerts.telegram_bot_token.clone().filter(|t| !t.is_empty() && uses("telegram"));
@@ -338,7 +379,7 @@ impl Engine {
         });
         let ntfy_token = alerts.ntfy_token.clone();
         let po_extra = (alerts.pushover_device.clone(), alerts.pushover_sound.clone());
-        let payload = serde_json::to_string(ev).unwrap_or("{}".into());
+        let payload = webhook_payload(&alerts, ev, &event_label(ev, over));
         let ev_id = ev.id.clone();
         let tg_what = match over {
             Some(o) => o.name.clone(),
@@ -353,7 +394,8 @@ impl Engine {
             None => format!("AmberSight: {tg_what} on {} at {tg_when}{tg_more}", ev.camera),
         };
         let action = alerts.action_command.clone().filter(|c| !c.is_empty() && uses("action"));
-        let imgpost = alerts.image_post_url.clone().filter(|u| !u.is_empty() && uses("image_post"));
+        // (Image post sends nothing but the picture.)
+        let imgpost = alerts.image_post_url.clone().filter(|u| !u.is_empty() && uses("image_post") && pic);
         let ha_url = alerts.ha_url.clone().filter(|u| !u.is_empty() && uses("home_assistant"));
         let ha_token = alerts.ha_token.filter(|t| !t.is_empty());
         let ha_entity = alerts.ha_entity.filter(|t| !t.is_empty());
@@ -365,6 +407,10 @@ impl Engine {
         let thumb_key = ev.thumb.clone().unwrap_or("".into());
         let thumb_path = self.data_dir.join("thumbs").join(format!("{}.jpg", thumb_key));
         let have_thumb = !thumb_key.is_empty() && std::fs::exists(&thumb_path).unwrap_or(false);
+        // What may leave the server: Telegram, ntfy and Pushover get the
+        // picture itself. (Browser and app push carry only its address here,
+        // encrypted; the device fetches it from this server, signed in.)
+        let send_thumb = have_thumb && pic;
         // Browser notifications: tapping one opens this camera at the alert;
         // the picture is fetched by the browser itself (signed in).
         let push_msg = push.then(|| {
@@ -426,7 +472,7 @@ impl Engine {
                     post(url, payload, "webhook".into());
                 }
                 if let (Some(tok), Some(cid)) = (bot, chat) {
-                    if have_thumb {
+                    if send_thumb {
                         // classic-style alert with picture: sendPhoto + caption.
                         let f_chat = format!("chat_id={}", cid);
                         let f_cap = format!("caption={}", tg_text);
@@ -456,7 +502,7 @@ impl Engine {
                     tags: &note_tags,
                     priority,
                     click: link.as_deref(),
-                    image: if have_thumb { Some(thumb_path.as_path()) } else { None },
+                    image: if send_thumb { Some(thumb_path.as_path()) } else { None },
                 };
                 if let Some(url) = ntfy {
                     super::notify::send_ntfy(&url, ntfy_token.as_deref(), &note);
@@ -529,12 +575,12 @@ impl Engine {
     }
 
     /// Email for a finished event (non-blocking).
-    fn send_email(&self, ev: &Event, alerts: &crate::config::AlertConfig) {
+    fn send_email(&self, ev: &Event, alerts: &crate::config::AlertConfig, picture: bool) {
         let want_mail = crate::email::enabled(alerts);
         if !want_mail {
             return;
         }
-        let jpeg = self.event_picture_to_send(ev);
+        let jpeg = if picture { self.event_picture_to_send(ev) } else { None };
         {
             let (alerts, ev) = (alerts.clone(), ev.clone());
             thread::spawn(move || {
@@ -669,5 +715,122 @@ mod visit_tests {
             assert!(go(&mut th, "Yard", &t(&["person"]), now, 0));
         }
         assert!(th.visits.is_empty(), "nothing is tracked while it is off");
+    }
+}
+
+#[cfg(test)]
+mod picture_and_webhook_tests {
+    use super::*;
+    use crate::engine::notify::stub;
+
+    fn ev(id: &str, camera: &str, thumb: Option<&str>) -> Event {
+        Event { id: id.into(), camera_id: 3, camera: camera.into(), start: 1_764_000_000, end: 1_764_000_012, score: 0.87, clip: Some(format!("/api/clips/{id}")), thumb: thumb.map(String::from), objects: vec!["person".into(), "car".into()], protect: false }
+    }
+
+    #[test]
+    fn without_a_webhook_body_the_event_json_goes_out_unchanged() {
+        let e = ev("e1", "Front \"Door\"", Some("e1"));
+        let old = r#"{"id":"e1","camera_id":3,"camera":"Front \"Door\"","start":1764000000,"end":1764000012,"score":0.87,"clip":"/api/clips/e1","thumb":"e1","objects":["person","car"],"protect":false}"#;
+        for body in [None, Some(""), Some("  \n"), Some("{\"not\": {camera}}")] {
+            let a = crate::config::AlertConfig { webhook_body: body.map(String::from), ..Default::default() };
+            let p = webhook_payload(&a, &e, "person");
+            assert_eq!(p, old, "{body:?}");
+            assert_eq!(p, serde_json::to_string(&e).unwrap());
+        }
+    }
+
+    #[test]
+    fn a_webhook_body_is_filled_in() {
+        let a = crate::config::AlertConfig { webhook_body: Some(r#"{"msgtype":"markdown","markdown":{"content":"**{camera}**: {event} at {time} ({score}, {id}, {clip}, {thumb}) {other}"}}"#.into()), ..Default::default() };
+        let mut e = ev("e1", "Front \"Door\" 🙂", None);
+        e.clip = None;
+        let p = webhook_payload(&a, &e, &event_label(&e, None));
+        let v: serde_json::Value = serde_json::from_str(&p).unwrap();
+        let when = chrono::DateTime::<chrono::Utc>::from_timestamp(1_764_000_000, 0).unwrap().with_timezone(&chrono::Local).format("%Y-%m-%d %H:%M:%S").to_string();
+        assert_eq!(v["markdown"]["content"], format!("**Front \"Door\" 🙂**: person at {when} (0.87, e1, , ) {{other}}"));
+        // What was detected: the first object, else motion; a rule's name.
+        let mut m = ev("e2", "Yard", None);
+        m.objects = vec!["unusual".into(), "Dog".into()];
+        assert_eq!(event_label(&m, None), "dog");
+        m.objects.clear();
+        assert_eq!(event_label(&m, None), "motion");
+        let over = AlertOver { title: "Gate open at Yard".into(), priority: super::super::notify::Priority::High, rule_id: "r1".into(), name: "Gate open".into() };
+        assert_eq!(event_label(&m, Some(&over)), "Gate open");
+    }
+
+    #[test]
+    fn the_picture_switch_global_and_per_camera() {
+        let cam = |v: Option<bool>| crate::config::CameraConfig { alert_picture: v, ..toml::from_str::<crate::config::Config>("[[cameras]]\nname = \"A\"\nurl = \"rtsp://x/a\"").unwrap().cameras.remove(0) };
+        for (global, own, want) in [
+            (None, None, true),
+            (Some(true), None, true),
+            (Some(false), None, false),
+            (None, Some(false), false),
+            (Some(true), Some(false), false),
+            (Some(false), Some(true), true),
+            (Some(false), Some(false), false),
+        ] {
+            let a = crate::config::AlertConfig { alert_picture: global, ..Default::default() };
+            assert_eq!(a.picture_for(Some(&cam(own))), want, "{global:?} {own:?}");
+            if own.is_none() {
+                assert_eq!(a.picture_for(None), want, "no camera: [alerts]");
+            }
+        }
+        // Read from the config file; unset stays unset (written back as it was).
+        let c: crate::config::Config = toml::from_str("[alerts]\nalert_picture = false\n[[cameras]]\nname = \"A\"\nurl = \"rtsp://x/a\"\nalert_picture = true\n[[cameras]]\nname = \"B\"\nurl = \"rtsp://x/b\"\n").unwrap();
+        assert!(c.alerts.picture_for(Some(&c.cameras[0])) && !c.alerts.picture_for(Some(&c.cameras[1])));
+        let back = toml::to_string(&crate::config::AlertConfig::default()).unwrap();
+        assert!(!back.contains("alert_picture") && !back.contains("webhook_body"));
+    }
+
+    /// One alert through every service that can carry the picture (each at a
+    /// local stub), with the picture switch as given; `want` requests are
+    /// waited for. Returns (method, path, body length) of each.
+    fn send_through_all(id: &str, global: &str, own: &str, want: usize) -> Vec<(String, String, usize)> {
+        let (base, seen) = stub::serve(|_| (200, r#"{"ok":true}"#));
+        let thumbs = std::env::temp_dir().join("thumbs");
+        std::fs::create_dir_all(&thumbs).unwrap();
+        let key = format!("{id}-{}", std::process::id());
+        std::fs::write(thumbs.join(format!("{key}.jpg")), [0xffu8, 0xd8, 0xff, 0xd9]).unwrap();
+        let cfg: crate::config::Config = toml::from_str(&format!(
+            "[alerts]\nwebhook_url = \"{base}/hook\"\nntfy_url = \"{base}/ntfy\"\nimage_post_url = \"{base}/img\"\ntelegram_bot_token = \"tok\"\ntelegram_chat_id = \"42\"\ntelegram_api_url = \"{base}/tg\"\n{global}\n[[cameras]]\nname = \"Yard\"\nurl = \"rtsp://x/a\"\n{own}\n"
+        ))
+        .unwrap();
+        let e = Engine::for_test(cfg);
+        let mut event = ev(&key, "Yard", Some(&key));
+        event.start = chrono::Utc::now().timestamp();
+        e.notify_event(&event, None, None);
+        assert!(stub::wait_for(&seen, want), "{:?}", seen.lock().unwrap().iter().map(|r| r.path.clone()).collect::<Vec<_>>());
+        // (Anything more would come right after: the services are sent one after another.)
+        std::thread::sleep(std::time::Duration::from_millis(1500));
+        let _ = std::fs::remove_file(thumbs.join(format!("{key}.jpg")));
+        let got = seen.lock().unwrap();
+        got.iter().map(|r| (r.method.clone(), r.path.split('?').next().unwrap_or("").to_string(), r.body.len())).collect()
+    }
+
+    fn has(got: &[(String, String, usize)], method: &str, path: &str) -> bool {
+        got.iter().any(|(m, p, _)| m == method && p == path)
+    }
+
+    #[test]
+    fn the_picture_goes_to_each_service_only_when_allowed() {
+        if !stub::have_curl() {
+            return;
+        }
+        // On (the default): Telegram sends the photo, ntfy attaches it, image post posts it.
+        let on = send_through_all("pic-on", "", "", 4);
+        assert!(has(&on, "POST", "/tg/bottok/sendPhoto") && has(&on, "PUT", "/ntfy") && has(&on, "POST", "/img") && has(&on, "POST", "/hook"), "{on:?}");
+        assert!(on.iter().any(|(_, p, n)| p == "/img" && *n == 4), "the JPEG itself: {on:?}");
+        // Off for all: text only, and no image post at all.
+        let off = send_through_all("pic-off", "alert_picture = false", "", 3);
+        assert!(has(&off, "POST", "/tg/bottok/sendMessage") && has(&off, "POST", "/ntfy") && has(&off, "POST", "/hook"), "{off:?}");
+        assert!(!has(&off, "POST", "/img") && !has(&off, "PUT", "/ntfy") && !has(&off, "POST", "/tg/bottok/sendPhoto"), "{off:?}");
+        assert_eq!(off.len(), 3, "{off:?}");
+        // Off for this camera only.
+        let cam_off = send_through_all("pic-cam-off", "", "alert_picture = false", 3);
+        assert!(!has(&cam_off, "POST", "/img") && has(&cam_off, "POST", "/ntfy") && has(&cam_off, "POST", "/tg/bottok/sendMessage"), "{cam_off:?}");
+        // Off for all, on for this camera: its own setting wins.
+        let cam_on = send_through_all("pic-cam-on", "alert_picture = false", "alert_picture = true", 4);
+        assert!(has(&cam_on, "POST", "/img") && has(&cam_on, "PUT", "/ntfy") && has(&cam_on, "POST", "/tg/bottok/sendPhoto"), "{cam_on:?}");
     }
 }

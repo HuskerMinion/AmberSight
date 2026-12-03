@@ -143,8 +143,10 @@ pub fn send_for(alerts: &crate::config::AlertConfig, title: &str, body: &str, ur
 }
 
 /// As `send_for`, with a picture: its file (for the services that attach
-/// one) and its address on this server (for browser notifications).
-pub fn send_for_with(alerts: &crate::config::AlertConfig, title: &str, body: &str, urgent: bool, uses: &dyn Fn(&str) -> bool, camera: Option<&str>, picture: Option<(&std::path::Path, &str)>) -> Vec<(&'static str, bool)> {
+/// one; None when the camera's alerts go out without a picture, see
+/// AlertConfig::picture_for) and its address on this server (for browser
+/// notifications, which load it from here).
+pub fn send_for_with(alerts: &crate::config::AlertConfig, title: &str, body: &str, urgent: bool, uses: &dyn Fn(&str) -> bool, camera: Option<&str>, picture: Option<(Option<&std::path::Path>, &str)>) -> Vec<(&'static str, bool)> {
     let mut out = Vec::new();
     let tags = vec![if urgent { "warning".to_string() } else { "white_check_mark".to_string() }, "ambersight".to_string()];
     let link = alerts.link_base().map(|u| format!("{u}/#settings/system/status"));
@@ -154,7 +156,7 @@ pub fn send_for_with(alerts: &crate::config::AlertConfig, title: &str, body: &st
         tags: &tags,
         priority: if urgent { super::notify::Priority::High } else { super::notify::Priority::Low },
         click: link.as_deref(),
-        image: picture.map(|p| p.0),
+        image: picture.and_then(|p| p.0),
     };
     if let Some(url) = alerts.ntfy_url.as_deref().filter(|u| !u.is_empty() && uses("ntfy")) {
         out.push(("ntfy", super::notify::send_ntfy(url, alerts.ntfy_token.as_deref(), &note)));
@@ -219,6 +221,27 @@ mod tests {
 
     fn p(k: &str) -> (String, String) {
         (k.to_string(), format!("{k} text"))
+    }
+
+    #[test]
+    fn a_camera_message_without_its_file_sends_text_only() {
+        if !super::super::notify::stub::have_curl() {
+            return;
+        }
+        let (base, seen) = super::super::notify::stub::serve(|_| (200, "{}"));
+        let dir = std::env::temp_dir().join(format!("amber-sys-pic-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let img = dir.join("cur.jpg");
+        std::fs::write(&img, [0xffu8, 0xd8, 0xff, 0xd9]).unwrap();
+        let alerts = crate::config::AlertConfig { ntfy_url: Some(format!("{base}/ntfy")), ..Default::default() };
+        let only = |ch: &str| ch == "ntfy";
+        // Allowed: the file is attached.
+        send_for_with(&alerts, "Tamper", "x", true, &only, Some("A"), Some((Some(img.as_path()), "/api/x")));
+        // Not allowed (alert_picture off): no file, text only.
+        send_for_with(&alerts, "Tamper", "x", true, &only, Some("A"), Some((None, "/api/x")));
+        let methods: Vec<String> = seen.lock().unwrap().iter().map(|r| r.method.clone()).collect();
+        assert_eq!(methods, ["PUT", "POST"]);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

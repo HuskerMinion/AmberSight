@@ -3419,8 +3419,8 @@
 "80ce6718"
 ],
 "admin_system.all_operator_rights": [
-"所有操作权限，包括警报器控制、重启和删除事件权限",
-"8de8ae89"
+"所有操作权限，包括警报器控制、重启、删除事件和关闭摄像头权限",
+"1af87792"
 ],
 "admin_system.all_users": [
 "所有用户",
@@ -3770,13 +3770,17 @@
 "鸣响摄像头的警报器（不勾选则关闭；绝不通过设备令牌）",
 "fbd636bb"
 ],
+"admin_system.perm_switch_cameras": [
+"关闭摄像头（不勾选则关闭：摄像头关闭后不录像、不检测、不发警报，直到重新开启；会通知管理员；设备令牌永远不能使用）",
+"d97e18ec"
+],
 "admin_system.perm_talk": [
 "通过摄像头扬声器进行对讲，并立即录制一个片段",
 "7a52991b"
 ],
 "admin_system.perms_default": [
-"默认全部勾选，警笛、重启摄像头和删除事件除外。保存预置位、其他设置、用户和存储仍归管理员。",
-"17b95593"
+"默认全部勾选，警笛、重启摄像头、删除事件和关闭摄像头除外。保存预置位、其他设置、用户和存储仍归管理员。",
+"0ebe5542"
 ],
 "admin_system.phone_signin": [
 "手机登录",
@@ -4019,8 +4023,8 @@
 "1c08d4d9"
 ],
 "admin_system.usual_operator_rights": [
-"常用的操作权限（不含警报器、重启和删除事件）",
-"7cd40e4b"
+"常用的操作权限（不含警报器、重启、删除事件和关闭摄像头）",
+"8897e005"
 ],
 "admin_system.watch_only": [
 "仅观看",
@@ -4506,6 +4510,10 @@
 "另一个摄像头刚刚发送过警报（所有摄像头合计的警报间隔）",
 "cf4647ce"
 ],
+"ai_review.reason_switched_off": [
+"{name} 当时已关闭",
+"677ed104"
+],
 "ai_review.reason_visit": [
 "{name} 的这次到访已经发送过提醒(每次到访只提醒一次)",
 "64f65d09"
@@ -4885,6 +4893,14 @@
 "armstrip.sunrise_sunset_note": [
 "日出与日落时间均采用当天的数值（每天会产生一两分钟的偏差）。",
 "a6e0b79f"
+],
+"armstrip.switched_off": [
+"摄像头已关闭",
+"101a85ce"
+],
+"armstrip.switched_off_note": [
+"此摄像头已关闭（在此处或通过 Home Assistant）：在重新开启之前，不会录像、检测或发送任何内容。上面的时间假定它保持关闭。",
+"2ca937e8"
 ],
 "armstrip.today": [
 "今天",
@@ -5722,13 +5738,101 @@
 "警报器仅在夜间鸣响",
 "bdb1ac0b"
 ],
+"cam_controls.siren_sound": [
+"警报器声音",
+"a7c9d5e1"
+],
+"cam_controls.siren_sound_hint": [
+"摄像头警报器播放的声音：内置声音或你自己的声音，最长 {secs} 秒。你自己的声音在发送前会被调到最大音量。",
+"de382443"
+],
 "cam_controls.siren_while_armed": [
 "布防时鸣响警报器",
 "21a79494"
 ],
+"cam_controls.sound_builtin": [
+"内置",
+"be1d82a5"
+],
+"cam_controls.sound_custom": [
+"自定义",
+"9525b78e"
+],
+"cam_controls.sound_discard": [
+"丢弃",
+"1e706c21"
+],
+"cam_controls.sound_https": [
+"在这里录音需要通过 HTTPS（或 localhost）打开页面。你仍然可以上传声音文件。",
+"bf915086"
+],
+"cam_controls.sound_no_mic": [
+"无法使用麦克风：{error}",
+"9560888c"
+],
+"cam_controls.sound_none": [
+"摄像头上还没有自定义声音。",
+"88ecffe9"
+],
+"cam_controls.sound_read_failed": [
+"无法读取警报器声音：{error}",
+"3eba208a"
+],
+"cam_controls.sound_rec_stop": [
+"停止（{n} 秒）",
+"2be88955"
+],
+"cam_controls.sound_record": [
+"录音",
+"9f4565ec"
+],
+"cam_controls.sound_recording": [
+"你的录音",
+"32b40c6d"
+],
+"cam_controls.sound_send": [
+"发送到摄像头",
+"4b740283"
+],
+"cam_controls.sound_send_hint": [
+"{name}。请先试听：发送会替换摄像头的自定义声音，并将警报器切换为该声音。",
+"e0736769"
+],
+"cam_controls.sound_sending": [
+"正在发送…",
+"967aa5dd"
+],
+"cam_controls.sound_sent": [
+"警报器声音已发送",
+"0aa95ff5"
+],
 "cam_controls.sound_siren": [
 "布防时鸣响警报器",
 "cab2a89c"
+],
+"cam_controls.sound_stored": [
+"摄像头上的自定义声音：{kb} KB。",
+"1d0521e4"
+],
+"cam_controls.sound_to_builtin": [
+"警报器声音：内置",
+"1f195943"
+],
+"cam_controls.sound_to_custom": [
+"警报器声音：自定义",
+"e2156400"
+],
+"cam_controls.sound_too_big": [
+"文件太大：最大 10 MB。",
+"63563b76"
+],
+"cam_controls.sound_unknown": [
+"摄像头没有说明它使用的是哪一个。",
+"f7a722d8"
+],
+"cam_controls.sound_upload": [
+"上传声音文件",
+"4c3ec442"
 ],
 "cam_controls.spotlight": [
 "聚光灯",
@@ -7862,6 +7966,22 @@
 "选择器",
 "c1912794"
 ],
+"cameras.picture": [
+"警报中的图片",
+"b9f797ef"
+],
+"cameras.picture_hint": [
+"不发送：ntfy、Pushover、Telegram 和电子邮件只收到文字，图片发送不为此摄像头发送任何内容。",
+"fa3850b8"
+],
+"cameras.picture_off": [
+"不发送",
+"cc63a7f4"
+],
+"cameras.picture_on": [
+"发送",
+"6261af7f"
+],
 "cameras.plug_address": [
 "插座地址",
 "fe1fe279"
@@ -8498,6 +8618,22 @@
 "电源开关",
 "d9f3d991"
 ],
+"cameras.switch_off": [
+"关闭",
+"576c7280"
+],
+"cameras.switch_off_msg": [
+"<b>{name}</b>：在重新开启之前不录像、不进行移动或 AI 检测，也不发送警报。实时画面仍可正常查看（视频流会短暂重启一次）。",
+"23146e64"
+],
+"cameras.switch_off_title": [
+"关闭摄像头",
+"999a2591"
+],
+"cameras.switch_on": [
+"开启",
+"0b13607e"
+],
 "cameras.switch_password": [
 "电源开关密码",
 "098e8812"
@@ -8505,6 +8641,22 @@
 "cameras.switch_user": [
 "电源开关用户",
 "a01f91e0"
+],
+"cameras.switched_off_badge": [
+"已关闭 · 不录像",
+"e3af847e"
+],
+"cameras.switched_off_tip": [
+"已关闭（在此处或通过 Home Assistant）：不录像、不检测、不发警报。实时画面仍可正常查看。",
+"48476b51"
+],
+"cameras.switched_off_toast": [
+"{name} 已关闭：不录像、不检测、不发警报。",
+"dd5ec07d"
+],
+"cameras.switched_on_toast": [
+"{name} 已重新开启：录像、检测和警报按设置进行。",
+"76f83a95"
 ],
 "cameras.test": [
 "测试",
@@ -11171,8 +11323,8 @@
 "67443806"
 ],
 "help.admin_users_accounts_and_what": [
-"账户及其权限说明。每个账户都有对应的 <b>角色</b>。<b>查看者</b>仅可观看实时画面、事件及录像。<b>操作员</b>则可执行更多日常操作：控制云台摄像头、进行对讲与录制片段、布防或撤防（还可切换配置模式并暂停通知），以及标记事件并调整摄像头的检测与警报设置。只需取消勾选相应选项即可限制权限。有三项权限在您勾选前一直关闭：鸣响摄像头的<b>警报器</b>、<b>重启</b>摄像头以及<b>删除事件</b>。<b>管理员</b>拥有全部权限，包括设置与用户管理。查看者与操作员均可被限定仅能操作指定摄像头（不勾选任何项即代表全部）；此时操作员仅能控制这些摄像头，无法布防、撤防或切换配置（这些操作会影响所有摄像头）。创建新操作员或提升其权限时需输入您的密码，且操作员对摄像头所做的任何更改以及删除的任何事件都会同步通知管理员。<b>登录码</b>可让设备无需输入密码即可完成一次登录（仅限使用一次，有效期10分钟）。系统中必须始终至少保留一名管理员。",
-"36d121e1"
+"账户及其权限说明。每个账户都有对应的 <b>角色</b>。<b>查看者</b>仅可观看实时画面、事件及录像。<b>操作员</b>则可执行更多日常操作：控制云台摄像头、进行对讲与录制片段、布防或撤防（还可切换配置模式并暂停通知），以及标记事件并调整摄像头的检测与警报设置。只需取消勾选相应选项即可限制权限。有四项权限在您勾选前一直关闭：鸣响摄像头的<b>警报器</b>、<b>重启</b>摄像头、<b>删除事件</b>以及<b>关闭摄像头</b>（关闭后不录像、不检测、不发警报）。<b>管理员</b>拥有全部权限，包括设置与用户管理。查看者与操作员均可被限定仅能操作指定摄像头（不勾选任何项即代表全部）；此时操作员仅能控制这些摄像头，无法布防、撤防或切换配置（这些操作会影响所有摄像头）。创建新操作员或提升其权限时需输入您的密码，且操作员对摄像头所做的任何更改、删除的任何事件以及关闭的任何摄像头都会同步通知管理员。<b>登录码</b>可让设备无需输入密码即可完成一次登录（仅限使用一次，有效期10分钟）。系统中必须始终至少保留一名管理员。",
+"96785421"
 ],
 "help.admin_users_title": [
 "用户",
@@ -11542,6 +11694,10 @@
 "入门指南",
 "c050521e"
 ],
+"help.home_assistant_enabled_switch": [
+"开启<b>允许 Home Assistant 关闭摄像头</b>后（默认关闭：任何能向代理发布消息的人都可能停止录像），每个摄像头还会有一个“Switched on”开关：关闭表示该摄像头不录像、不进行移动或 AI 检测，也不发送警报（电池摄像头不会因其移动而被唤醒），但实时画面仍可正常查看。此时摄像头在这里显示“已关闭”，可以从它的菜单中重新开启。对于使用 TLS 的消息代理，请以 mqtts:// 开头填写代理地址（端口 8883）。",
+"6612beab"
+],
 "help.home_assistant_title": [
 "Home Assistant 与 MQTT",
 "8946c4d7"
@@ -11657,6 +11813,10 @@
 "help.settings_alerts_browser_and_phone": [
 "<b>浏览器与手机推送</b>：浏览器可自行开启通知功能。使用 UnifiedPush 的手机应用则通过推送服务器发送通知，通常是 ntfy；<b>手机应用使用的推送服务器</b>中列出了可能用到的服务器。ntfy.sh 是公共的 ntfy 服务器，您也可添加自有的 ntfy 服务器地址（host 或 host:port）来使用。普通 http:// 仅适用于家庭网络或 Tailscale 内的服务器。",
 "6bd34896"
+],
+"help.settings_alerts_picture_and_body": [
+"关闭<b>随警报发送图片</b>（限制与优先级），或在摄像头上设置<b>警报中的图片</b>：ntfy、Pushover、Telegram 和电子邮件只收到文字，图片发送不发送任何内容。Webhook 的<b>正文</b>可以是自定义 JSON，会填入 {list}。",
+"3647bc4e"
 ],
 "help.settings_alerts_set_each_service": [
 "只需设置一次各服务即可；除非在对应摄像头的“警报”标签页中做了指定，否则所有摄像头都会使用这些服务。图片会发送至 <b>ntfy</b>、<b>Pushover</b> 和 <b>Telegram</b>；<b>Webhook</b> 则会接收 JSON 数据。此外还能调用 Home Assistant 或执行指定命令。系统设有两项限制：一是限制单个摄像头发送警报的频率，二是限制所有摄像头合计发送警报的频率；即便被限制，警报信息仍会被记录。请将 <b>本服务器的地址</b> 设为手机可访问的地址，这样点击通知时便能直接打开对应摄像头画面。",
@@ -13842,6 +14002,22 @@
 "开",
 "61342fd0"
 ],
+"live.switch_off": [
+"关闭……",
+"0eeb3a06"
+],
+"live.switch_on": [
+"开启（已关闭：不录像）",
+"007591ad"
+],
+"live.switched_off": [
+"已关闭",
+"713fc8bd"
+],
+"live.switched_off_tip": [
+"已关闭：不录像、不检测、不发警报",
+"29096632"
+],
 "live.tap_menu": [
 "点击打开：{what}……",
 "7d9e0f16"
@@ -15574,17 +15750,17 @@
 "将事件发布至消息代理（适用于智能家居环境）",
 "997d7741"
 ],
-"settings.card_mqtt_note": [
-"MQTT 会上报所有事件（不受警报数量限制）以及系统问题。对消息代理的更改需在 AmberSight 重启后才会生效。",
-"80b4232e"
+"settings.card_mqtt_note_tls": [
+"MQTT 会上报所有事件（不受警报数量限制）以及系统问题。使用 TLS 时请填写 mqtts://host:8883：消息代理的证书会按知名证书颁发机构校验；如果代理使用自己的颁发机构，则按 CA 文件校验。对消息代理的更改需在 AmberSight 重启后才会生效。",
+"a3def2e2"
 ],
 "settings.card_ntfy_gloss": [
 "无需账户即可使用的手机警报应用",
 "68e96ab2"
 ],
 "settings.card_ntfy_note": [
-"警报内容会包含事件对应的图片。若您的服务器停用了附件功能，则只会收到纯文本形式的警报。",
-"eb7278ed"
+"警报内容会包含事件对应的图片，除非在“限制与优先级”中或为该摄像头关闭了图片。若您的服务器停用了附件功能，则只会收到纯文本形式的警报。",
+"c7c9b717"
 ],
 "settings.card_push": [
 "浏览器与手机推送",
@@ -15617,6 +15793,10 @@
 "settings.card_webhook_gloss": [
 "将每条警报以数据形式发送至指定网页地址",
 "306470ba"
+],
+"settings.card_webhook_note": [
+"正文留空则以 JSON 发送事件。自定义正文必须是 JSON；以下会被填入：{list}。文本类请放在引号内。密钥请放在 URL 中，URL 会保持隐藏。",
+"5578292c"
 ],
 "settings.choose_alerts": [
 "选择警报的发送目标。只需设置一次即可；除非某摄像头在自身设置（摄像头页面的警报选项卡）中做了指定，否则所有摄像头都会使用这些设置。",
@@ -15714,6 +15894,10 @@
 "消息代理地址",
 "999a6755"
 ],
+"settings.f_camera_switch": [
+"允许 Home Assistant 关闭摄像头（任何能向代理发布消息的人都能停止录像）",
+"f1168596"
+],
 "settings.f_chat_id": [
 "聊天 ID",
 "c6a42344"
@@ -15754,6 +15938,10 @@
 "图片发送地址（二进制 JPEG）",
 "cfcd3ae5"
 ],
+"settings.f_mqtt_ca_file": [
+"CA 证书文件（可选，仅限 mqtts://）",
+"d68ae4e4"
+],
 "settings.f_password": [
 "密码",
 "2cc30838"
@@ -15793,6 +15981,10 @@
 "settings.f_user_name": [
 "用户名",
 "5a6db215"
+],
+"settings.f_webhook_body": [
+"正文（可选）",
+"dabc95f0"
 ],
 "settings.f_webhook_url": [
 "Webhook 地址（JSON POST）",
@@ -16277,6 +16469,14 @@
 "settings.search_label": [
 "智能搜索",
 "d45f6bd6"
+],
+"settings.send_picture": [
+"随警报发送图片",
+"ef130499"
+],
+"settings.send_picture_hint": [
+"关闭：ntfy、Pushover、Telegram 和电子邮件只收到文字，图片发送不发送任何内容。浏览器和手机推送仍会显示图片，从本服务器加载。每个摄像头可自行选择（警报选项卡）。",
+"9a638b13"
 ],
 "settings.send_test": [
 "发送测试",
@@ -17237,6 +17437,14 @@
 "status_page.clock_right": [
 "正确",
 "78e32de5"
+],
+"status_page.clock_right_zone": [
+"正确（流时间为本地时间，{zone}）",
+"262844e3"
+],
+"status_page.clock_zone_title": [
+"摄像头的时钟准确（通过 ONVIF 读取）；它以自己的本地时间发送流时间，这不影响录像。",
+"c9daacb2"
 ],
 "status_page.clocks_hint": [
 "摄像头时钟：即各摄像头为拍摄画面所标记的时间。同步功能会启用每个摄像头的时钟同步功能（NTP），并将其时间设置为当前电脑的时间。",

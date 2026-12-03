@@ -3419,8 +3419,8 @@
 "80ce6718"
 ],
 "admin_system.all_operator_rights": [
-"Alle operatorrechten, ook voor de sirene, herstarten en gebeurtenissen verwijderen",
-"8de8ae89"
+"Alle operatorrechten, ook voor de sirene, herstarten, gebeurtenissen verwijderen en camera’s stilzetten",
+"1af87792"
 ],
 "admin_system.all_users": [
 "Alle gebruikers",
@@ -3770,13 +3770,17 @@
 "De sirene van een camera laten afgaan (uit tenzij je het aanvinkt; nooit vanaf een apparaattoken)",
 "fbd636bb"
 ],
+"admin_system.perm_switch_cameras": [
+"Camera’s stilzetten (uit tenzij je het aanvinkt: een stilgezette camera neemt niets op, detecteert niets en meldt niets tot hij weer wordt aangezet; beheerders krijgen bericht; nooit via een apparaattoken)",
+"d97e18ec"
+],
 "admin_system.perm_talk": [
 "Praten via de luidspreker van een camera, nu een clip opnemen",
 "7a52991b"
 ],
 "admin_system.perms_default": [
-"Standaard aangevinkt, behalve de sirene, camera's herstarten en gebeurtenissen verwijderen. Posities opslaan, andere instellingen, gebruikers en opslag blijven voor beheerders.",
-"17b95593"
+"Standaard aangevinkt, behalve de sirene, camera's herstarten, gebeurtenissen verwijderen en camera's stilzetten. Posities opslaan, andere instellingen, gebruikers en opslag blijven voor beheerders.",
+"0ebe5542"
 ],
 "admin_system.phone_signin": [
 "Telefooninloggen",
@@ -4019,8 +4023,8 @@
 "1c08d4d9"
 ],
 "admin_system.usual_operator_rights": [
-"De gebruikelijke operatorrechten (geen sirene, geen herstarts, geen gebeurtenissen verwijderen)",
-"7cd40e4b"
+"De gebruikelijke operatorrechten (geen sirene, geen herstarts, geen gebeurtenissen verwijderen, geen camera’s stilzetten)",
+"8897e005"
 ],
 "admin_system.watch_only": [
 "alleen bekijken",
@@ -4506,6 +4510,10 @@
 "een andere camera had net een melding verstuurd (de pauze tussen meldingen over alle camera’s samen)",
 "cf4647ce"
 ],
+"ai_review.reason_switched_off": [
+"{name} was op dat moment stilgezet",
+"677ed104"
+],
 "ai_review.reason_visit": [
 "er was al een melding verstuurd voor dit bezoek bij {name} (één melding per bezoek)",
 "64f65d09"
@@ -4885,6 +4893,14 @@
 "armstrip.sunrise_sunset_note": [
 "Zonsopkomst en zonsondergang gebruiken voor elke dag de tijden van vandaag (ze verschuiven elke dag een minuut of twee).",
 "a6e0b79f"
+],
+"armstrip.switched_off": [
+"camera is stilgezet",
+"101a85ce"
+],
+"armstrip.switched_off_note": [
+"Deze camera is stilgezet (hier of vanuit Home Assistant): er wordt niets opgenomen, gedetecteerd of verstuurd tot hij weer wordt aangezet. De tijden hierboven gaan ervan uit dat hij uit blijft.",
+"2ca937e8"
 ],
 "armstrip.today": [
 "Vandaag",
@@ -5722,13 +5738,101 @@
 "Sirene alleen ’s nachts",
 "bdb1ac0b"
 ],
+"cam_controls.siren_sound": [
+"Sirenegeluid",
+"a7c9d5e1"
+],
+"cam_controls.siren_sound_hint": [
+"Wat de sirene van de camera afspeelt: het ingebouwde geluid of een eigen geluid, tot {secs} seconden. Een eigen geluid wordt voor het verzenden op vol volume gebracht.",
+"de382443"
+],
 "cam_controls.siren_while_armed": [
 "sirene als ingeschakeld",
 "21a79494"
 ],
+"cam_controls.sound_builtin": [
+"Ingebouwd",
+"be1d82a5"
+],
+"cam_controls.sound_custom": [
+"Eigen",
+"9525b78e"
+],
+"cam_controls.sound_discard": [
+"Weggooien",
+"1e706c21"
+],
+"cam_controls.sound_https": [
+"Opnemen kan hier alleen als de pagina via HTTPS is geopend (of op localhost). Je kunt wel een geluidsbestand uploaden.",
+"bf915086"
+],
+"cam_controls.sound_no_mic": [
+"De microfoon kon niet worden gebruikt: {error}",
+"9560888c"
+],
+"cam_controls.sound_none": [
+"Nog geen eigen geluid op de camera.",
+"88ecffe9"
+],
+"cam_controls.sound_read_failed": [
+"Het sirenegeluid kon niet worden gelezen: {error}",
+"3eba208a"
+],
+"cam_controls.sound_rec_stop": [
+"Stoppen ({n} s)",
+"2be88955"
+],
+"cam_controls.sound_record": [
+"Opnemen",
+"9f4565ec"
+],
+"cam_controls.sound_recording": [
+"Je opname",
+"32b40c6d"
+],
+"cam_controls.sound_send": [
+"Naar camera sturen",
+"4b740283"
+],
+"cam_controls.sound_send_hint": [
+"{name}. Luister eerst: verzenden vervangt het eigen geluid van de camera en zet de sirene erop.",
+"e0736769"
+],
+"cam_controls.sound_sending": [
+"Versturen…",
+"967aa5dd"
+],
+"cam_controls.sound_sent": [
+"Sirenegeluid verstuurd",
+"0aa95ff5"
+],
 "cam_controls.sound_siren": [
 "De sirene laten afgaan als ingeschakeld",
 "cab2a89c"
+],
+"cam_controls.sound_stored": [
+"Eigen geluid op de camera: {kb} KB.",
+"1d0521e4"
+],
+"cam_controls.sound_to_builtin": [
+"Sirenegeluid: ingebouwd",
+"1f195943"
+],
+"cam_controls.sound_to_custom": [
+"Sirenegeluid: eigen",
+"e2156400"
+],
+"cam_controls.sound_too_big": [
+"Dat bestand is te groot: maximaal 10 MB.",
+"63563b76"
+],
+"cam_controls.sound_unknown": [
+"De camera gaf niet aan welk geluid hij gebruikt.",
+"f7a722d8"
+],
+"cam_controls.sound_upload": [
+"Een geluidsbestand uploaden",
+"4c3ec442"
 ],
 "cam_controls.spotlight": [
 "Spotlight",
@@ -7862,6 +7966,22 @@
 "Kiezers",
 "c1912794"
 ],
+"cameras.picture": [
+"Afbeelding in meldingen",
+"b9f797ef"
+],
+"cameras.picture_hint": [
+"Niet verzonden: ntfy, Pushover, Telegram en e-mail krijgen alleen tekst, en Afbeelding posten verstuurt niets voor deze camera.",
+"fa3850b8"
+],
+"cameras.picture_off": [
+"niet verzonden",
+"cc63a7f4"
+],
+"cameras.picture_on": [
+"verzonden",
+"6261af7f"
+],
 "cameras.plug_address": [
 "Stekkeradres",
 "fe1fe279"
@@ -8498,6 +8618,22 @@
 "Stroomschakelaar",
 "d9f3d991"
 ],
+"cameras.switch_off": [
+"Stilzetten",
+"576c7280"
+],
+"cameras.switch_off_msg": [
+"<b>{name}</b>: geen opname, geen bewegings- of AI-detectie en geen meldingen tot hij weer wordt aangezet. Het livebeeld blijft werken (na een korte herstart van de stream).",
+"23146e64"
+],
+"cameras.switch_off_title": [
+"Camera stilzetten",
+"999a2591"
+],
+"cameras.switch_on": [
+"Weer aanzetten",
+"0b13607e"
+],
 "cameras.switch_password": [
 "Wachtwoord van de stroomschakelaar",
 "098e8812"
@@ -8505,6 +8641,22 @@
 "cameras.switch_user": [
 "Gebruiker van de stroomschakelaar",
 "a01f91e0"
+],
+"cameras.switched_off_badge": [
+"Stilgezet · neemt niet op",
+"e3af847e"
+],
+"cameras.switched_off_tip": [
+"Stilgezet (hier of vanuit Home Assistant): geen opname, detectie of meldingen. Het livebeeld blijft werken.",
+"48476b51"
+],
+"cameras.switched_off_toast": [
+"{name} is stilgezet: geen opname, detectie of meldingen.",
+"dd5ec07d"
+],
+"cameras.switched_on_toast": [
+"{name} staat weer aan: opname, detectie en meldingen zoals ingesteld.",
+"76f83a95"
 ],
 "cameras.test": [
 "Testen",
@@ -11171,8 +11323,8 @@
 "67443806"
 ],
 "help.admin_users_accounts_and_what": [
-"Accounts en wat ze mogen doen. Elk heeft een <b>rol</b>. Een <b>kijker</b> bekijkt live video, gebeurtenissen en opnames. Een <b>operator</b> kan bovendien de dagelijkse taken uitvoeren: PTZ-camera’s bedienen, praten en clips opnemen, inschakelen en uitschakelen (en profielen wisselen en notificaties pauzeren), gebeurtenissen bewaren en markeren en de detectie- en meldingsinstellingen van camera’s aanpassen. Haal het vinkje weg voor dingen die iemand niet mag doen. Drie rechten staan uit tot je ze aanvinkt: de <b>sirene</b> van een camera laten afgaan, een camera <b>herstarten</b> en <b>gebeurtenissen verwijderen</b>. Een <b>beheerder</b> mag alles, inclusief instellingen en gebruikers beheren. Kijkers en operators kunnen beperkt worden tot bepaalde camera’s (geen vinkje = allemaal); dan beheert een operator alleen die camera’s en kan hij niet inschakelen, uitschakelen of profielen wisselen (die gelden voor alle camera’s). Om een operator aan te maken of extra rechten te geven, moet je je eigen wachtwoord invoeren; elke wijziging die een operator aan een camera doet, en elke gebeurtenis die een operator verwijdert, wordt aan de beheerders gemeld. Met een <b>inlogcode</b> kan een apparaat één keer inloggen zonder wachtwoord te typen (één keer gebruiken, 10 minuten geldig). Er moet altijd minstens één beheerder zijn.",
-"36d121e1"
+"Accounts en wat ze mogen doen. Elk heeft een <b>rol</b>. Een <b>kijker</b> bekijkt live video, gebeurtenissen en opnames. Een <b>operator</b> kan bovendien de dagelijkse taken uitvoeren: PTZ-camera’s bedienen, praten en clips opnemen, inschakelen en uitschakelen (en profielen wisselen en notificaties pauzeren), gebeurtenissen bewaren en markeren en de detectie- en meldingsinstellingen van camera’s aanpassen. Haal het vinkje weg voor dingen die iemand niet mag doen. Vier rechten staan uit tot je ze aanvinkt: de <b>sirene</b> van een camera laten afgaan, een camera <b>herstarten</b>, <b>gebeurtenissen verwijderen</b> en <b>een camera stilzetten</b> (die neemt dan niets op, detecteert niets en meldt niets). Een <b>beheerder</b> mag alles, inclusief instellingen en gebruikers beheren. Kijkers en operators kunnen beperkt worden tot bepaalde camera’s (geen vinkje = allemaal); dan beheert een operator alleen die camera’s en kan hij niet inschakelen, uitschakelen of profielen wisselen (die gelden voor alle camera’s). Om een operator aan te maken of extra rechten te geven, moet je je eigen wachtwoord invoeren; elke wijziging die een operator aan een camera doet, elke gebeurtenis die een operator verwijdert en elke camera die een operator stilzet, wordt aan de beheerders gemeld. Met een <b>inlogcode</b> kan een apparaat één keer inloggen zonder wachtwoord te typen (één keer gebruiken, 10 minuten geldig). Er moet altijd minstens één beheerder zijn.",
+"96785421"
 ],
 "help.admin_users_title": [
 "Gebruikers",
@@ -11542,6 +11694,10 @@
 "Aan de slag",
 "c050521e"
 ],
+"help.home_assistant_enabled_switch": [
+"Met <b>Home Assistant camera’s laten stilzetten</b> aan (standaard uit: iedereen die naar de broker kan publiceren, zou de opname kunnen stoppen) krijgt elke camera ook een schakelaar \"Switched on\": uit betekent geen opname, geen bewegings- of AI-detectie en geen meldingen voor die camera (een batterijcamera wordt niet gewekt voor zijn beweging), terwijl het livebeeld blijft werken. De camera toont hier dan \"Stilgezet\" en kan via zijn menu weer worden aangezet. Begin voor een broker met TLS de broker-URL met mqtts:// (poort 8883).",
+"6612beab"
+],
 "help.home_assistant_title": [
 "Home Assistant en MQTT",
 "8946c4d7"
@@ -11657,6 +11813,10 @@
 "help.settings_alerts_browser_and_phone": [
 "<b>Push voor browser en telefoon</b>: browsers zetten notificaties zelf aan. Telefoonapps die UnifiedPush gebruiken, leveren af via een pushserver, meestal ntfy; <b>Pushservers voor telefoonapps</b> toont welke ze mogen gebruiken. ntfy.sh is de publieke ntfy-server; voeg de host van je eigen ntfy-server toe (host of host:port) om die te gebruiken. Gewoon http:// werkt alleen voor een server op het thuisnetwerk of via Tailscale.",
 "6bd34896"
+],
+"help.settings_alerts_picture_and_body": [
+"<b>Afbeelding meesturen met meldingen</b> (Limieten &amp; prioriteit) uit, of <b>Afbeelding in meldingen</b> bij een camera: ntfy, Pushover, Telegram en e-mail krijgen alleen tekst, en Afbeelding posten verstuurt niets. De <b>Body</b> van de webhook kan eigen JSON zijn, met {list} ingevuld.",
+"3647bc4e"
 ],
 "help.settings_alerts_set_each_service": [
 "Stel elke dienst één keer in; camera’s gebruiken ze allemaal tenzij hun eigen tabblad Meldingen er een paar kiest. Afbeeldingen gaan naar <b>ntfy</b>, <b>Pushover</b> en <b>Telegram</b>; via een <b>webhook</b> krijg je JSON. Ook Home Assistant en een commando kunnen worden gebruikt. Er zijn twee limieten om te voorkomen dat er te vaak meldingen komen (per camera en voor alle camera’s); de onderdrukte meldingen worden wel geregistreerd. Stel <b>het adres van deze server</b> in op een adres dat je telefoon kan bereiken, zodat tikken op een notificatie de camera op dat moment opent.",
@@ -13842,6 +14002,22 @@
 "aan",
 "61342fd0"
 ],
+"live.switch_off": [
+"Stilzetten...",
+"0eeb3a06"
+],
+"live.switch_on": [
+"Weer aanzetten (stilgezet: neemt niet op)",
+"007591ad"
+],
+"live.switched_off": [
+"Stilgezet",
+"713fc8bd"
+],
+"live.switched_off_tip": [
+"Stilgezet: geen opname, detectie of meldingen",
+"29096632"
+],
 "live.tap_menu": [
 "Tikken opent: {what}...",
 "7d9e0f16"
@@ -15574,17 +15750,17 @@
 "Gebeurtenissen publiceren naar een berichtenbroker (voor smart-home setups)",
 "997d7741"
 ],
-"settings.card_mqtt_note": [
-"MQTT meldt elke gebeurtenis (de meldingslimieten houden het niet tegen) en systeemproblemen. Wijzigingen aan de broker gelden na een herstart van AmberSight.",
-"80b4232e"
+"settings.card_mqtt_note_tls": [
+"MQTT meldt elke gebeurtenis (de meldingslimieten houden het niet tegen) en systeemproblemen. Gebruik voor TLS mqtts://host:8883: het certificaat van de broker wordt gecontroleerd tegen de bekende certificaatautoriteiten, of tegen het CA-bestand bij een broker met een eigen autoriteit. Wijzigingen aan de broker gelden na een herstart van AmberSight.",
+"a3def2e2"
 ],
 "settings.card_ntfy_gloss": [
 "Gratis app voor telefoonmeldingen, geen account nodig",
 "68e96ab2"
 ],
 "settings.card_ntfy_note": [
-"Meldingen bevatten de afbeelding van de gebeurtenis. Als op je server bijlagen uit staan, komen ze als tekst aan.",
-"eb7278ed"
+"Meldingen bevatten de afbeelding van de gebeurtenis, tenzij die uit staat bij Limieten &amp; prioriteit of voor de camera. Als op je server bijlagen uit staan, komen ze als tekst aan.",
+"c7c9b717"
 ],
 "settings.card_push": [
 "Browser- en telefoonpush",
@@ -15617,6 +15793,10 @@
 "settings.card_webhook_gloss": [
 "Stuur elke melding als data naar een webadres",
 "306470ba"
+],
+"settings.card_webhook_note": [
+"Laat de body leeg om de gebeurtenis als JSON te versturen. Een eigen body moet JSON zijn; deze worden ingevuld: {list}. Zet tekstvelden tussen aanhalingstekens. Bewaar geheimen in de URL, die verborgen blijft.",
+"5578292c"
 ],
 "settings.choose_alerts": [
 "Kies waar meldingen naartoe worden gestuurd. Stel ze elk één keer in; elke camera gebruikt ze allemaal, tenzij de eigen instellingen van een camera (Camera’s, een camera, tabblad Meldingen) er een paar kiezen.",
@@ -15714,6 +15894,10 @@
 "Broker-URL",
 "999a6755"
 ],
+"settings.f_camera_switch": [
+"Home Assistant camera’s laten stilzetten (iedereen die naar de broker kan publiceren, kan de opname stoppen)",
+"f1168596"
+],
 "settings.f_chat_id": [
 "Chat-id",
 "c6a42344"
@@ -15754,6 +15938,10 @@
 "URL voor het posten van afbeeldingen (binaire JPEG)",
 "cfcd3ae5"
 ],
+"settings.f_mqtt_ca_file": [
+"CA-certificaatbestand (optioneel, alleen mqtts://)",
+"d68ae4e4"
+],
 "settings.f_password": [
 "Wachtwoord",
 "2cc30838"
@@ -15793,6 +15981,10 @@
 "settings.f_user_name": [
 "Gebruikersnaam",
 "5a6db215"
+],
+"settings.f_webhook_body": [
+"Body (optioneel)",
+"dabc95f0"
 ],
 "settings.f_webhook_url": [
 "Webhook-URL (JSON POST)",
@@ -16277,6 +16469,14 @@
 "settings.search_label": [
 "Slim zoeken",
 "d45f6bd6"
+],
+"settings.send_picture": [
+"Afbeelding meesturen met meldingen",
+"ef130499"
+],
+"settings.send_picture_hint": [
+"Uit: ntfy, Pushover, Telegram en e-mail krijgen alleen tekst, en Afbeelding posten verstuurt niets. Browser- en telefoonpush tonen haar nog, geladen van deze server. Een camera kan zelf kiezen (tabblad Meldingen).",
+"9a638b13"
 ],
 "settings.send_test": [
 "Test versturen",
@@ -17237,6 +17437,14 @@
 "status_page.clock_right": [
 "rechts",
 "78e32de5"
+],
+"status_page.clock_right_zone": [
+"juist (streamtijden in lokale tijd, {zone})",
+"262844e3"
+],
+"status_page.clock_zone_title": [
+"De klok van de camera loopt juist (gelezen via ONVIF); hij stuurt zijn streamtijden in zijn eigen lokale tijd, wat geen invloed heeft op de opnames.",
+"c9daacb2"
 ],
 "status_page.clocks_hint": [
 "Camera-klokken: de tijd die elke camera op zijn beeld zet. Synchroniseren zet de eigen tijdsynchronisatie (NTP) van elke camera aan en zet de klok op de huidige tijd van deze computer.",

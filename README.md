@@ -242,6 +242,8 @@ url = "lavfi://mandelbrot=size=640x360:rate=10"
 - **Alerts:** push, Telegram, ntfy, Pushover, email, webhooks, Home Assistant,
   MQTT with Home Assistant discovery, and action commands. System alerts for a
   camera offline, recordings not written or a drive nearly full.
+  - Alerts can leave the event picture out (`alert_picture = false`, for every camera or one).
+  - The webhook can send your own JSON body with placeholders (`webhook_body`), for chat services that want their own format.
 - **Profiles and schedules:** named sets of overrides picked by a weekly
   schedule, including sunrise and sunset.
 - **Camera watchdog:** restarts a camera that stops sending video, or power
@@ -357,14 +359,16 @@ status and `GET /api/snapshot/{id}` the latest JPEG from a camera.
 **MQTT.** In `config.toml`, under the alerts section, set:
 
 ```toml
-mqtt_url = "mqtt://user:pass@broker:1883"
+mqtt_url = "mqtt://user:pass@broker:1883"   # or "mqtts://user:pass@broker:8883" for TLS
+# mqtt_ca_file = "/etc/ambersight/broker-ca.pem"   # mqtts:// with your own certificate authority
 mqtt_prefix = "ambersight"   # optional, default "ambersight"
 mqtt_discovery = true        # publish Home Assistant discovery messages
+# mqtt_camera_switch = true  # let Home Assistant switch cameras off (anyone who can publish to the broker can stop recording)
 ```
 
 With discovery on, Home Assistant creates these entities (all retained, with availability from `<prefix>/status`):
 
-- Per camera (one device each): Motion, Person, Vehicle, Animal (from what the camera itself reports), Online, Snapshot, and a "Record clip" button. Battery (on-demand) cameras also get an Asleep sensor and a Wake button.
+- Per camera (one device each): Motion, Person, Vehicle, Animal (from what the camera itself reports), Online, Snapshot, a "Switched on" switch (only with `mqtt_camera_switch = true`; off: no recording, detection or alerts; live view keeps working) and a "Record clip" button. Battery (on-demand) cameras also get an Asleep sensor and a Wake button.
 - AmberSight server device: Shield switch, Profile select ("Auto" plus your profiles), an Active profile sensor, and a Problem sensor (on while a camera is offline, recordings are not being written or a drive is nearly full; the list is in its attributes).
 
 Command topics (`<cam>` is the camera name in lower case with `_` for spaces):
@@ -375,8 +379,9 @@ Command topics (`<cam>` is the camera name in lower case with `_` for spaces):
 | `<prefix>/<cam>/trigger` | clip length in seconds (default 20) |
 | `<prefix>/<cam>/wake` | anything; wakes a battery camera |
 | `<prefix>/profile/set` | a profile name, or `Auto` to follow the schedule |
+| `<prefix>/<cam>/enabled/set` | `ON` / `OFF`; off: no recording, detection or alerts for that camera (kept across restarts). Only with `mqtt_camera_switch = true` |
 
-State topics: `<prefix>/<cam>/{motion,person,vehicle,animal,online,asleep}` (`ON`/`OFF`), `<prefix>/shield/state`, `<prefix>/profile/state`, `<prefix>/profile/active`, `<prefix>/problems` (`ON`/`OFF`) and `<prefix>/problems/list` (JSON `{"problems": [...]}`).
+State topics: `<prefix>/<cam>/{motion,person,vehicle,animal,online,asleep,enabled}` (`ON`/`OFF`), `<prefix>/shield/state`, `<prefix>/profile/state`, `<prefix>/profile/active`, `<prefix>/problems` (`ON`/`OFF`) and `<prefix>/problems/list` (JSON `{"problems": [...]}`).
 
 **Live video.** Add the Generic Camera integration per camera, with the camera's numeric `id` from `/api/cameras` (8090 is the default port):
 

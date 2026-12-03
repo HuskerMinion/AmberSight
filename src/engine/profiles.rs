@@ -71,8 +71,13 @@ impl Engine {
         self.config.lock().unwrap().automation.profiles.iter().find(|p| p.name == name).cloned()
     }
 
-    /// The active profile's override for one camera (empty when none).
+    /// The active profile's override for one camera (empty when none). A
+    /// camera switched off (switched_off.rs) has everything off, whatever
+    /// the profile says.
     pub fn camera_override(&self, camera_name: &str) -> CameraOverride {
+        if self.camera_off(camera_name) {
+            return CameraOverride { motion: Some(false), alerts: Some(false), ai: Some(false), record: Some(false), record_motion_only: None };
+        }
         let name = self.profile.read().unwrap().name.clone();
         self.profile_config(&name).and_then(|p| p.cameras.get(camera_name).cloned()).unwrap_or_default()
     }
@@ -84,6 +89,9 @@ impl Engine {
 
     /// Alerts enabled for this camera under the active profile.
     pub fn alerts_enabled(&self, cfg: &CameraConfig) -> bool {
+        if self.camera_off(&cfg.name) {
+            return false;
+        }
         let name = self.profile.read().unwrap().name.clone();
         let p = self.profile_config(&name);
         let global = p.as_ref().and_then(|p| p.alerts).unwrap_or(true);

@@ -219,6 +219,7 @@ impl Role {
                 Perm::Controls => p.lights || p.siren,
                 Perm::Reboot => p.reboot,
                 Perm::DeleteEvents => p.delete_events,
+                Perm::SwitchCameras => p.switch_cameras,
             },
         }
     }
@@ -242,6 +243,8 @@ impl Role {
             // Takes a camera offline for a while: never from a device token.
             "reboot": m(Perm::Reboot) && !by_token,
             "delete_events": m(Perm::DeleteEvents),
+            // Stops a camera's recording: never from a device token.
+            "switch_cameras": m(Perm::SwitchCameras) && !by_token,
         })
     }
 }
@@ -264,6 +267,8 @@ pub enum Perm {
     Reboot,
     /// Deleting an event (DELETE /api/events/:id).
     DeleteEvents,
+    /// Switching a camera off and on (POST /api/cameras/:id/switch).
+    SwitchCameras,
 }
 
 /// The role of `user`, signed in with these rights: `admin` is the
@@ -611,6 +616,12 @@ pub fn attach_store(db: std::sync::Arc<crate::db::Db>) {
     // a config file restored or edited by mistake must not cost anyone their codes.
     let _ = db.two_step_drop_waiting(now - 86400);
     s.store = Some(db);
+}
+
+/// Tests: this account has two-step codes on (without a database).
+#[cfg(test)]
+pub fn set_two_step_for_test(user: &str) {
+    state().lock().unwrap().two_step_test.insert(user.to_string());
 }
 
 /// Tests: stop using the database a test attached (it goes away with the test).

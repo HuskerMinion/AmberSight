@@ -185,6 +185,7 @@ function explain(r) {
       const why = v.alert && v.alert.why, nm = camName;
       const reason = {
         paused: t('ai_review.reason_paused', 'notifications for {name} were paused at the time', { name: nm }),
+        switched_off: t('ai_review.reason_switched_off', '{name} was switched off at the time', { name: nm }),
         alerts_off: t('ai_review.reason_alerts_off', 'alerts were turned off for {name}', { name: nm }),
         alert_window: t('ai_review.reason_outside_hours', 'it was outside the hours {name} sends alerts', { name: nm }),
         alert_visit: t('ai_review.reason_visit', 'an alert had already gone out for this visit to {name} (one alert per visit)', { name: nm }),

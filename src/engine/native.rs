@@ -352,7 +352,8 @@ fn bc_note(cfg: &CameraConfig, use_bc: bool) -> Option<String> {
     }
     let t = bc_target(cfg, &cfg.url)?;
     let st = crate::ingest::baichuan::wired::status(&t.host, t.port)?;
-    (st.aes == Some(false)).then(|| "the camera chose a Baichuan session that is not AES-encrypted (BC/XOR): trusted network only".to_string())
+    let enc = st.encryption.as_deref().unwrap_or("BC/XOR");
+    (st.aes == Some(false)).then(|| format!("the camera chose a Baichuan session that is not AES-encrypted ({enc}): trusted network only"))
 }
 
 /// The camera's place on the NVIDIA card while its motion decoder runs
@@ -469,8 +470,10 @@ pub(super) fn native_worker(handle: Arc<CameraHandle>, cfg: CameraConfig, engine
         // viewer, the wake button, or the camera/hub reporting activity.
         if cfg.on_demand {
             let now = Utc::now().timestamp();
+            // Switched off: its own motion does not wake it (switched_off.rs).
+            let off = engine.camera_off(&cfg.name);
             let mut st = handle.state.write().unwrap();
-            if st.camera_detections.active() {
+            if st.camera_detections.active() && !off {
                 st.wake_until = st.wake_until.max(now + crate::config::idle_secs(cfg.idle_timeout));
                 if st.sleeping && st.woken_by.is_none() {
                     st.woken_by = Some(if st.camera_detections.pulse_active() { "its motion push" } else { "camera-reported motion" });
@@ -689,11 +692,12 @@ pub(super) fn native_worker(handle: Arc<CameraHandle>, cfg: CameraConfig, engine
                 let now = now_ms / 1000;
                 let viewers = handle.live_main.viewers() + handle.live_sub.viewers() > 0;
                 let battery = crate::ingest::baichuan::is_baichuan_url(&cfg.url);
+                let off = engine.camera_off(&cfg.name);
                 let mut st = handle.state.write().unwrap();
-                let held = super::worker::on_demand_held(st.triggered_until, st.manual_until, now);
+                let held = !off && super::worker::on_demand_held(st.triggered_until, st.manual_until, now);
                 let since = st.camera_detections.pulse_until().max(st.woke_at_ms);
                 let busy = super::worker::on_demand_busy(viewers, event_start.is_some(), held, battery, now_ms, since);
-                if busy || st.camera_detections.active() {
+                if busy || (st.camera_detections.active() && !off) {
                     st.wake_until = st.wake_until.max(now + crate::config::idle_secs(cfg.idle_timeout));
                 }
                 if now >= st.wake_until {

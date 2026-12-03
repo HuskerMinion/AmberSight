@@ -127,7 +127,8 @@ doorbell and the Reolink Home Hub with cameras on it. Firmware not recorded.
 ### Reolink battery cameras without a hub (Argus)
 
 **Tested:** Argus 2, firmware 0112_262_237_24 and 0326_713_572_47. Argus 3 Pro, firmware not
-recorded.
+recorded. Argus 2 firmware 0129: a user confirmed that video plays with the fix in 0.13.13 (issue #22;
+not tested here).
 
 - **In the camera form:** pick **Reolink battery (Argus, no hub)** under Brand (Settings > Cameras >
   the camera > Stream). Type the camera's address and its **UID** (Reolink app > Device info: 16
@@ -154,7 +155,8 @@ recorded.
   - Firmware 0326 announced motion for every clip it saved to its card. Firmware 0112 announced
     about half of them.
   - Firmware 0112 refuses encrypted requests after sign-in; AmberSight uses whatever encryption the
-    camera chose.
+    camera chose. Firmware 0129 chooses AES for its messages but sends its video unencrypted;
+    AmberSight handles that too (a user confirmed video plays, issue #22).
   - Keeping a session open keeps the camera awake and drains its battery. AmberSight signs out
     shortly after the picture is no longer wanted. An idle timeout of 30 seconds suits these cameras.
   - The card search these cameras' apps use (Baichuan messages 14/15 and 272) answered 400 on both
