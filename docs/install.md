@@ -956,8 +956,10 @@ reloads itself after an update.
 Use HTTPS (step 5 of First steps) if you can: only then can the browser keep the screen on by
 itself. Over plain HTTP, set the device's own screen timeout to Never as below.
 
-**Fire TV or Android TV.** Install a browser from the app store (Silk on Fire TV; on Android TV,
-any Chromium-based browser), open the address and bookmark it. Turn off the screen saver
+**Fire TV or Android TV.** On Fire TV you can install the AmberSight app from the
+[Amazon Appstore](https://www.amazon.com/dp/B0GXYV39G6) instead of using a browser. For display
+mode in a browser, install one from the app store (Silk on Fire TV; on Android TV, any
+Chromium-based browser), open the address and bookmark it. Turn off the screen saver
 (Fire TV: Settings > Display & Sounds > Screen Saver > Start Time: Never; Android TV: Settings >
 Device Preferences > Screen saver). A browser's own full-screen mode hides its address bar.
 

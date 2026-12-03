@@ -10458,6 +10458,10 @@
 "<kbd>Enter</kbd> op de tijdlijn openen",
 "5c174b81"
 ],
+"events.keys_zoom": [
+"<kbd>Scrollwiel</kbd> of <kbd>+</kbd><kbd>-</kbd> zoomen, <kbd>0</kbd> terug, sleep om te verschuiven",
+"f3ed991c"
+],
 "events.link_copied": [
 "Link gekopieerd",
 "3887d7d3"
@@ -16925,6 +16929,10 @@
 "shortcuts.events_list_or_grid": [
 "Gebeurtenissen (lijst of raster)",
 "417b7f8a"
+],
+"shortcuts.events_zoom": [
+"Clip zoomen bij de aanwijzer, sleep om te verschuiven; {zero} of dubbelklik gaat terug",
+"3405a5e7"
 ],
 "shortcuts.export_range": [
 "Het gemarkeerde bereik exporteren",

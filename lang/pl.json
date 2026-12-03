@@ -10458,6 +10458,10 @@
 "<kbd>Enter</kbd> otwórz na osi czasu",
 "5c174b81"
 ],
+"events.keys_zoom": [
+"<kbd>Kółko</kbd> lub <kbd>+</kbd><kbd>-</kbd> przybliżanie, <kbd>0</kbd> powrót, przeciągnij, by się przemieszczać",
+"f3ed991c"
+],
 "events.link_copied": [
 "Skopiowano link",
 "3887d7d3"
@@ -16925,6 +16929,10 @@
 "shortcuts.events_list_or_grid": [
 "Zdarzenia (lista lub siatka)",
 "417b7f8a"
+],
+"shortcuts.events_zoom": [
+"Przybliż klip w miejscu wskaźnika, przeciągnij, by się przemieszczać; {zero} lub dwuklik przywraca widok",
+"3405a5e7"
 ],
 "shortcuts.export_range": [
 "Eksportuj zaznaczony zakres",

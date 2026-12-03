@@ -10458,6 +10458,10 @@
 "<kbd>Intro</kbd> abrir en la línea de tiempo",
 "5c174b81"
 ],
+"events.keys_zoom": [
+"<kbd>Rueda</kbd> o <kbd>+</kbd><kbd>-</kbd> zoom, <kbd>0</kbd> volver, arrastra para moverte",
+"f3ed991c"
+],
 "events.link_copied": [
 "Enlace copiado",
 "3887d7d3"
@@ -16925,6 +16929,10 @@
 "shortcuts.events_list_or_grid": [
 "Eventos (lista o cuadrícula)",
 "417b7f8a"
+],
+"shortcuts.events_zoom": [
+"Zoom del clip en el puntero, arrastra para moverte; {zero} o doble clic para volver",
+"3405a5e7"
 ],
 "shortcuts.export_range": [
 "Exportar el intervalo marcado",

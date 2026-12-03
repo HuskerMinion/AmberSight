@@ -196,3 +196,9 @@ body[data-tab="events"] #dock { display: none; }
 }
 @media (max-width: 760px) { .evgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .evchips::after { content: ""; flex: none; width: 24px; }
+/* Zoom on the clip: one finger still scrolls the page at 1x; zoomed, it moves the picture. */
+.evp-vid video, .evp-vid img { touch-action: pan-y; }
+.evp-vid.zoomed video, .evp-vid.zoomed img { touch-action: none; cursor: grab; will-change: transform; }
+.evp-vid.zoomed.panning video, .evp-vid.zoomed.panning img { cursor: grabbing; }
+/* (Bottom center, as on Live tiles: the camera's own text sits in a corner, above the badge's z-index.) */
+.evp-vid > .zoombadge { top: auto; bottom: 8px; left: 50%; transform: translateX(-50%); z-index: 5; }

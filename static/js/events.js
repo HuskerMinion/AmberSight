@@ -6,8 +6,9 @@ import { t } from './i18n.js';
 import { renderVerdict, aiFrames } from './ai_review.js';
 import { $, state, api, esc, fmtTime, stillWaiting, openDlg, msgDlg, toast, lowQ, enc, topDlgOpen, overlayOpen, backLayer, overlaysChanged, afterOverlayClose, returnOnBack, viewOnlyNote, downloadUrl, speedOptions, applySpeed, safeRate, MAX_RATE, can, objName, confirmDialog, noteDlg } from './core.js';
 import { isActive, showTab } from './nav.js';
-import { openFullCam, closeFull, addOverlayText, paintOverlayText } from './live.js';
+import { openFullCam, closeFull, addOverlayText, paintOverlayText, fullIsOpen } from './live.js';
 import { burnTextSwitch, wireBurnText, burnTextQuery } from './export.js';
+import { createZoom } from './zoom.js';
 
 // New-event pop-ups are off unless the user turns them on (account menu).
 const POPUP_KEY = 'ambs.alertPopups';
@@ -395,7 +396,7 @@ function render() {
 }
 
 // ---------- selection and the player ----------
-let readTimer = 0, curVideo = null;
+let readTimer = 0, curVideo = null, curZoom = null;
 function markReviewed(id) { if (!reviewed.has(id)) { reviewed.add(id); saveReviewed(); lastRender = ''; render(); } }
 
 // A link to one event (#events?ev=<id>): the id the address brought in, until it has been opened.
@@ -559,6 +560,7 @@ function paintPlayer(e) {
   const box = $('evPlayer');
   if (shareFile && (!e || shareFile.id !== e.id)) shareFile = null;   // frees the fetched clip
   if (curVideo) { try { curVideo.pause(); curVideo.removeAttribute('src'); curVideo.load(); } catch (x) { /* gone */ } curVideo = null; }
+  if (curZoom) { curZoom.destroy(); curZoom = null; }
   if (!e) { box.innerHTML = '<p class="empty evnone">' + t('events.select_hint', 'Select an event to see it here.') + '</p>'; return; }
   const cl = classesOf(e);
   const objs = (e.objects && e.objects.length) ? e.objects.map(objName).join(', ') : objName('motion');
@@ -569,7 +571,7 @@ function paintPlayer(e) {
     '<div class="evp-vid">' + (e.clip ? '<video controls playsinline preload="auto" poster="' + (e.thumb ? '/api/events/' + enc(e.id) + '/thumb' : '') + '"></video>' : (e.thumb ? '<img src="/api/events/' + enc(e.id) + '/thumb" alt="">' : '') + '<span class="nc">' + t('events.no_clip', 'No clip') + '</span>') + '</div>' +
     (e.clip ? '<div class="evp-ctl"><div class="evp-mtl" title="' + t('events.click_to_jump', 'Click to jump') + '"><i></i><b></b></div><label class="evp-speed">' + t('events.speed', 'Speed') + ' <select aria-label="' + t('events.playback_speed', 'Playback speed') + '">' + speedOptions(state.speed, MAX_RATE) + '</select></label></div>' : '') +
     '<div class="evp-acts"></div>' +
-    '<div class="evp-keys">' + t('events.keys_move', '<kbd>↑</kbd><kbd>↓</kbd> or <kbd>J</kbd><kbd>K</kbd> next and previous') + ' · ' + t('events.keys_play', '<kbd>Space</kbd> play') + ' · ' + (can('events') ? t('events.keys_keep', '<kbd>P</kbd> keep forever') + ' · ' + t('events.keys_fa', '<kbd>X</kbd> not a real alert') + ' · ' : '') + t('events.keys_ok', '<kbd>O</kbd> looks fine') + ' · ' + t('events.keys_timeline', '<kbd>Enter</kbd> open on the timeline') + '</div>' +
+    '<div class="evp-keys">' + t('events.keys_move', '<kbd>↑</kbd><kbd>↓</kbd> or <kbd>J</kbd><kbd>K</kbd> next and previous') + ' · ' + t('events.keys_play', '<kbd>Space</kbd> play') + ' · ' + t('events.keys_zoom', '<kbd>Wheel</kbd> or <kbd>+</kbd><kbd>-</kbd> zoom, <kbd>0</kbd> back, drag to move around') + ' · ' + (can('events') ? t('events.keys_keep', '<kbd>P</kbd> keep forever') + ' · ' + t('events.keys_fa', '<kbd>X</kbd> not a real alert') + ' · ' : '') + t('events.keys_ok', '<kbd>O</kbd> looks fine') + ' · ' + t('events.keys_timeline', '<kbd>Enter</kbd> open on the timeline') + '</div>' +
     '<div class="evv" data-verdict></div><div data-evfaces></div><div data-evplates></div>';
   box.querySelector('.evp-back').onclick = () => setPanel(false);
   const v = box.querySelector('video');
@@ -600,6 +602,45 @@ function paintPlayer(e) {
     // playing its sound while another page is showing.
     if (isActive('events') && !document.hidden) { const p = v.play(); if (p && p.catch) p.catch(() => {}); }
   }
+  // Zoom on the clip (or the picture) as in the full-size view: the wheel or a
+  // pinch zooms at the pointer, drag moves around, and it keeps playing. The
+  // browser draws its play bar inside the video, so it would be scaled off
+  // the picture: it is hidden while zoomed (click or Space plays and pauses;
+  // the speed and the bar below still work) and back at 1x. Out at 1x the
+  // wheel down scrolls the page as before, and double-click stays the
+  // browser's full screen (its play bar takes the double-click itself);
+  // zoomed, double-click goes back to 1x.
+  const vid = box.querySelector('.evp-vid');
+  curZoom = createZoom(vid, {
+    scrollAt1: true,
+    dblclick: false,
+    on: () => !clipFullScreen(),
+    onChange: (st) => { if (v) v.controls = !st; },
+  });
+  const zoom = curZoom;
+  // (The zoom holds the pointer on the box while it is down, so the click
+  // that follows lands on the box, not on the video. A press that moved
+  // more than a few pixels was a drag, not a click.)
+  let downX = 0, downY = 0, moved = 0, firstToggled = false;
+  vid.addEventListener('pointerdown', (ev) => { downX = ev.clientX; downY = ev.clientY; moved = 0; }, true);
+  vid.addEventListener('pointermove', (ev) => { moved = Math.max(moved, Math.hypot(ev.clientX - downX, ev.clientY - downY)); }, true);
+  const toggle = () => { if (v.paused) { const p = v.play(); if (p && p.catch) p.catch(() => {}); } else v.pause(); };
+  vid.addEventListener('click', (ev) => {
+    if (ev.detail > 1) return;
+    firstToggled = false;
+    if (!v || !zoom.isZoomed() || moved > 5 || (ev.target.closest && ev.target.closest('.zoombadge'))) return;
+    ev.preventDefault();
+    toggle();
+    firstToggled = true;
+  });
+  // Zoomed, double-click goes back to 1x, and undoes the play or pause of its first click.
+  vid.addEventListener('dblclick', (ev) => {
+    if (!zoom.isZoomed() || (ev.target.closest && ev.target.closest('.zoombadge'))) return;
+    ev.preventDefault();
+    if (v && firstToggled) toggle();
+    firstToggled = false;
+    zoom.reset();
+  });
   paintActions(e);
   const vbox = box.querySelector('[data-verdict]');
   vbox.hidden = aiOff === true;
@@ -831,8 +872,10 @@ function gridStep(k) {
   if (best) selectEvent(best.id, { key: true });
   if (dir > 0 && (!best || i >= items.length - 8)) loadMore();
 }
+const clipFullScreen = () => !!curVideo && (document.fullscreenElement || document.webkitFullscreenElement) === curVideo;
 function onKey(ev) {
-  if (!isActive('events') || overlayOpen(ev) || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+  // (The full-size camera view can be open over Events, from an alert pop-up: its keys are its own.)
+  if (!isActive('events') || overlayOpen(ev) || fullIsOpen() || ev.ctrlKey || ev.metaKey || ev.altKey) return;
   const t = ev.target, tag = t && t.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (t && t.isContentEditable)) return;
   if ($('smartResults') && !$('smartResults').hidden) return;
@@ -846,6 +889,11 @@ function onKey(ev) {
   else if ((k === 'p' || k === 'P') && e) { toggleProtect(e); ev.preventDefault(); }
   else if ((k === 'x' || k === 'X') && e) { toggleReview(e, 'false_alarm'); ev.preventDefault(); }
   else if ((k === 'o' || k === 'O') && e) { toggleReview(e, 'ok'); ev.preventDefault(); }
+  // (+ - 0 zoom the clip, as in the full-size view; not while the video
+  // itself is full screen, where the browser shows it unzoomed.)
+  else if ((k === '+' || k === '=') && curZoom && !clipFullScreen()) { curZoom.zoomBy(1.25); ev.preventDefault(); }
+  else if ((k === '-' || k === '_') && curZoom && curZoom.isZoomed() && !clipFullScreen()) { curZoom.zoomBy(0.8); ev.preventDefault(); }
+  else if (k === '0' && curZoom && curZoom.isZoomed() && !clipFullScreen()) { curZoom.reset(); ev.preventDefault(); }
   else if (k === ' ' && !onBtn && curVideo) { if (curVideo.paused) curVideo.play().catch(() => {}); else curVideo.pause(); ev.preventDefault(); }
   else if (k === 'Escape' && panelOpen) { setPanel(false); ev.preventDefault(); }
   else if (k === 'Escape') { if (checks.size) { checks.clear(); lastRender = ''; render(); } }

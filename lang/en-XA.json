@@ -10458,6 +10458,10 @@
 "[<kbd>Éñtér</kbd> öpéñ öñ thé tîmélîñé ····]",
 "5c174b81"
 ],
+"events.keys_zoom": [
+"[<kbd>Whéél</kbd> ör <kbd>+</kbd><kbd>-</kbd> zööm, <kbd>0</kbd> bàçk, dràg tö mövé àröûñd ···········]",
+"f3ed991c"
+],
 "events.link_copied": [
 "[Lîñk çöpîéd ·]",
 "3887d7d3"
@@ -16925,6 +16929,10 @@
 "shortcuts.events_list_or_grid": [
 "[Évéñtš (lîšt ör grîd) ··]",
 "417b7f8a"
+],
+"shortcuts.events_zoom": [
+"[Zööm thé çlîp àt thé pöîñtér, dràg tö mövé àröûñd; {zero} ör à döûblé-çlîçk göéš bàçk ···········]",
+"3405a5e7"
 ],
 "shortcuts.export_range": [
 "[Éxpört thé màrkéd ràñgé ···]",

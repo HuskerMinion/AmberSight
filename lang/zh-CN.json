@@ -10458,6 +10458,10 @@
 "<kbd>Enter</kbd> 键可打开时间轴",
 "5c174b81"
 ],
+"events.keys_zoom": [
+"<kbd>滚轮</kbd> 或 <kbd>+</kbd><kbd>-</kbd> 缩放，<kbd>0</kbd> 还原，拖动可移动",
+"f3ed991c"
+],
 "events.link_copied": [
 "链接已复制",
 "3887d7d3"
@@ -16925,6 +16929,10 @@
 "shortcuts.events_list_or_grid": [
 "事件（列表或网格）",
 "417b7f8a"
+],
+"shortcuts.events_zoom": [
+"在指针处缩放片段，拖动可移动；{zero} 或双击可还原",
+"3405a5e7"
 ],
 "shortcuts.export_range": [
 "导出所选范围",

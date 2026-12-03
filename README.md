@@ -10,6 +10,8 @@ Linux · macOS · Windows</p>
 
 <p align="center"><a href="https://ambersight.app">ambersight.app</a> · <a href="https://demo.ambersight.app">Live demo</a></p>
 
+<p align="center">Apps: <a href="https://www.amazon.com/dp/B0GXYV39G6">Fire TV and Fire tablets (Amazon Appstore)</a> · Android (Google Play, in testing) · iPhone (TestFlight, in testing)</p>
+
 <p align="center">
   <a href="https://github.com/HuskerMinion/AmberSight/releases/latest"><img src="https://img.shields.io/github/v/release/HuskerMinion/AmberSight?label=release&color=e9a23b" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-PolyForm%20Noncommercial-blue" alt="PolyForm Noncommercial license"></a>

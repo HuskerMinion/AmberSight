@@ -10458,6 +10458,10 @@
 "<kbd>Enter</kbd> öppna på tidslinjen",
 "5c174b81"
 ],
+"events.keys_zoom": [
+"<kbd>Hjul</kbd> eller <kbd>+</kbd><kbd>-</kbd> zooma, <kbd>0</kbd> tillbaka, dra för att röra dig",
+"f3ed991c"
+],
 "events.link_copied": [
 "Länken kopierad",
 "3887d7d3"
@@ -16925,6 +16929,10 @@
 "shortcuts.events_list_or_grid": [
 "Händelser (lista eller rutnät)",
 "417b7f8a"
+],
+"shortcuts.events_zoom": [
+"Zooma klippet vid pekaren, dra för att röra dig; {zero} eller dubbelklick går tillbaka",
+"3405a5e7"
 ],
 "shortcuts.export_range": [
 "Exportera det markerade intervallet",

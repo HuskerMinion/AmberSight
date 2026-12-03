@@ -10458,6 +10458,10 @@
 "<kbd>Invio</kbd> apre sulla timeline",
 "5c174b81"
 ],
+"events.keys_zoom": [
+"<kbd>Rotella</kbd> o <kbd>+</kbd><kbd>-</kbd> zoom, <kbd>0</kbd> indietro, trascina per spostarti",
+"f3ed991c"
+],
 "events.link_copied": [
 "Link copiato",
 "3887d7d3"
@@ -16925,6 +16929,10 @@
 "shortcuts.events_list_or_grid": [
 "Eventi (elenco o griglia)",
 "417b7f8a"
+],
+"shortcuts.events_zoom": [
+"Zoom sul clip al puntatore, trascina per spostarti; {zero} o doppio clic per tornare indietro",
+"3405a5e7"
 ],
 "shortcuts.export_range": [
 "Esporta l’intervallo selezionato",

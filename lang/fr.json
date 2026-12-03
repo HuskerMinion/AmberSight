@@ -10458,6 +10458,10 @@
 "<kbd>Entrée</kbd> ouvrir sur la chronologie",
 "5c174b81"
 ],
+"events.keys_zoom": [
+"<kbd>Molette</kbd> ou <kbd>+</kbd><kbd>-</kbd> zoomer, <kbd>0</kbd> revenir, glissez pour vous déplacer",
+"f3ed991c"
+],
 "events.link_copied": [
 "Lien copié",
 "3887d7d3"
@@ -16925,6 +16929,10 @@
 "shortcuts.events_list_or_grid": [
 "Événements (liste ou grille)",
 "417b7f8a"
+],
+"shortcuts.events_zoom": [
+"Zoomer sur le clip à l’endroit du pointeur, glissez pour vous déplacer ; {zero} ou un double-clic pour revenir",
+"3405a5e7"
 ],
 "shortcuts.export_range": [
 "Exporter la plage marquée",

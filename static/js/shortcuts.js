@@ -33,6 +33,7 @@ const KEYS = [
   t('shortcuts.events_list_or_grid', 'Events (list or grid)'),
   [K('&darr;') + K('&uarr;') + ' ' + t('shortcuts.or', 'or') + ' ' + K('J') + K('K'), t('shortcuts.next_prev_event', 'Next / previous event (the arrows also move across the grid)')],
   [K('Space'), t('shortcuts.play_pause_clip', 'Play / pause the clip')],
+  [t('shortcuts.wheel', 'Wheel') + ' ' + K('+') + K('-') + K('0'), t('shortcuts.events_zoom', 'Zoom the clip at the pointer, drag to move around; {zero} or a double-click goes back', { zero: K('0') })],
   [K('Enter'), t('shortcuts.open_event', 'Open the event on the timeline (Back returns to the same place)')],
   [K('P') + ' ' + K('X') + ' ' + K('O'), t('shortcuts.keep_forever', 'Keep forever / not a real alert / looks fine')],
   [K('Esc'), t('shortcuts.close_player', 'Close the player on a phone; clear ticked events')],
