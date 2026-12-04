@@ -4,7 +4,7 @@
 
 import { t } from './i18n.js';
 import { renderVerdict, aiFrames } from './ai_review.js';
-import { $, state, api, esc, fmtTime, stillWaiting, openDlg, msgDlg, toast, lowQ, enc, topDlgOpen, overlayOpen, backLayer, overlaysChanged, afterOverlayClose, returnOnBack, viewOnlyNote, downloadUrl, speedOptions, applySpeed, safeRate, MAX_RATE, can, objName, confirmDialog, noteDlg } from './core.js';
+import { $, state, api, esc, fmtTime, stillWaiting, openDlg, msgDlg, toast, lowQ, enc, topDlgOpen, overlayOpen, backLayer, overlaysChanged, afterOverlayClose, returnOnBack, viewOnlyNote, downloadUrl, speedOptions, applySpeed, safeRate, MAX_RATE, can, objName, confirmDialog, noteDlg, overlayAbove, onOverlays } from './core.js';
 import { isActive, showTab } from './nav.js';
 import { openFullCam, closeFull, addOverlayText, paintOverlayText, fullIsOpen } from './live.js';
 import { burnTextSwitch, wireBurnText, burnTextQuery } from './export.js';
@@ -457,7 +457,7 @@ function wireSwipe() {
   let y0 = 0, x0 = 0, drag = false;
   box.addEventListener('touchstart', (ev) => {
     drag = false;
-    if (!panelOpen || ev.touches.length !== 1 || box.scrollTop > 2 || ev.target.closest('video, .evp-mtl, select, .evv')) return;
+    if (!panelOpen || playerFs() || ev.touches.length !== 1 || box.scrollTop > 2 || ev.target.closest('video, .evp-mtl, select, .evv')) return;
     y0 = ev.touches[0].clientY; x0 = ev.touches[0].clientX; drag = true;
   }, { passive: true });
   box.addEventListener('touchmove', (ev) => {
@@ -496,8 +496,96 @@ function openFromAlert(e) {
   openFullCam(cam.id, { alertAt: e.start * 1000 });
 }
 
+// ---------- full screen of the player ----------
+// Full screen takes the whole player box, not the <video>: the browser shows
+// a full-screen video element unzoomable (and draws nothing else), so zoom
+// would stop there. In the player only the clip (or picture) and the bar
+// with its speed show (CSS), zoom works as on the page, and the next and
+// previous events (J/K, arrows) stay in full screen. (The clip has the
+// page's own play bar, so nothing offers the browser's full screen of the
+// bare video; where the page cannot use full screen, iPhone Safari, the
+// video keeps the browser's controls and full screen.)
+const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+const playerFs = () => { const b = $('evPlayer'); return !!b && fsEl() === b; };
+function canPlayerFs() {
+  const b = $('evPlayer');
+  return !!b && !!(document.fullscreenEnabled || document.webkitFullscreenEnabled) && !!(b.requestFullscreen || b.webkitRequestFullscreen);
+}
+function exitPlayerFs() {
+  try { const p = (document.exitFullscreen || document.webkitExitFullscreen).call(document); if (p && p.catch) p.catch(() => {}); } catch (x) { /* already out */ }
+}
+function togglePlayerFs() {
+  if (playerFs()) { exitPlayerFs(); return; }
+  const b = $('evPlayer');
+  // (Something else is full screen, or the player is not showing: a phone with its sheet closed.)
+  if (!canPlayerFs() || fsEl() || !b.querySelector('.evp-vid') || !b.offsetWidth) return;
+  try { const p = b.requestFullscreen ? b.requestFullscreen({ navigationUI: 'hide' }) : b.webkitRequestFullscreen(); if (p && p.catch) p.catch(() => {}); } catch (x) { /* refused */ }
+}
+// The clip has the page's own small play bar, one row under the picture
+// (play, time, the bar that seeks, sound, speed, full screen), not the
+// browser's controls: theirs offer full screen of the bare video, where zoom
+// cannot work (Firefox cannot hide that button; Chrome and Edge only gray it
+// out), and they sat over the picture apart from the bar below. Where the
+// page cannot use full screen (iPhone Safari) the browser's controls stay.
+const fmtPos = (s) => { s = Number.isFinite(s) ? Math.max(0, Math.floor(s)) : 0; return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+function wireOwnBar(box, v) {
+  const pp = box.querySelector('.evp-pp'), snd = box.querySelector('.evp-snd'), tm = box.querySelector('.evp-time');
+  if (!pp) return;
+  const paintPlay = () => {
+    const txt = v.paused ? t('livetl.play', 'Play') : t('livetl.pause', 'Pause');
+    pp.querySelector('use').setAttribute('href', v.paused ? '#i-play' : '#i-pause');
+    pp.title = txt + ' (Space)'; pp.setAttribute('aria-label', txt);
+  };
+  const paintSnd = () => {
+    const off = v.muted || v.volume === 0, txt = off ? t('live.sound_on', 'Sound on') : t('live.sound_off', 'Sound off');
+    snd.querySelector('use').setAttribute('href', off ? '#i-mute' : '#i-vol');
+    snd.title = txt; snd.setAttribute('aria-label', txt);
+  };
+  // (A clip whose length is not known yet, duration Infinity, shows only the time played.)
+  const paintTime = () => { tm.textContent = fmtPos(v.currentTime) + (Number.isFinite(v.duration) ? ' / ' + fmtPos(v.duration) : ''); };
+  pp.onclick = () => { if (v.paused) { const p = v.play(); if (p && p.catch) p.catch(() => {}); } else v.pause(); };
+  snd.onclick = () => { if (v.muted || v.volume === 0) { v.muted = false; if (v.volume === 0) v.volume = 1; } else v.muted = true; };
+  v.addEventListener('play', paintPlay); v.addEventListener('pause', paintPlay);
+  v.addEventListener('volumechange', paintSnd);
+  for (const n of ['timeupdate', 'durationchange', 'loadedmetadata', 'seeked']) v.addEventListener(n, paintTime);
+  paintPlay(); paintSnd(); paintTime();
+}
+const FS_BTN = '<button type="button" class="btn evp-fsbtn"><svg class="ic" aria-hidden="true"><use href="#i-expand"/></svg><span></span></button>';
+function paintFsBtn() {
+  const btn = $('evPlayer') && $('evPlayer').querySelector('.evp-fsbtn');
+  if (!btn) return;
+  const on = playerFs(), txt = on ? t('fullscreen.exit', 'Exit full screen') : t('index.full_screen', 'Full screen');
+  btn.title = txt + ' (F)';
+  btn.setAttribute('aria-label', txt);
+  btn.querySelector('span').textContent = txt;
+}
+// Toasts and alert pop-ups live in <body>, outside the full-screen player, where
+// they would not show (P, X, O say nothing; an alert is missed): while the player
+// is full screen they move into it (also when made then), and back after.
+let ovWatch = null;
+function placeOverlays() {
+  const b = $('evPlayer');
+  if (!b) return;
+  const fs = playerFs();
+  const move = () => { const into = playerFs() ? b : document.body; for (const el of document.querySelectorAll('#toasts, .alertpop-host')) if (el.parentNode !== into) into.appendChild(el); };
+  move();
+  if (fs && !ovWatch) { ovWatch = new MutationObserver(move); ovWatch.observe(document.body, { childList: true }); }
+  else if (!fs && ovWatch) { ovWatch.disconnect(); ovWatch = null; }
+}
+// (The zoom keeps its place in pixels: fitted to the new size at once, which a
+// window already full screen, F11, never announces with a resize.)
+const onFsChange = () => { paintFsBtn(); placeOverlays(); if (curZoom) curZoom.refresh(); };
+document.addEventListener('fullscreenchange', onFsChange);
+document.addEventListener('webkitfullscreenchange', onFsChange);
+// A dialog, menu or the command palette opens in <body> too, so it would sit
+// unseen behind the full-screen player (with the keys going to it): full
+// screen ends for it; so does a camera's full view opened from an alert
+// pop-up there. (40 = the Events phone sheet itself.)
+onOverlays(() => { if (playerFs() && (overlayAbove(40) || fullIsOpen())) exitPlayerFs(); });
+
 // Leaving Events (another page, or the browser tab hidden): the clip stops, and the place in the list is kept.
 export function hideEvents() {
+  if (playerFs()) exitPlayerFs();
   if (curVideo) { try { curVideo.pause(); } catch (x) { /* gone */ } }
   if (isActive('events') && $('evList')) place = { top: $('evList').scrollTop, sel: selId, h: hashSansEv() };
 }
@@ -561,25 +649,35 @@ function paintPlayer(e) {
   if (shareFile && (!e || shareFile.id !== e.id)) shareFile = null;   // frees the fetched clip
   if (curVideo) { try { curVideo.pause(); curVideo.removeAttribute('src'); curVideo.load(); } catch (x) { /* gone */ } curVideo = null; }
   if (curZoom) { curZoom.destroy(); curZoom = null; }
-  if (!e) { box.innerHTML = '<p class="empty evnone">' + t('events.select_hint', 'Select an event to see it here.') + '</p>'; return; }
+  // (Toasts and pop-ups moved into the full-screen player step out before it is
+  // drawn again; the watch puts them back.)
+  for (const el of box.querySelectorAll('#toasts, .alertpop-host')) document.body.appendChild(el);
+  if (!e) {
+    if (playerFs()) exitPlayerFs();
+    box.innerHTML = '<p class="empty evnone">' + t('events.select_hint', 'Select an event to see it here.') + '</p>'; return;
+  }
+  const own = canPlayerFs();
   const cl = classesOf(e);
   const objs = (e.objects && e.objects.length) ? e.objects.map(objName).join(', ') : objName('motion');
   box.style.setProperty('--c', 'var(' + CLASS_COLOR[cl[0]] + ')');
   box.innerHTML =
     '<div class="evp-top"><button type="button" class="btn icon evp-back" aria-label="' + t('events.close', 'Close') + '" title="' + t('events.close', 'Close') + '"><svg class="ic"><use href="#i-x"/></svg></button>' +
     '<h3>' + esc(e.camera) + '</h3><small>' + esc(fmtTime(e.start)) + ' · ' + fmtDur(Math.max(0, e.end - e.start)) + ' · ' + esc(objs) + '</small></div>' +
-    '<div class="evp-vid">' + (e.clip ? '<video controls playsinline preload="auto" poster="' + (e.thumb ? '/api/events/' + enc(e.id) + '/thumb' : '') + '"></video>' : (e.thumb ? '<img src="/api/events/' + enc(e.id) + '/thumb" alt="">' : '') + '<span class="nc">' + t('events.no_clip', 'No clip') + '</span>') + '</div>' +
-    (e.clip ? '<div class="evp-ctl"><div class="evp-mtl" title="' + t('events.click_to_jump', 'Click to jump') + '"><i></i><b></b></div><label class="evp-speed">' + t('events.speed', 'Speed') + ' <select aria-label="' + t('events.playback_speed', 'Playback speed') + '">' + speedOptions(state.speed, MAX_RATE) + '</select></label></div>' : '') +
+    '<div class="evp-vid">' + (e.clip ? '<video' + (own ? '' : ' controls') + ' playsinline preload="auto" poster="' + (e.thumb ? '/api/events/' + enc(e.id) + '/thumb' : '') + '"></video>' : (e.thumb ? '<img src="/api/events/' + enc(e.id) + '/thumb" alt="">' : '') + '<span class="nc">' + t('events.no_clip', 'No clip') + '</span>') + '</div>' +
+    (e.clip ? '<div class="evp-ctl">' + (own ? '<button type="button" class="btn icon evp-pp"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg></button><span class="evp-time"></span>' : '') + '<div class="evp-mtl" title="' + t('events.click_to_jump', 'Click to jump') + '"><i></i><b></b></div>' + (own ? '<button type="button" class="btn icon evp-snd"><svg class="ic" aria-hidden="true"><use href="#i-vol"/></svg></button>' : '') + '<label class="evp-speed"><span>' + t('events.speed', 'Speed') + '</span> <select aria-label="' + t('events.playback_speed', 'Playback speed') + '">' + speedOptions(state.speed, MAX_RATE) + '</select></label>' + (canPlayerFs() ? FS_BTN : '') + '</div>' : (canPlayerFs() ? '<div class="evp-ctl evp-ctl-pic">' + FS_BTN + '</div>' : '')) +
     '<div class="evp-acts"></div>' +
-    '<div class="evp-keys">' + t('events.keys_move', '<kbd>↑</kbd><kbd>↓</kbd> or <kbd>J</kbd><kbd>K</kbd> next and previous') + ' · ' + t('events.keys_play', '<kbd>Space</kbd> play') + ' · ' + t('events.keys_zoom', '<kbd>Wheel</kbd> or <kbd>+</kbd><kbd>-</kbd> zoom, <kbd>0</kbd> back, drag to move around') + ' · ' + (can('events') ? t('events.keys_keep', '<kbd>P</kbd> keep forever') + ' · ' + t('events.keys_fa', '<kbd>X</kbd> not a real alert') + ' · ' : '') + t('events.keys_ok', '<kbd>O</kbd> looks fine') + ' · ' + t('events.keys_timeline', '<kbd>Enter</kbd> open on the timeline') + '</div>' +
+    '<div class="evp-keys">' + t('events.keys_move', '<kbd>↑</kbd><kbd>↓</kbd> or <kbd>J</kbd><kbd>K</kbd> next and previous') + ' · ' + t('events.keys_play', '<kbd>Space</kbd> play') + ' · ' + t('events.keys_zoom', '<kbd>Wheel</kbd> or <kbd>+</kbd><kbd>-</kbd> zoom, <kbd>0</kbd> back, drag to move around') + ' · ' + (canPlayerFs() ? t('events.keys_fs', '<kbd>F</kbd> full screen') + ' · ' : '') + (can('events') ? t('events.keys_keep', '<kbd>P</kbd> keep forever') + ' · ' + t('events.keys_fa', '<kbd>X</kbd> not a real alert') + ' · ' : '') + t('events.keys_ok', '<kbd>O</kbd> looks fine') + ' · ' + t('events.keys_timeline', '<kbd>Enter</kbd> open on the timeline') + '</div>' +
     '<div class="evv" data-verdict></div><div data-evfaces></div><div data-evplates></div>';
   box.querySelector('.evp-back').onclick = () => setPanel(false);
+  const fsb = box.querySelector('.evp-fsbtn');
+  if (fsb) { fsb.onclick = togglePlayerFs; paintFsBtn(); }
   const v = box.querySelector('video');
   if (v) {
     curVideo = v;
     v.muted = !clipSound();
     // (The user's own mute button; a muted start is not a choice.)
     v.addEventListener('volumechange', () => keepClipSound(!v.muted && v.volume > 0));
+    if (own) wireOwnBar(box, v);
     v.defaultPlaybackRate = safeRate(state.speed);
     const cam = camOf(e);
     v.src = '/api/clips/' + enc(e.id) + lowQ(true);
@@ -603,41 +701,66 @@ function paintPlayer(e) {
     if (isActive('events') && !document.hidden) { const p = v.play(); if (p && p.catch) p.catch(() => {}); }
   }
   // Zoom on the clip (or the picture) as in the full-size view: the wheel or a
-  // pinch zooms at the pointer, drag moves around, and it keeps playing. The
-  // browser draws its play bar inside the video, so it would be scaled off
-  // the picture: it is hidden while zoomed (click or Space plays and pauses;
-  // the speed and the bar below still work) and back at 1x. Out at 1x the
-  // wheel down scrolls the page as before, and double-click stays the
-  // browser's full screen (its play bar takes the double-click itself);
-  // zoomed, double-click goes back to 1x.
+  // pinch zooms at the pointer, drag moves around, and it keeps playing; a
+  // click on the picture plays and pauses. Out at 1x the wheel down scrolls
+  // the page as before and double-click is the player's full screen; zoomed,
+  // double-click goes back to 1x. (Where the browser's controls stay, iPhone
+  // Safari, they are drawn inside the video and would be scaled off the
+  // picture: hidden while zoomed, back at 1x.)
   const vid = box.querySelector('.evp-vid');
   curZoom = createZoom(vid, {
     scrollAt1: true,
     dblclick: false,
     on: () => !clipFullScreen(),
-    onChange: (st) => { if (v) v.controls = !st; },
+    onChange: (st) => { if (v && !own) v.controls = !st; },
   });
   const zoom = curZoom;
   // (The zoom holds the pointer on the box while it is down, so the click
   // that follows lands on the box, not on the video. A press that moved
   // more than a few pixels was a drag, not a click.)
-  let downX = 0, downY = 0, moved = 0, firstToggled = false;
+  let downX = 0, downY = 0, moved = 0, firstToggled = false, endedAt = null;
   vid.addEventListener('pointerdown', (ev) => { downX = ev.clientX; downY = ev.clientY; moved = 0; }, true);
   vid.addEventListener('pointermove', (ev) => { moved = Math.max(moved, Math.hypot(ev.clientX - downX, ev.clientY - downY)); }, true);
   const toggle = () => { if (v.paused) { const p = v.play(); if (p && p.catch) p.catch(() => {}); } else v.pause(); };
+  // Undo the first click of a double-click. (On an ended clip that click
+  // started it again from 0:00: back to the end, not paused at the start.)
+  const undoFirst = () => {
+    const at = endedAt; endedAt = null;
+    if (at === null) { toggle(); return; }
+    // (Its play() is still starting over: it is paused at once, then put back
+    // at the end once that seek to 0:00 is done; Chrome drops a seek made
+    // while one is under way.)
+    v.pause();
+    const back = () => { try { v.currentTime = at; } catch (x) { /* not seekable */ } };
+    if (v.seeking) v.addEventListener('seeked', back, { once: true }); else setTimeout(back, 0);
+  };
   vid.addEventListener('click', (ev) => {
     if (ev.detail > 1) return;
     firstToggled = false;
-    if (!v || !zoom.isZoomed() || moved > 5 || (ev.target.closest && ev.target.closest('.zoombadge'))) return;
+    // (With the page's own play bar a click plays and pauses at any zoom, as the browser's does.)
+    if (!v || (!zoom.isZoomed() && !own) || moved > 5 || (ev.target.closest && ev.target.closest('.zoombadge'))) return;
     ev.preventDefault();
+    endedAt = v.ended ? v.currentTime : null;
     toggle();
     firstToggled = true;
   });
-  // Zoomed, double-click goes back to 1x, and undoes the play or pause of its first click.
+  // Zoomed, double-click goes back to 1x, and undoes the play or pause of its
+  // first click. At 1x it is full screen on and off (the player's, so zoom
+  // still works there; preventDefault keeps the browser's own off the video),
+  // except on the browser's play bar along the bottom.
   vid.addEventListener('dblclick', (ev) => {
-    if (!zoom.isZoomed() || (ev.target.closest && ev.target.closest('.zoombadge'))) return;
+    if (ev.target.closest && ev.target.closest('.zoombadge')) return;
+    if (!zoom.isZoomed()) {
+      if (!canPlayerFs() || clipFullScreen()) return;
+      if (v && v.controls && ev.clientY > v.getBoundingClientRect().bottom - 48) return;
+      ev.preventDefault();
+      if (v && own && firstToggled) undoFirst();
+      firstToggled = false;
+      togglePlayerFs();
+      return;
+    }
     ev.preventDefault();
-    if (v && firstToggled) toggle();
+    if (v && firstToggled) undoFirst();
     firstToggled = false;
     zoom.reset();
   });
@@ -872,6 +995,11 @@ function gridStep(k) {
   if (best) selectEvent(best.id, { key: true });
   if (dir > 0 && (!best || i >= items.length - 8)) loadMore();
 }
+// How focus last moved: Tab (the keyboard) or a pointer (click, tap). Page
+// wide, so it holds whether or not the browser focuses a clicked button.
+let tabbed = false;
+document.addEventListener('keydown', (ev) => { if (ev.key === 'Tab') tabbed = true; }, true);
+document.addEventListener('pointerdown', () => { tabbed = false; }, true);
 const clipFullScreen = () => !!curVideo && (document.fullscreenElement || document.webkitFullscreenElement) === curVideo;
 function onKey(ev) {
   // (The full-size camera view can be open over Events, from an alert pop-up: its keys are its own.)
@@ -889,12 +1017,20 @@ function onKey(ev) {
   else if ((k === 'p' || k === 'P') && e) { toggleProtect(e); ev.preventDefault(); }
   else if ((k === 'x' || k === 'X') && e) { toggleReview(e, 'false_alarm'); ev.preventDefault(); }
   else if ((k === 'o' || k === 'O') && e) { toggleReview(e, 'ok'); ev.preventDefault(); }
-  // (+ - 0 zoom the clip, as in the full-size view; not while the video
-  // itself is full screen, where the browser shows it unzoomed.)
+  // (+ - 0 zoom the clip, as in the full-size view, also in the player's full
+  // screen; not while the browser's own full screen has the <video> alone,
+  // where it shows it unzoomed.)
   else if ((k === '+' || k === '=') && curZoom && !clipFullScreen()) { curZoom.zoomBy(1.25); ev.preventDefault(); }
   else if ((k === '-' || k === '_') && curZoom && curZoom.isZoomed() && !clipFullScreen()) { curZoom.zoomBy(0.8); ev.preventDefault(); }
   else if (k === '0' && curZoom && curZoom.isZoomed() && !clipFullScreen()) { curZoom.reset(); ev.preventDefault(); }
-  else if (k === ' ' && !onBtn && curVideo) { if (curVideo.paused) curVideo.play().catch(() => {}); else curVideo.pause(); ev.preventDefault(); }
+  // (Space on a button of the clip's own bar, focused by its click or tap,
+  // plays and pauses as everywhere else on the clip, not that button again;
+  // one reached with Tab still takes Space itself. :focus-visible cannot tell
+  // them apart: Chrome sets it on any key press.)
+  else if (k === ' ' && (!onBtn || (!tabbed && t.closest && t.closest('.evp-ctl'))) && curVideo) { if (curVideo.paused) curVideo.play().catch(() => {}); else curVideo.pause(); ev.preventDefault(); }
+  else if ((k === 'f' || k === 'F') && canPlayerFs() && !clipFullScreen()) { if (!ev.repeat) togglePlayerFs(); ev.preventDefault(); }
+  // (In full screen Esc is the browser's: it leaves full screen and nothing else.)
+  else if (k === 'Escape' && playerFs()) return;
   else if (k === 'Escape' && panelOpen) { setPanel(false); ev.preventDefault(); }
   else if (k === 'Escape') { if (checks.size) { checks.clear(); lastRender = ''; render(); } }
 }

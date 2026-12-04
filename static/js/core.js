@@ -328,7 +328,13 @@ export function backLayer(prio, isOpen, close) {
 // opening it. The first Back then closes everything that is open and returns to that page in one press.
 let pendingRet = null, overlayRet = null, closingAll = false;
 export function returnOnBack(hash) { pendingRet = { hash, at: Date.now() }; }
+// Something open above priority `prio` (e.g. a dialog over the Events sheet, 40)?
+export const overlayAbove = (prio) => backLayers.some(l => l.prio > prio && l.isOpen());
+// Told whenever an overlay opens or closes (Events leaves its full screen for a dialog).
+const overlayHooks = [];
+export function onOverlays(fn) { overlayHooks.push(fn); }
 export function overlaysChanged() {
+  for (const fn of overlayHooks) { try { fn(); } catch (e) { /* one hook must not stop the rest */ } }
   if (closingAll) return;
   const open = backLayers.some(l => l.isOpen());
   const ours = !!(history.state && history.state.ambsOverlay);

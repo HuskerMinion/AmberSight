@@ -10438,6 +10438,10 @@
 "<kbd>X</kbd> geen echte melding",
 "8ce6e292"
 ],
+"events.keys_fs": [
+"<kbd>F</kbd> volledig scherm",
+"e17247af"
+],
 "events.keys_keep": [
 "<kbd>P</kbd> voor altijd bewaren",
 "46459394"
@@ -16925,6 +16929,10 @@
 "shortcuts.disarm_motion": [
 "Bewegingsdetectie op elke camera uitschakelen (vraagt eerst bevestiging); nogmaals om in te schakelen",
 "779b8280"
+],
+"shortcuts.events_fs": [
+"Volledig scherm voor de clip (zoomen werkt daar ook); {f} of {esc} sluit het",
+"608796af"
 ],
 "shortcuts.events_list_or_grid": [
 "Gebeurtenissen (lijst of raster)",

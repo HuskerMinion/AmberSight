@@ -10438,6 +10438,10 @@
 "<kbd>X</kbd> inte en riktig avisering",
 "8ce6e292"
 ],
+"events.keys_fs": [
+"<kbd>F</kbd> helskärm",
+"e17247af"
+],
 "events.keys_keep": [
 "<kbd>P</kbd> behåll för alltid",
 "46459394"
@@ -16925,6 +16929,10 @@
 "shortcuts.disarm_motion": [
 "Avaktivera rörelsedetektering på alla kameror (frågar först); igen för att aktivera",
 "779b8280"
+],
+"shortcuts.events_fs": [
+"Helskärm för klippet (zoom fungerar där också); {f} eller {esc} avslutar",
+"608796af"
 ],
 "shortcuts.events_list_or_grid": [
 "Händelser (lista eller rutnät)",

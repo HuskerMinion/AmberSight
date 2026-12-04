@@ -54,7 +54,7 @@ dependencies = [
 
 [[package]]
 name = "ambersight"
-version = "0.13.14"
+version = "0.13.15"
 dependencies = [
  "aes",
  "aes-gcm",

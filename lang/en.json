@@ -10437,6 +10437,10 @@
 "<kbd>X</kbd> not a real alert",
 "8ce6e292"
 ],
+"events.keys_fs": [
+"<kbd>F</kbd> full screen",
+"e17247af"
+],
 "events.keys_keep": [
 "<kbd>P</kbd> keep forever",
 "46459394"
@@ -16924,6 +16928,10 @@
 "shortcuts.disarm_motion": [
 "Disarm motion detection on every camera (asks first); again to arm",
 "779b8280"
+],
+"shortcuts.events_fs": [
+"Full screen for the clip (zoom works there too); {f} or {esc} leaves",
+"608796af"
 ],
 "shortcuts.events_list_or_grid": [
 "Events (list or grid)",

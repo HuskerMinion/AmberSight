@@ -26,10 +26,12 @@ export function createZoom(host, opts) {
   const dbl = opts.dblclick !== false;
   const touch = opts.touch !== false;
   let s = 1, tx = 0, ty = 0;  // scale and translation (px) of the picture, origin top-left
+  let lastW = 0, lastH = 0;   // the picture's size the translation was made for
   let pending = opts.initial && opts.initial.s > 1 ? opts.initial : null;  // applied once the picture has a size
   let badge = null;
   const all = () => [...host.querySelectorAll('video, img, canvas')];
-  const media = () => all().find(m => !m.hidden && m.offsetWidth > 0) || null;
+  // (A picture laid out with no height yet is not one: its pan would be lost.)
+  const media = () => all().find(m => !m.hidden && m.offsetWidth > 0 && m.offsetHeight > 0) || null;
   // (`opts.box`: the whole box counts as the picture, for players whose
   // videos let the pointer through.)
   const isPic = (t) => !!t && host.contains(t) && (opts.box ? !(t.closest && t.closest('button, input, select, a, .tileact')) : !!(t.closest && t.closest('video, img, canvas')));
@@ -38,13 +40,24 @@ export function createZoom(host, opts) {
   function apply() {
     // Nothing zoomed and nothing to restore: leave the styles alone (tiles
     // call this on every picture they load).
-    if (s === 1 && !pending && !shown) { tx = 0; ty = 0; return; }
+    if (s === 1 && !pending && !shown) { tx = 0; ty = 0; lastW = 0; lastH = 0; return; }
     const m = media();
-    if (pending && m && m.offsetWidth > 0) {
+    if (pending && m && m.offsetWidth > 0 && m.offsetHeight > 0) {
       s = pending.s; tx = pending.fx * m.offsetWidth; ty = pending.fy * m.offsetHeight;
       pending = null;
+      lastW = m.offsetWidth; lastH = m.offsetHeight;   // (made for this size)
     }
     if (s <= 1.001) { s = 1; tx = 0; ty = 0; }
+    // The box changed size (full screen, a resized window): the same spot stays
+    // in view, so the translation scales with the picture. (Only a size with
+    // both sides laid out counts; at 1x there is nothing to keep.)
+    if (s === 1) { lastW = 0; lastH = 0; }
+    else if (m && m.offsetWidth > 0 && m.offsetHeight > 0) {
+      if (lastW > 0 && lastH > 0 && (m.offsetWidth !== lastW || m.offsetHeight !== lastH)) {
+        tx *= m.offsetWidth / lastW; ty *= m.offsetHeight / lastH;
+      }
+      lastW = m.offsetWidth; lastH = m.offsetHeight;
+    }
     if (m) {
       // Keep the picture covering its box: no empty edges while zoomed.
       tx = Math.min(0, Math.max(m.offsetWidth * (1 - s), tx));
@@ -56,13 +69,15 @@ export function createZoom(host, opts) {
       e.style.transform = tf;
     }
     // Layers over the picture: the same move, about the picture's top-left corner.
-    if (opts.layers && m) {
+    // (Back at 1x the layers and the saved view are cleared even with no
+    // picture to measure: nothing is left zoomed.)
+    if (opts.layers && (m || s === 1)) {
       for (const e of opts.layers()) {
-        e.style.transformOrigin = (m.offsetLeft - e.offsetLeft) + 'px ' + (m.offsetTop - e.offsetTop) + 'px';
+        if (m) e.style.transformOrigin = (m.offsetLeft - e.offsetLeft) + 'px ' + (m.offsetTop - e.offsetTop) + 'px';
         e.style.transform = tf;
       }
     }
-    if (opts.onChange && m && m.offsetWidth > 0) {
+    if (opts.onChange && ((s === 1 && !pending) || m)) {   // (a saved view still waiting for its picture is kept)
       opts.onChange(s > 1 ? { s, fx: tx / m.offsetWidth, fy: ty / m.offsetHeight } : null);
     }
     shown = s > 1;
@@ -82,7 +97,11 @@ export function createZoom(host, opts) {
   }
 
   // Zoom by factor f keeping the picture point under client (cx, cy) still.
+  // A pan made for an old size (the box changed, no apply since) is fitted
+  // first, so the pointer math below works in the size on screen.
+  const stale = (m) => !!m && lastW > 0 && (m.offsetWidth !== lastW || m.offsetHeight !== lastH);
   function zoomAt(cx, cy, f) {
+    if (stale(media())) apply();
     const m = media();
     if (!m) return;
     const r = m.getBoundingClientRect();
@@ -94,12 +113,18 @@ export function createZoom(host, opts) {
     apply();
   }
 
+  // The middle of the box on screen (what the user sees), not of the whole
+  // zoomed picture: its rectangle includes the zoom, so the pan comes off.
   function center() {
-    const r = media() ? media().getBoundingClientRect() : null;
-    return r ? [r.left + r.width / 2, r.top + r.height / 2] : [0, 0];
+    const m = media();
+    if (!m) return [0, 0];
+    const r = m.getBoundingClientRect();
+    return [r.left - tx + m.offsetWidth / 2, r.top - ty + m.offsetHeight / 2];
   }
-  const zoomBy = (f) => { const [x, y] = center(); zoomAt(x, y, f); };
-  const reset = () => { s = 1; apply(); };
+  const zoomBy = (f) => { if (stale(media())) apply(); const [x, y] = center(); zoomAt(x, y, f); };
+  // (Reset while a saved view still waits for its picture: that view is
+  // dropped and the caller told, as for a zoom on screen.)
+  const reset = () => { const had = !!pending; s = 1; pending = null; if (had && opts.onChange) opts.onChange(null); apply(); };
 
   host.addEventListener('wheel', (ev) => {
     if (!on() || !media() || !isPic(ev.target)) return;
@@ -146,6 +171,7 @@ export function createZoom(host, opts) {
       tx += mx - mx0; ty += my - my0;
       apply();
     } else if (s > 1) {
+      if (stale(media())) apply();
       tx += ev.clientX - p.x; ty += ev.clientY - p.y;
       if (opts.onPan && (ev.clientX !== p.x || ev.clientY !== p.y)) opts.onPan();
       apply();

@@ -10438,6 +10438,10 @@
 "<kbd>X</kbd> alerta falsa",
 "8ce6e292"
 ],
+"events.keys_fs": [
+"<kbd>F</kbd> pantalla completa",
+"e17247af"
+],
 "events.keys_keep": [
 "<kbd>P</kbd> conservar siempre",
 "46459394"
@@ -16925,6 +16929,10 @@
 "shortcuts.disarm_motion": [
 "Desactivar la detección de movimiento en todas las cámaras (pregunta antes); otra vez para activar",
 "779b8280"
+],
+"shortcuts.events_fs": [
+"Pantalla completa para el clip (el zoom también funciona ahí); {f} o {esc} la cierra",
+"608796af"
 ],
 "shortcuts.events_list_or_grid": [
 "Eventos (lista o cuadrícula)",

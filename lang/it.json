@@ -10438,6 +10438,10 @@
 "<kbd>X</kbd> non è un vero avviso",
 "8ce6e292"
 ],
+"events.keys_fs": [
+"<kbd>F</kbd> schermo intero",
+"e17247af"
+],
 "events.keys_keep": [
 "<kbd>P</kbd> conserva per sempre",
 "46459394"
@@ -16925,6 +16929,10 @@
 "shortcuts.disarm_motion": [
 "Disinserisci il rilevamento del movimento da ogni telecamera (ti chiederà conferma); per reinserirlo, ripeti l'operazione.",
 "779b8280"
+],
+"shortcuts.events_fs": [
+"Schermo intero per la clip (lo zoom funziona anche lì); {f} o {esc} per uscire",
+"608796af"
 ],
 "shortcuts.events_list_or_grid": [
 "Eventi (elenco o griglia)",

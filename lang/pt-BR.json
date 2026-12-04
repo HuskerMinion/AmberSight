@@ -10438,6 +10438,10 @@
 "<kbd>X</kbd> alerta falso",
 "8ce6e292"
 ],
+"events.keys_fs": [
+"<kbd>F</kbd> tela cheia",
+"e17247af"
+],
 "events.keys_keep": [
 "<kbd>P</kbd> manter para sempre",
 "46459394"
@@ -16925,6 +16929,10 @@
 "shortcuts.disarm_motion": [
 "Desarmar a detecção de movimento em todas as câmeras (pede confirmação antes); repetir para armar",
 "779b8280"
+],
+"shortcuts.events_fs": [
+"Tela cheia para o clipe (o zoom também funciona nela); {f} ou {esc} sai",
+"608796af"
 ],
 "shortcuts.events_list_or_grid": [
 "Eventos (lista ou grade)",

@@ -10438,6 +10438,10 @@
 "<kbd>X</kbd> nieprawdziwy alert",
 "8ce6e292"
 ],
+"events.keys_fs": [
+"<kbd>F</kbd> pełny ekran",
+"e17247af"
+],
 "events.keys_keep": [
 "<kbd>P</kbd> zachowaj na zawsze",
 "46459394"
@@ -16925,6 +16929,10 @@
 "shortcuts.disarm_motion": [
 "Rozbrój wykrywanie ruchu na wszystkich kamerach (najpierw zapyta); naciśnij ponownie, by uzbroić",
 "779b8280"
+],
+"shortcuts.events_fs": [
+"Pełny ekran dla klipu (powiększanie też tam działa); {f} lub {esc} go zamyka",
+"608796af"
 ],
 "shortcuts.events_list_or_grid": [
 "Zdarzenia (lista lub siatka)",

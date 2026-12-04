@@ -10438,6 +10438,10 @@
 "<kbd>X</kbd> 并非真正的警报",
 "8ce6e292"
 ],
+"events.keys_fs": [
+"<kbd>F</kbd> 全屏",
+"e17247af"
+],
 "events.keys_keep": [
 "<kbd>P</kbd> 永久保留",
 "46459394"
@@ -16925,6 +16929,10 @@
 "shortcuts.disarm_motion": [
 "撤防所有摄像头上的移动侦测功能（操作前会提示确认）；再次操作即可重新布防。",
 "779b8280"
+],
+"shortcuts.events_fs": [
+"片段全屏（全屏中也可缩放）；按 {f} 或 {esc} 退出",
+"608796af"
 ],
 "shortcuts.events_list_or_grid": [
 "事件（列表或网格）",

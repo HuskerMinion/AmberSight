@@ -110,6 +110,11 @@
   .evx-open .evplayer > .evp-vid { grid-column: 1; grid-row: 2 / span 4; max-height: 70vh; }
   .evx-open .evplayer > :not(.evp-top):not(.evp-vid) { grid-column: 2; }
   .evp-keys { display: none; }
+  /* (The clip bar sits in the narrow right column here, whatever the player's width: the narrow bar.) */
+  .evx-open .evplayer > .evp-ctl { flex-wrap: wrap; row-gap: var(--s2); column-gap: var(--s2); }
+  .evx-open .evplayer > .evp-ctl .evp-mtl { order: -1; flex: 1 0 100%; }
+  .evx-open .evplayer > .evp-ctl .evp-speed { margin-left: auto; }
+  .evx-open .evplayer > .evp-ctl .evp-fsbtn span, .evx-open .evplayer > .evp-ctl .evp-speed > span { display: none; }
 }
 @media (hover: none) { .evr .evck { display: none; } .evlist.bulk .evck, .evr.ck .evck { display: block; } }
 /* Keyboard hints: not on touch screens, nor phone-width windows (rarely with a keyboard). */
@@ -202,3 +207,42 @@ body[data-tab="events"] #dock { display: none; }
 .evp-vid.zoomed.panning video, .evp-vid.zoomed.panning img { cursor: grabbing; }
 /* (Bottom center, as on Live tiles: the camera's own text sits in a corner, above the badge's z-index.) */
 .evp-vid > .zoombadge { top: auto; bottom: 8px; left: 50%; transform: translateX(-50%); z-index: 5; }
+/* Full screen of the player (F, double-click, or its button): only the clip (or picture) and the
+   bar with its speed show; zoom works there as on the page. (The id beats the phone sheet's grid.) */
+.evp-fsbtn { flex: none; }
+.evp-ctl-pic { justify-content: flex-end; }
+#evPlayer:fullscreen { display: flex; flex-direction: column; gap: 0; padding: 0; overflow: hidden; background: #000; transform: none; }
+#evPlayer:fullscreen > :not(.evp-vid):not(.evp-ctl):not(.toasts):not(.alertpop-host) { display: none; }
+#evPlayer:fullscreen > .evp-vid { flex: 1 1 auto; min-height: 0; max-height: none; aspect-ratio: auto; border-radius: 0; border-bottom: 0; }
+#evPlayer:fullscreen > .evp-ctl { flex: none; padding: var(--s2) var(--s3); padding-bottom: max(var(--s2), env(safe-area-inset-bottom)); background: #000; color-scheme: dark; }
+#evPlayer:fullscreen .evp-speed { color: #c8ccd2; }
+@media (max-width: 760px) {
+  .evp-fsbtn { min-height: 44px; min-width: 44px; padding-inline: 10px; }
+  .evp-fsbtn span { display: none; }
+  /* Narrow: the seek bar gets its own line above the buttons (one line left it no width at all). */
+  .evp-ctl { flex-wrap: wrap; row-gap: var(--s2); column-gap: var(--s2); }
+  .evp-ctl .evp-mtl { order: -1; flex: 1 0 100%; }
+  .evp-ctl .evp-speed { margin-left: auto; }
+}
+@media (max-width: 420px) { .evp-speed > span { display: none; } }
+/* The same by the player's own width (a tablet's side column, the grid view's 440 px column):
+   the bar's full row needs about 640 px. (The rules above stay for browsers without container queries.) */
+.evplayer { container: evp / inline-size; }
+@container evp (max-width: 640px) {
+  .evp-ctl { flex-wrap: wrap; row-gap: var(--s2); column-gap: var(--s2); }
+  .evp-ctl .evp-mtl { order: -1; flex: 1 0 100%; }
+  .evp-ctl .evp-speed { margin-left: auto; }
+  .evp-fsbtn span { display: none; }
+}
+@container evp (max-width: 400px) { .evp-speed > span { display: none; } }
+/* The page's own play bar (every browser that can use the player's full screen). */
+.evp-pp, .evp-snd { flex: none; }
+.evp-time { flex: none; color: var(--muted); font-size: var(--fs-s); font-variant-numeric: tabular-nums; white-space: nowrap; }
+#evPlayer:fullscreen .evp-time { color: #c8ccd2; }
+@media (max-width: 760px) { .evp-pp, .evp-snd { min-height: 44px; min-width: 44px; } }
+/* Safari before 16.4 knows only the prefixed form (kept apart: one unknown pseudo-class drops a whole selector list). */
+#evPlayer:-webkit-full-screen { display: flex; flex-direction: column; gap: 0; padding: 0; overflow: hidden; background: #000; transform: none; }
+#evPlayer:-webkit-full-screen > :not(.evp-vid):not(.evp-ctl):not(.toasts):not(.alertpop-host) { display: none; }
+#evPlayer:-webkit-full-screen > .evp-vid { flex: 1 1 auto; min-height: 0; max-height: none; aspect-ratio: auto; border-radius: 0; border-bottom: 0; }
+#evPlayer:-webkit-full-screen > .evp-ctl { flex: none; padding: var(--s2) var(--s3); padding-bottom: max(var(--s2), env(safe-area-inset-bottom)); background: #000; color-scheme: dark; }
+#evPlayer:-webkit-full-screen .evp-speed, #evPlayer:-webkit-full-screen .evp-time { color: #c8ccd2; }

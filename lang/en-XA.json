@@ -10438,6 +10438,10 @@
 "[<kbd>X</kbd> ñöt à réàl àlért ···]",
 "8ce6e292"
 ],
+"events.keys_fs": [
+"[<kbd>F</kbd> fûll šçrééñ ···]",
+"e17247af"
+],
 "events.keys_keep": [
 "[<kbd>P</kbd> kéép förévér ···]",
 "46459394"
@@ -16925,6 +16929,10 @@
 "shortcuts.disarm_motion": [
 "[Dîšàrm mötîöñ détéçtîöñ öñ évérý çàmérà (àškš fîršt); àgàîñ tö àrm ········]",
 "779b8280"
+],
+"shortcuts.events_fs": [
+"[Fûll šçrééñ för thé çlîp (zööm wörkš théré töö); {f} ör {esc} léàvéš ·········]",
+"608796af"
 ],
 "shortcuts.events_list_or_grid": [
 "[Évéñtš (lîšt ör grîd) ··]",

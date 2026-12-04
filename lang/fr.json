@@ -10438,6 +10438,10 @@
 "<kbd>X</kbd> fausse alerte",
 "8ce6e292"
 ],
+"events.keys_fs": [
+"<kbd>F</kbd> plein écran",
+"e17247af"
+],
 "events.keys_keep": [
 "<kbd>P</kbd> conserver à jamais",
 "46459394"
@@ -16925,6 +16929,10 @@
 "shortcuts.disarm_motion": [
 "Désarmer la détection de mouvement sur chaque caméra (demande d’abord confirmation) ; encore une fois pour armer",
 "779b8280"
+],
+"shortcuts.events_fs": [
+"Plein écran pour le clip (le zoom y fonctionne aussi) ; {f} ou {esc} pour en sortir",
+"608796af"
 ],
 "shortcuts.events_list_or_grid": [
 "Événements (liste ou grille)",
