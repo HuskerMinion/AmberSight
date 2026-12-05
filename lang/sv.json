@@ -16094,6 +16094,10 @@
 "Auto provar först ett NVIDIA-kort, sedan Intel Quick Sync (VAAPI på äldre Intel-chip), sedan VAAPI på Intel eller AMD, och använder processorn när inget fungerar. En kamera med en egen inställning för hårdvaruavkodning behåller den. En ändring gäller inom några sekunder, utan omstart.",
 "69be9135"
 ],
+"settings.hw_hint_windows": [
+"I Windows avkodar Intel- och AMD-grafik med Direct3D 11.",
+"362e3c77"
+],
 "settings.hw_keep_free": [
 "Håll ledigt på NVIDIA-kortet",
 "6080542b"

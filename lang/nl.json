@@ -16094,6 +16094,10 @@
 "Auto probeert eerst een NVIDIA-kaart, daarna Intel Quick Sync (VAAPI op oudere Intel-chips) en vervolgens VAAPI op Intel of AMD; als geen enkele werkt wordt de processor gebruikt. Een camera met een eigen instelling voor Hardware decoding houdt die. Een wijziging wordt binnen enkele seconden toegepast, zonder herstart.",
 "69be9135"
 ],
+"settings.hw_hint_windows": [
+"Op Windows decoderen Intel- en AMD-graphics met Direct3D 11.",
+"362e3c77"
+],
 "settings.hw_keep_free": [
 "Vrije ruimte op de NVIDIA-kaart houden",
 "6080542b"

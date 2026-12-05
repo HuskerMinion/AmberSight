@@ -241,13 +241,14 @@ function hwTests(r) {
     [...new Set(ts.map(x => x.kind))].forEach(k => {
       const mine = ts.filter(x => x.kind === k), ok = say(mine, true), bad = mine.filter(x => !x.ok);
       const r = (ok ? t('settings.hw_decodes', 'decodes {codecs}', { codecs: ok }) : '') + (ok && bad.length ? '; ' : '') + (bad.length ? t('settings.hw_failed_test', 'failed the test ({reason})', { reason: bad[0].reason || t('settings.hw_failed', 'failed') }) : '');
-      const label = k === 'cuda' ? 'NVDEC' : k === 'qsv' ? 'Quick Sync' : 'VAAPI';
+      const label = k === 'cuda' ? 'NVDEC' : k === 'qsv' ? 'Quick Sync' : k === 'd3d11va' ? 'Direct3D 11' : 'VAAPI';
       res.set(r, (res.get(r) || []).concat(label));
     });
     out.push('<li><b>' + esc(name) + '</b><span>' + [...res].map(([r, ways]) => esc(ways.join(', ') + ': ' + r)).join('<br>') + '</span></li>');
   };
   if (r.nvidia && r.nvidia.present) line(t('settings.hw_nvidia_card', 'NVIDIA card'), r.nvidia.tests);
-  (r.nodes || []).forEach(n => { if (n.driver !== 'nvidia') line(n.path + (n.driver ? ' (' + n.driver + ')' : ''), n.tests); });
+  // (A Windows display adapter goes by its name; a render node by its path and driver.)
+  (r.nodes || []).forEach(n => { if (n.driver !== 'nvidia') line(n.name || (n.path + (n.driver ? ' (' + n.driver + ')' : '')), n.tests); });
   return out.length ? '<ul class="hw-tests">' + out.join('') + '</ul>' : '<p class="hint">' + (r.tested ? t('settings.hw_no_card','No graphics card that can decode was found: motion detection decodes on the processor.') : t('settings.hw_test_running','The start-up test of the graphics cards is still running.')) + '</p>';
 }
 function hardwarePane(el) {
@@ -257,7 +258,8 @@ function hardwarePane(el) {
     el.innerHTML = '<div class="sp-form">' +
       lead(t('settings.hw_lead','Where motion detection decodes the picture: on a graphics card, or on the processor.'), t('settings.hw_auto_short','Auto.')) +
       selectHtml(t('settings.hw_decoding', 'Hardware decoding'), 'hwPrefer', HW_PREFS, r.prefer || 'auto') +
-      '<div class="hint fld-h">' + t('settings.hw_hint', 'Auto tries an NVIDIA card first, then Intel Quick Sync (VAAPI on older Intel chips), then VAAPI on Intel or AMD, and uses the processor when none works. A camera with its own Hardware decoding setting keeps it. A change applies within seconds, without a restart.') + '</div>' +
+      '<div class="hint fld-h">' + t('settings.hw_hint', 'Auto tries an NVIDIA card first, then Intel Quick Sync (VAAPI on older Intel chips), then VAAPI on Intel or AMD, and uses the processor when none works. A camera with its own Hardware decoding setting keeps it. A change applies within seconds, without a restart.') +
+      ((r.nodes || []).some(n => n.driver === 'd3d11') ? ' ' + t('settings.hw_hint_windows', 'On Windows, Intel and AMD graphics decode with Direct3D 11.') : '') + '</div>' +
       (r.nvidia && r.nvidia.present ? num(t('settings.hw_keep_free', 'Keep free on the NVIDIA card'), 'hwMinFree', r.nvidia_min_free_mb, 'min="0" max="1000000" step="100"', 'MB',
         t('settings.hw_min_free_desc','Auto and Prefer Intel / AMD put a camera on the NVIDIA card only while this much video memory stays free after it (a decoder takes about 300 MB), so the AI and other programs on the card keep room. Cameras that did not fit use Intel or the processor and move back when there is 1 GB more. 0 turns the check off. Prefer NVIDIA and a camera\'s own NVIDIA setting ignore it.')) : '') +
       '<p class="hw-now" data-hwsum role="status">' + esc(hwSummary(cams)) + '</p>' +

@@ -16094,6 +16094,10 @@
 "自动先尝试 NVIDIA 显卡，然后是 Intel Quick Sync（较旧的 Intel 芯片用 VAAPI），再是 Intel 或 AMD 上的 VAAPI，都不行时使用处理器。摄像头如有自己的硬件解码设置，则保持不变。更改会在几秒内生效，无需重启。",
 "69be9135"
 ],
+"settings.hw_hint_windows": [
+"在 Windows 上，Intel 和 AMD 显卡使用 Direct3D 11 解码。",
+"362e3c77"
+],
 "settings.hw_keep_free": [
 "在 NVIDIA 显卡上保留空闲显存",
 "6080542b"

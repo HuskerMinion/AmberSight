@@ -103,7 +103,7 @@ fn card_offset_s(xml: &str, utc_now: NaiveDateTime) -> Option<i64> {
 
 /// The camera's clock offset from its live stream's info header (`camera_now`,
 /// the camera's local time when preview started) and the time it was read.
-fn clock_offset_s(camera_now: NaiveDateTime, utc_now: NaiveDateTime) -> i64 {
+pub(super) fn clock_offset_s(camera_now: NaiveDateTime, utc_now: NaiveDateTime) -> i64 {
     (camera_now - utc_now).num_seconds()
 }
 
@@ -429,7 +429,7 @@ fn serve(session: &mut Session, first: Option<Cmd>, cmd_rx: &Receiver<Cmd>, even
     let mut bridge = AvccBridge::new(false, 0, 0);
     let mut frame_tx: Option<UnboundedSender<MediaItem>> = None;
     let mut last_ticks: i64 = -1;
-    let mut last_micros: Option<u32> = None;
+    let mut last_micros: Option<(u32, Instant)> = None;
     let mut rbuf: Vec<u8> = Vec::new();
     let mut tmp = [0u8; 16384];
     let mut last_batt = Instant::now();
@@ -623,7 +623,7 @@ fn dispatch(
     bridge: &mut AvccBridge,
     frame_tx: &Option<UnboundedSender<MediaItem>>,
     last_ticks: &mut i64,
-    last_micros: &mut Option<u32>,
+    last_micros: &mut Option<(u32, Instant)>,
     flowing: &mut bool,
 ) {
     if !*flowing && m.header.msg_id != bc::MSG_KEEPALIVE {
@@ -669,9 +669,10 @@ fn dispatch(
                 if bf.new_params {
                     *shared.params.lock().unwrap() = bridge.video_params();
                 }
-                let ticks = next_ticks(*last_ticks, *last_micros, frame.micros);
+                let now = Instant::now();
+                let (ticks, _) = next_ticks(*last_ticks, *last_micros, frame.micros, now);
                 *last_ticks = ticks;
-                *last_micros = Some(frame.micros);
+                *last_micros = Some((frame.micros, now));
                 if let Some(tx) = frame_tx {
                     if tx.send(MediaItem::Video { ticks, cts: 0, data: bf.data, key: bf.key, new_params: bf.new_params }).is_ok() {
                         *flowing = true;
@@ -683,18 +684,42 @@ fn dispatch(
     }
 }
 
+/// The camera's counter step trusted as video it lost (above this it is a
+/// counter that was reset or went back: it wraps to ~71 minutes).
+const MAX_LOST_US: i64 = 10 * 60 * 1_000_000;
+/// How far the camera's step may run ahead of the frames' arrival step and
+/// still be trusted: a loss shows in both (Carport: 16 s by the counter, a
+/// few s by arrival), a counter reset near its wrap only in the counter.
+const LOST_SLACK_US: i64 = 30 * 1_000_000;
+/// One frame at ~15 fps, the least a frame moves the clock (90 kHz).
+const ONE_FRAME_TICKS: i64 = 6000;
+
 /// A live frame's 90 kHz time: the previous one's plus the camera's
 /// microsecond step (its counter is a u32 that wraps every ~71 minutes, so
-/// steps, not absolute values, are used). The first frame is 0; a step of
-/// zero or over 2 s (a stalled or reset counter) counts as one ~15 fps frame.
-pub(super) fn next_ticks(last_ticks: i64, last_micros: Option<u32>, micros: u32) -> i64 {
-    match last_micros {
-        None => 0,
-        Some(p) => {
-            let step = micros.wrapping_sub(p) as i64;
-            last_ticks + if step == 0 || step > 2_000_000 { 6000 } else { step * 9 / 100 }
-        }
+/// steps, not absolute values, are used). The first frame is 0. `last`: the
+/// previous frame's counter and when it arrived; `now`: when this one did.
+///
+/// A step of zero or over 2 s is not a frame's step: the camera lost video
+/// (a Wi-Fi camera dropping frames), or its counter stalled or was reset. The
+/// time that passed is then the larger of the camera's step (up to
+/// MAX_LOST_US, and at most LOST_SLACK_US past the arrival step: a reset
+/// counter jumps further, or back) and the time between the two frames'
+/// arrival, at least one frame. A real gap stays a gap, and
+/// what comes after keeps its time; such a step once counted as one frame,
+/// and everything recorded after it was dated that much too early (a 16 s
+/// loss: event clips showed the wrong stretch, a jump and no car).
+/// Also returns the seconds of video lost when that is 2 s or more.
+pub(super) fn next_ticks(last_ticks: i64, last: Option<(u32, Instant)>, micros: u32, now: Instant) -> (i64, Option<f64>) {
+    let Some((p, at)) = last else { return (0, None) };
+    let step = micros.wrapping_sub(p) as i64;
+    if step > 0 && step <= 2_000_000 {
+        return (last_ticks + step * 9 / 100, None);
     }
+    let arrived = now.saturating_duration_since(at).as_micros().min(i64::MAX as u128) as i64;
+    let camera = if step > 0 && step <= MAX_LOST_US && step <= arrived.saturating_add(LOST_SLACK_US) { step } else { 0 };
+    let add = (arrived.max(camera) * 9 / 100).max(ONE_FRAME_TICKS);
+    let lost = (add >= 2 * 90_000).then(|| add as f64 / 90_000.0);
+    (last_ticks + add, lost)
 }
 
 /// A session's encryption, as the camera chose it in its reply to the login
@@ -1474,12 +1499,43 @@ mod clock_tests {
     #[test]
     fn live_frame_times_survive_the_camera_counter_wrapping() {
         use super::next_ticks;
-        assert_eq!(next_ticks(-1, None, 123_456), 0);
-        assert_eq!(next_ticks(0, Some(1_000_000), 1_066_666), 5_999);
+        use std::time::{Duration, Instant};
+        let t = Instant::now();
+        let after = |ms: u64| t + Duration::from_millis(ms);
+        assert_eq!(next_ticks(-1, None, 123_456, t), (0, None));
+        assert_eq!(next_ticks(0, Some((1_000_000, t)), 1_066_666, after(66)), (5_999, None));
         // Across the u32 wrap: 66 ms later, not 71 minutes earlier.
-        assert_eq!(next_ticks(9_000, Some(u32::MAX - 33_000), 33_000), 9_000 + 66_001 * 9 / 100);
-        assert_eq!(next_ticks(9_000, Some(5), 5), 15_000, "a stalled counter");
-        assert_eq!(next_ticks(9_000, Some(0), 10_000_000), 15_000, "a reset counter");
+        assert_eq!(next_ticks(9_000, Some((u32::MAX - 33_000, t)), 33_000, after(66)), (9_000 + 66_001 * 9 / 100, None));
+        // A normal step keeps the camera's time, however late it arrived (frames held up and then sent at once).
+        assert_eq!(next_ticks(9_000, Some((0, t)), 66_000, after(5_000)), (9_000 + 5_940, None));
+        assert_eq!(next_ticks(9_000, Some((5, t)), 5, after(66)).0, 15_000, "a stalled counter: one frame");
+        // A counter reset or gone back (wraps to ~71 minutes): the time between the frames' arrival.
+        assert_eq!(next_ticks(9_000, Some((5_000_000, t)), 1_000, after(66)).0, 15_000, "reset, frames steady: no gap");
+        assert_eq!(next_ticks(9_000, Some((5_000_000, t)), 1_000, after(4_000)), (9_000 + 360_000, Some(4.0)), "reset after 4 s with no frames");
+    }
+
+    /// A Wi-Fi camera lost 16 s of video (its counter jumped 16 s) though the
+    /// next frame came within 3 s: the recording keeps a 16 s gap, so what
+    /// follows keeps its real time. (It once counted as one frame: every
+    /// later frame was dated 16 s early, and event clips showed the wrong
+    /// stretch.) Frames arriving with no gap at all are not a loss.
+    #[test]
+    fn lost_video_stays_a_gap_and_later_frames_keep_their_time() {
+        use super::next_ticks;
+        use std::time::{Duration, Instant};
+        let t = Instant::now();
+        let (ticks, lost) = next_ticks(90_000, Some((10_000_000, t)), 26_000_000, t + Duration::from_secs(3));
+        assert_eq!(ticks, 90_000 + 16 * 90_000);
+        assert_eq!(lost, Some(16.0));
+        // No frames for 16 s and a counter that says so: the same gap.
+        assert_eq!(next_ticks(0, Some((0, t)), 16_000_000, t + Duration::from_secs(16)), (16 * 90_000, Some(16.0)));
+        // A frame 2.5 s on that arrived 2.5 s later: real, kept, reported.
+        assert_eq!(next_ticks(0, Some((0, t)), 2_500_000, t + Duration::from_millis(2_500)), (225_000, Some(2.5)));
+        // The counter alone jumped far (over MAX_LOST_US), frames steady: a reset, no gap.
+        assert_eq!(next_ticks(0, Some((0, t)), 1_000_000_000, t + Duration::from_millis(66)), (6_000, None));
+        // A reset just before the counter wraps reads as a few minutes forward, frames
+        // steady: more than LOST_SLACK_US past their arrival, so not trusted, no gap.
+        assert_eq!(next_ticks(0, Some((u32::MAX - 120_000_000, t)), 5_000, t + Duration::from_millis(66)), (6_000, None));
     }
 
     #[test]

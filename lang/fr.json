@@ -16094,6 +16094,10 @@
 "Auto essaie d’abord une carte NVIDIA, puis Intel Quick Sync (VAAPI sur les anciens processeurs Intel), ensuite VAAPI sur Intel ou AMD, et enfin le processeur si rien d’autre ne fonctionne. Une caméra disposant de son propre réglage de décodage matériel conserve ce réglage. Une modification s’applique en quelques secondes, sans redémarrage.",
 "69be9135"
 ],
+"settings.hw_hint_windows": [
+"Sous Windows, les cartes graphiques Intel et AMD décodent avec Direct3D 11.",
+"362e3c77"
+],
 "settings.hw_keep_free": [
 "Laisser libre sur la carte NVIDIA",
 "6080542b"

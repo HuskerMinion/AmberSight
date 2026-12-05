@@ -334,7 +334,15 @@ pub fn hw_input_args(spec: &str, codec: Option<Codec>) -> Result<Vec<String>> {
         "cuda" => Ok(s(&["-hwaccel", "cuda", "-hwaccel_output_format", "cuda"])),
         "vulkan" => Ok(s(&["-hwaccel", "vulkan", "-hwaccel_output_format", "vulkan"])),
         "videotoolbox" => Ok(s(&["-hwaccel", "videotoolbox", "-hwaccel_output_format", "videotoolbox_vld"])),
-        "d3d11va" => Ok(s(&["-hwaccel", "d3d11va", "-hwaccel_output_format", "d3d11"])),
+        // (The display adapter by its number in DXGI's list; none: Windows' default one.)
+        "d3d11va" => {
+            let mut v = s(&["-hwaccel", "d3d11va"]);
+            if let Some(d) = device {
+                v.extend(["-hwaccel_device".to_string(), d]);
+            }
+            v.extend(s(&["-hwaccel_output_format", "d3d11"]));
+            Ok(v)
+        }
         "dxva2" => Ok(s(&["-hwaccel", "dxva2", "-hwaccel_output_format", "dxva2_vld"])),
         other => bail!("unsupported hwaccel '{other}'"),
     }

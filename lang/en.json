@@ -16093,6 +16093,10 @@
 "Auto tries an NVIDIA card first, then Intel Quick Sync (VAAPI on older Intel chips), then VAAPI on Intel or AMD, and uses the processor when none works. A camera with its own Hardware decoding setting keeps it. A change applies within seconds, without a restart.",
 "69be9135"
 ],
+"settings.hw_hint_windows": [
+"On Windows, Intel and AMD graphics decode with Direct3D 11.",
+"362e3c77"
+],
 "settings.hw_keep_free": [
 "Keep free on the NVIDIA card",
 "6080542b"

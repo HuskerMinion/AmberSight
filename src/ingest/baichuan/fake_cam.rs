@@ -38,6 +38,10 @@ pub struct Opts {
     /// on the XML only, 0xdd12 full AES; another 0xddXX is spoken as BC/XOR,
     /// and a status that is no 0xdd code at all as full AES).
     pub code: u16,
+    /// From this frame on, the camera's microsecond counter runs this far
+    /// ahead (video it lost, a Wi-Fi camera's gap), the frames still coming
+    /// at the usual pace.
+    pub jump: Option<(u32, u32)>,
 }
 
 /// The password the tests sign in with (the AES key is made from it).
@@ -192,7 +196,8 @@ fn serve(s: TcpStream, log: Arc<Mutex<Log>>, stop: Arc<AtomicBool>, opts: Opts) 
         if let Some((num, ch, st)) = preview {
             while Instant::now() >= next_frame {
                 let key = frame % 30 == 0;
-                let v = vframe(key, frame * 66_666);
+                let ahead = opts.jump.filter(|(at, _)| frame >= *at).map_or(0, |(_, us)| us);
+                let v = vframe(key, frame * 66_666 + ahead);
                 if is_aes {
                     // An AES camera's media message: an AES extension naming
                     // <encryptLen>; the first 16 bytes are AES in full AES
@@ -251,9 +256,37 @@ fn video_items(p: &mut wired::WiredPreview) -> usize {
     n
 }
 
+/// Video the camera lost (its counter jumps 16 s, the next frames come at
+/// once) is a 16 s gap in the stream's times, not one frame: what follows
+/// keeps its real time (it once came 16 s early, and event clips showed the
+/// wrong stretch).
+#[test]
+fn a_camera_counter_jump_is_a_gap_in_the_stream_times() {
+    let cam = FakeCam::start(Opts { refuse_talk: false, battery: false, ability: ability(), code: 0xdd00, jump: Some((15, 16_000_000)) });
+    let c = wired::client_for("127.0.0.1", cam.port, "admin", PASS, "Fake").unwrap();
+    let mut pv = c.start(0, StreamKind::Sub, "Fake").expect("preview");
+    let mut ticks = Vec::new();
+    let until = std::time::Instant::now() + Duration::from_secs(10);
+    while ticks.len() < 40 && std::time::Instant::now() < until {
+        match pv.rx.try_recv() {
+            Ok(Ok(crate::ingest::recorder::MediaItem::Video { ticks: t, .. })) => ticks.push(t),
+            Ok(_) => {}
+            Err(_) => std::thread::sleep(Duration::from_millis(20)),
+        }
+    }
+    assert!(ticks.len() >= 30, "only {} frames", ticks.len());
+    let steps: Vec<i64> = ticks.windows(2).map(|w| w[1] - w[0]).collect();
+    let big: Vec<&i64> = steps.iter().filter(|&&d| d > 90_000).collect();
+    assert_eq!(big.len(), 1, "one gap: {steps:?}");
+    assert!((*big[0] - (16 * 90_000 + 6_000)).abs() <= 10, "16 s (and the frame): {}", big[0]);
+    assert!(steps.iter().filter(|&&d| d <= 90_000).all(|&d| (5_990..=6_010).contains(&d)), "the rest one frame each: {steps:?}");
+    drop(pv);
+    c.shutdown();
+}
+
 #[test]
 fn talk_goes_over_the_shared_session_and_decodes_back_to_the_input() {
-    let cam = FakeCam::start(Opts { refuse_talk: false, battery: false, ability: ability(), code: 0xdd00 });
+    let cam = FakeCam::start(Opts { refuse_talk: false, battery: false, ability: ability(), code: 0xdd00, jump: None });
     let c = wired::client_for("127.0.0.1", cam.port, "admin", PASS, "Fake").unwrap();
     let mut pv = c.start(0, StreamKind::Sub, "Fake").expect("preview");
     let h = c.talk_open(0).expect("talk");
@@ -301,7 +334,7 @@ fn talk_goes_over_the_shared_session_and_decodes_back_to_the_input() {
 
 #[test]
 fn a_refused_talk_leaves_the_video_and_session_alone() {
-    let cam = FakeCam::start(Opts { refuse_talk: true, battery: false, ability: ability(), code: 0xdd00 });
+    let cam = FakeCam::start(Opts { refuse_talk: true, battery: false, ability: ability(), code: 0xdd00, jump: None });
     let c = wired::client_for("127.0.0.1", cam.port, "admin", PASS, "Fake").unwrap();
     let mut pv = c.start(0, StreamKind::Main, "Fake").expect("preview");
     let h = c.talk_open(0).expect("talk");
@@ -331,7 +364,7 @@ fn a_refused_talk_leaves_the_video_and_session_alone() {
 
 #[test]
 fn a_camera_reporting_a_battery_gets_no_talk() {
-    let cam = FakeCam::start(Opts { refuse_talk: false, battery: true, ability: ability(), code: 0xdd01 });
+    let cam = FakeCam::start(Opts { refuse_talk: false, battery: true, ability: ability(), code: 0xdd01, jump: None });
     let c = wired::client_for("127.0.0.1", cam.port, "admin", PASS, "Fake").unwrap();
     let e = c.talk_open(0).err().expect("refused");
     assert!(e.contains("battery"), "{e}");
@@ -351,7 +384,7 @@ fn an_aes_camera_gets_aes_xml_and_its_media_is_read_as_the_code_says() {
     // plain, even with an <encryptLen>. 0xdd12: the first encryptLen bytes of
     // the media are AES too.
     for (code, label) in [(0xdd02, "AES, 0xdd02"), (0xdd12, "full AES, 0xdd12")] {
-        let cam = FakeCam::start(Opts { refuse_talk: false, battery: false, ability: ability(), code });
+        let cam = FakeCam::start(Opts { refuse_talk: false, battery: false, ability: ability(), code, jump: None });
         let c = wired::client_for("127.0.0.1", cam.port, "admin", PASS, "Fake").unwrap();
         let mut pv = c.start(0, StreamKind::Sub, "Fake").expect("preview");
         // The talk question's answer is AES XML: read, the format comes from it.
@@ -376,7 +409,7 @@ fn an_unknown_code_signs_in_as_bc_xor_and_no_code_as_full_aes() {
     // 0xdd03 (an Argus 2 has been seen to send it): BC/XOR, the old behavior,
     // with the code in the report. A reply with no 0xdd code: full AES, as before.
     for (code, label, aes) in [(0xdd03, "BC/XOR, 0xdd03", false), (200, "full AES", true)] {
-        let cam = FakeCam::start(Opts { refuse_talk: false, battery: false, ability: ability(), code });
+        let cam = FakeCam::start(Opts { refuse_talk: false, battery: false, ability: ability(), code, jump: None });
         let c = wired::client_for("127.0.0.1", cam.port, "admin", PASS, "Fake").unwrap();
         let mut pv = c.start(0, StreamKind::Sub, "Fake").expect("preview");
         let h = c.talk_open(0).expect("talk");

@@ -30,6 +30,14 @@ pub struct Gpu {
     pub render: String,
 }
 
+/// Windows' Microsoft Basic Render Driver (vendor 0x1414, device 0x8C), the
+/// processor drawing: not flagged as software when it is the display adapter,
+/// as in a virtual machine with no graphics card passed through.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn is_basic_render(vendor: u32, device: u32) -> bool {
+    vendor == 0x1414 && device == 0x8C
+}
+
 /// The graphics cards in this computer (not Windows' software renderer).
 #[cfg(windows)]
 pub fn list() -> Vec<Gpu> {
@@ -39,7 +47,7 @@ pub fn list() -> Vec<Gpu> {
     for i in 0..16u32 {
         let Ok(a) = (unsafe { f.EnumAdapters1(i) }) else { break };
         let Ok(d) = (unsafe { a.GetDesc1() }) else { continue };
-        if d.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 != 0 {
+        if d.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 != 0 || is_basic_render(d.VendorId, d.DeviceId) {
             continue;
         }
         let len = d.Description.iter().position(|c| *c == 0).unwrap_or(d.Description.len());
@@ -369,6 +377,14 @@ pub(crate) fn rank(api: &str) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_basic_render_driver_is_not_a_graphics_card() {
+        assert!(is_basic_render(0x1414, 0x8C));
+        assert!(!is_basic_render(0x1002, 0x15DD), "AMD Vega 11");
+        assert!(!is_basic_render(0x8086, 0x9A49), "Intel Iris Xe");
+        assert!(!is_basic_render(0x1414, 0x8D), "another Microsoft adapter");
+    }
 
     #[test]
     fn named_card_else_the_biggest() {

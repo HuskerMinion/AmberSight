@@ -50,10 +50,9 @@ const FORMATS: &str = "mov,mp4,m4a,3gp,matroska,webm,wav,w64,ogg,mp3,aac,flac,ca
 
 /// One camera's sound is sent at most once in this long, and switched at
 /// most once in `PICK_GAP` (counted from when the last one was done).
-#[cfg(not(test))]
+/// (The same in tests: a test's "again at once" reads its second sound
+/// first, which took over 3 s on a busy Windows test machine.)
 pub const SEND_GAP: Duration = Duration::from_secs(10);
-#[cfg(test)]
-pub const SEND_GAP: Duration = Duration::from_secs(3);
 pub const PICK_GAP: Duration = Duration::from_secs(2);
 /// One account sends at most this many sounds in `SEND_WINDOW`.
 pub const SENDS_PER_USER: usize = 10;

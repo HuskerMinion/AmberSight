@@ -1246,6 +1246,9 @@ async fn main_task(
 ) -> anyhow::Result<()> {
     // Set up every track (some hubs stream nothing otherwise); audio is
     // only recorded / forwarded when the camera has audio enabled.
+    // (Before connecting: a Baichuan stream reads the camera's clock from its
+    // first info header while it opens, before it is handed over.)
+    let started = std::time::Instant::now();
     let mut s = connect(&plan.main, true).await?;
     s.use_audio = plan.with_audio;
     // The stream analysed for motion is also listened to (loud-sound trigger).
@@ -1279,6 +1282,11 @@ async fn main_task(
     // here so a recorder created later starts aligned.
     let mut latest_sr: [Option<(i64, f64)>; 2] = [None, None];
     let mut live: Option<LiveMuxer> = None;
+    let mut lost = LostVideo::default();
+    // A Baichuan camera's clock (no sender reports): read once from the
+    // session, as it learned it from this stream's first info header (a
+    // reading from before this connection began is an earlier stream's).
+    let mut bc_clock_read = plan.main.baichuan.is_none();
     let shared = handle.restream_main.clone();
     let _stop_sharing = crate::restream::hub::StopOnDrop(shared.clone());
     while let Some(item) = next_item(&mut s, stop).await? {
@@ -1307,6 +1315,45 @@ async fn main_task(
                 }
                 handle.rx_frames.fetch_add(1, Ordering::Relaxed);
                 handle.rx_bytes.fetch_add(data.len() as u64, Ordering::Relaxed);
+                if lost.rate == 0 {
+                    lost.rate = s.video_params().ok().flatten().map(|v| v.clock_rate).unwrap_or(0);
+                }
+                if let Some(secs) = lost.frame(ticks) {
+                    info!("camera '{}': lost {secs:.0} s of video; the recording has a gap there", handle.state.read().unwrap().name);
+                }
+                // (A camera whose stream carries no clock is asked for a minute, not for ever.)
+                if key && !bc_clock_read && started.elapsed() > BC_CLOCK_WAIT {
+                    bc_clock_read = true;
+                }
+                if key && !bc_clock_read {
+                    if let Some(t) = &plan.main.baichuan {
+                        let read = crate::ingest::baichuan::wired::status(&t.host, t.port)
+                            .and_then(|st| st.camera_clocks.into_iter().find(|(ch, _, at)| *ch == t.channel && *at >= started))
+                            .map(|(_, off, _)| off);
+                        if let Some(off) = read {
+                            bc_clock_read = true;
+                            let skew = clock_skew_of_offset(off);
+                            let name = handle.state.read().unwrap().name.clone();
+                            if skew.abs() >= CLOCK_SKEW_CLEAR_S {
+                                // (Time zones come in 15-minute steps: this far off, the error
+                                // and the zone cannot be told apart, so no number is shown.)
+                                info!("camera '{name}': camera clock is several minutes off this computer's clock (recordings use this computer's time)");
+                                // (No number to show; an earlier, smaller one is out of date. One as
+                                // large, from sender reports before a switch to Baichuan, is kept.)
+                                let mut st = handle.state.write().unwrap();
+                                if st.clock_skew.is_some_and(|s| s.abs() < CLOCK_SKEW_CLEAR_S as f64) {
+                                    st.clock_skew = None;
+                                }
+                            } else {
+                                handle.state.write().unwrap().clock_skew = Some(skew as f64);
+                                if skew.abs() > 2 {
+                                    // As for a camera with sender reports (recorder.rs): once, quietly.
+                                    info!("camera '{name}': camera clock is {skew:+} s off this computer's clock (recordings use this computer's time)");
+                                }
+                            }
+                        }
+                    }
+                }
                 if new_params {
                     // New resolution/codec: restart the file and the decoder.
                     if let Some(mut old) = sink.take() {
@@ -1387,6 +1434,54 @@ async fn main_task(
         l.finish();
     }
     Ok(())
+}
+
+/// How long a Baichuan stream's camera clock is looked for.
+const BC_CLOCK_WAIT: Duration = Duration::from_secs(60);
+
+/// Below this a Baichuan camera's clock error is told apart from its time
+/// zone (zones come in 15-minute steps); at or above it, it is not.
+const CLOCK_SKEW_CLEAR_S: i64 = 5 * 60;
+
+/// A Baichuan camera's clock error from its offset from UTC (s), which also
+/// holds its time zone: the zone is the nearest multiple of 15 minutes,
+/// the rest is how far its clock is off. Only right for an error under
+/// 7.5 minutes: 10 minutes fast reads as 5 minutes slow (caught by
+/// CLOCK_SKEW_CLEAR_S), 12 minutes fast as 3 minutes slow (not caught:
+/// one offset cannot tell).
+fn clock_skew_of_offset(off: i64) -> i64 {
+    const STEP: i64 = 15 * 60;
+    off - (off as f64 / STEP as f64).round() as i64 * STEP
+}
+
+/// Video a camera lost: a step in its own clock of LOST_VIDEO_SECS or more
+/// that is also many times the step before it (a camera that sends a frame
+/// every few seconds on purpose loses nothing).
+#[derive(Default)]
+struct LostVideo {
+    /// The stream's clock rate (0: not known yet).
+    rate: u32,
+    last: Option<i64>,
+    step: i64,
+}
+
+const LOST_VIDEO_SECS: f64 = 2.0;
+
+impl LostVideo {
+    /// A frame at `ticks`: the seconds lost before it, if any.
+    fn frame(&mut self, ticks: i64) -> Option<f64> {
+        let prev = self.last.replace(ticks)?;
+        let step = ticks - prev;
+        let usual = self.step;
+        if step > 0 {
+            self.step = step;
+        }
+        if self.rate == 0 || usual <= 0 {
+            return None;
+        }
+        let secs = step as f64 / self.rate as f64;
+        (secs >= LOST_VIDEO_SECS && step >= 5 * usual).then_some(secs)
+    }
 }
 
 /// Start live view for a stream once its codec parameters are known.
@@ -1957,6 +2052,42 @@ impl Engine {
 mod tests {
     use super::*;
 
+    /// A camera that lost video says so once per gap; a slow camera (a
+    /// frame every few seconds on purpose) and a steady one say nothing.
+    #[test]
+    fn lost_video_is_a_long_step_many_times_the_usual_one() {
+        let mut l = LostVideo { rate: 90_000, ..Default::default() };
+        let mut t = 0i64;
+        assert_eq!(l.frame(t), None, "the first frame");
+        for _ in 0..30 {
+            t += 6_000; // 15 fps
+            assert_eq!(l.frame(t), None);
+        }
+        t += 16 * 90_000; // 16 s with no video
+        assert_eq!(l.frame(t), Some(16.0));
+        t += 6_000;
+        assert_eq!(l.frame(t), None, "back to normal");
+        // One frame every 3 s, on purpose: never a loss.
+        let mut slow = LostVideo { rate: 90_000, ..Default::default() };
+        for i in 0..10 {
+            assert_eq!(slow.frame(i * 3 * 90_000), None);
+        }
+        // The clock rate not known yet: nothing said.
+        let mut unknown = LostVideo::default();
+        assert_eq!(unknown.frame(0), None);
+        assert_eq!(unknown.frame(6_000), None);
+        assert_eq!(unknown.frame(6_000 + 16 * 90_000), None);
+    }
+
+    #[test]
+    fn a_baichuan_clock_error_is_its_offset_less_its_time_zone() {
+        assert_eq!(clock_skew_of_offset(3_624), 24, "UTC+1 and 24 s fast");
+        assert_eq!(clock_skew_of_offset(-7 * 3600 + 2), 2);
+        assert_eq!(clock_skew_of_offset(-30), -30, "UTC and 30 s slow");
+        assert_eq!(clock_skew_of_offset(5 * 3600 + 45 * 60 - 5), -5, "UTC+5:45 (Nepal), 5 s slow");
+        assert_eq!(clock_skew_of_offset(0), 0);
+    }
+
     /// A stream task with an open recording, as main_task / decode_only_task
     /// hold it: writes a few seconds, then either runs on (`pending`) or
     /// fails with `?`.
@@ -2137,6 +2268,12 @@ mod tests {
         assert!(crate::controls::known_channel_of_multi(&creds("N", "rtsp://10.0.0.9/h264Preview_03_main")));
         assert!(!crate::controls::known_channel_of_multi(&creds("O", "rtsp://10.0.0.10/h264Preview_01_main")), "not known to be a hub's");
         assert!(!crate::controls::known_channel_of_multi(&creds("P", "rtsp://10.0.0.11/live")));
+        // A hub's channel by its settings alone, its controls turned off (no time-sync button).
+        let mut off = creds("Q", "rtsp://198.51.100.12/Preview_02_main");
+        off.controls = toml::from_str("kind = \"off\"").ok();
+        assert!(!crate::controls::known_channel_of_multi(&off));
+        assert!(crate::controls::hub_channel_by_settings(&off));
+        assert!(!crate::controls::hub_channel_by_settings(&creds("R", "rtsp://198.51.100.13/Preview_01_main")));
     }
 
     #[test]

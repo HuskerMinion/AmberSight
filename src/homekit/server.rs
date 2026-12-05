@@ -1200,6 +1200,23 @@ pub mod tests {
         }
     }
 
+    /// Wait until the server holds exactly `n` unverified connections. A
+    /// connection the client closed leaves the list only once its task sees
+    /// that: on a busy machine the cap test's pair-setup connection was still
+    /// counted, so its third connection was refused instead of the fourth,
+    /// and the fourth got in once the old entry went.
+    async fn unverified_now(inst: &Instance, n: usize) {
+        let until = tokio::time::Instant::now() + Duration::from_secs(10);
+        loop {
+            let held = inst.gate.list.lock().unwrap().len();
+            if held == n {
+                return;
+            }
+            assert!(tokio::time::Instant::now() < until, "the server holds {held} unverified connections, not {n}");
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    }
+
     async fn rig(name: &str, limits: Limits) -> Rig {
         let dir = std::env::temp_dir().join(format!("as-hk-srv-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -1740,25 +1757,27 @@ pub mod tests {
         h.pair_setup(&c).await.unwrap();
         drop(h);
         let mut s = r.session(&c).await;
+        // (The pair-setup connection, closed above, has left the unverified ones.)
+        unverified_now(&r.inst, 0).await;
         // Fill the unverified room (3 per address here: all are 127.0.0.1).
         let mut u: Vec<Hap> = Vec::new();
-        for _ in 0..3 {
+        for k in 1..=3 {
             u.push(Hap::connect(r.port).await);
-            tokio::time::sleep(Duration::from_millis(20)).await;
+            unverified_now(&r.inst, k).await;
         }
         let mut extra = Hap::connect(r.port).await;
-        assert!(extra.closed_within(300).await, "per-address cap");
+        assert!(extra.closed_within(3000).await, "per-address cap");
         // The verified session is untouched.
         assert_eq!(s.request("GET", "/accessories", "x", b"").await.unwrap().0, 200);
         // With the total cap reached, the oldest unverified gives way.
         let lim = Limits { max_unverified: 2, max_unverified_per_ip: 5, ..fast_limits() };
         let r2 = rig("caps2", lim).await;
         let mut first = Hap::connect(r2.port).await;
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        unverified_now(&r2.inst, 1).await;
         let _second = Hap::connect(r2.port).await;
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        unverified_now(&r2.inst, 2).await;
         let mut third = Hap::connect(r2.port).await;
-        assert!(first.closed_within(300).await, "the oldest unverified was closed");
+        assert!(first.closed_within(3000).await, "the oldest unverified was closed");
         assert_eq!(third.request("GET", "/accessories", "x", b"").await.unwrap().0, 470);
         drop(u);
     }

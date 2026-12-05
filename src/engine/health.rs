@@ -82,7 +82,12 @@ impl Engine {
                 // (A skew that is only the camera's time zone, its UTC clock
                 // right over ONVIF: its stream times are local time, no warning.)
                 if let Some(skew) = st.clock_skew.filter(|&s| crate::timesync::clock_warns(s, st.clock_zone)) {
-                    fixes.push(serde_json::json!({ "warning": warnings.len(), "camera": h.id, "kind": "timesync" }));
+                    // (The fix sets the clock over ONVIF on the camera's address: for a
+                    // channel of a hub or recorder that is the hub's clock, not the
+                    // camera's, so it is not offered there; the advice stays.)
+                    if !crate::controls::hub_channel_by_settings(&run) && !crate::controls::known_channel_of_multi(&run) {
+                        fixes.push(serde_json::json!({ "warning": warnings.len(), "camera": h.id, "kind": "timesync" }));
+                    }
                     shorts.push(format!("{}'s clock is off", run.name));
                     warnings.push(format!(
                         "{}'s clock is {} {}; turn on time sync (NTP) in the camera so its on-screen time is right",

@@ -1000,14 +1000,18 @@ example `["motion decoder (sub stream)", "live conversion"]`).
 `GET /api/hwdecode` (**admin**): the Hardware decoding preference, the cards, what the start-up
 test of hardware decoding found, and how each camera decodes now: `{"prefer": "auto", "nvidia",
 "intel" or "off", "auto_supported": bool (Linux and Windows), "tested": bool, "nodes": [{"path",
-"driver", "gen12": true (Intel Gen12 or newer; left out otherwise), "tests": [{"kind": "vaapi" or
-"qsv", "device", "codec": "h264" or "hevc", "ok", "reason", "ms"}]}], "nvidia": {"present": bool,
+"driver", "gen12": true (Intel Gen12 or newer; left out otherwise), "name", "tests": [{"kind": "vaapi",
+"qsv" or "d3d11va", "device", "codec": "h264" or "hevc", "ok", "reason", "ms"}]}], "nvidia": {"present": bool,
 "tests": [{"kind": "cuda", "device": "", ...}], "memory": {"free_mb", "total_mb", "used_mb"} or
 null, "smi": "ok", "missing" (nvidia-smi not found: no memory check) or "unknown"},
 "nvidia_min_free_mb": int (what Auto keeps free on the card), "order": ["NVIDIA (NVDEC)", "Intel Quick Sync on
 /dev/dri/renderD128", ...] (what Auto tries, best first, for H.264), "auto": {"h264", "hevc"} (what
 Auto uses, or null), "notes": […], "cameras": [{"id", "name", "decode"}]}` (`decode` as in
-`GET /api/cameras`).
+`GET /api/cameras`). On Linux a node is a render node (`path` "/dev/dri/renderD128", `driver` the
+kernel's: "i915", "xe", "amdgpu" ...); on Windows each display adapter but an NVIDIA one is a node
+with `driver` "d3d11", `path` its number in Windows' list and `name` its name (tested with
+"d3d11va"). A camera's `hwaccel` may be `"d3d11va"` or `"d3d11va:<number>"` on Windows; a number
+Windows does not have uses the processor, and `decode.note` says so.
 
 The preference is the settings section `hwdecode`: `GET /api/settings` has `"hwdecode":
 {"prefer": "auto", "nvidia_min_free_mb": 1536}`, and `POST /api/settings` with `{"hwdecode":
@@ -3713,6 +3717,17 @@ GET  /api/playback?camera=Front%20Door&from=1762166380000&to=1762166980000
 ---
 
 ## 12. Changelog
+
+**New in 0.13.16**
+
+- Windows: Direct3D 11 hardware decoding on Intel and AMD graphics. `GET /api/hwdecode` lists each
+  display adapter but an NVIDIA one as a node (`driver` "d3d11", `path` its number, new field `name`),
+  tested with kind "d3d11va"; a camera's `hwaccel` may be `"d3d11va[:number]"`. See `GET /api/hwdecode`
+  under [`GET /api/status`](#get-apistatus).
+- Cameras read over Baichuan (Reolink) get a clock check from their live stream: `GET /api/health`
+  warns when the camera's clock is off, as for cameras with RTSP sender reports. The `timesync`
+  fix button (it sets the clock over ONVIF) is not offered for a channel of a hub or recorder,
+  where it would set the hub's clock.
 
 **New in 0.13.13**
 

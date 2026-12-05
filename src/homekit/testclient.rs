@@ -232,9 +232,12 @@ impl Hap {
         self.request("POST", path, "application/pairing+tlv8", body).await
     }
 
-    /// The next response or event (None: closed or 5 s without one).
+    /// The next response or event (None: closed or 30 s without one). (Long:
+    /// a pairing step's SRP work waited over 5 s for a thread on a Windows
+    /// test machine busy with the rest of the tests; nothing waits for this
+    /// to run out, a test that expects no answer gets a closed connection.)
     pub async fn read_message(&mut self) -> Option<Answer> {
-        let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(5);
+        let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(30);
         loop {
             if let Some(m) = self.take_message() {
                 return Some(m);

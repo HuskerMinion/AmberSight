@@ -31,8 +31,10 @@
 //! hour for that codec (`transcode::HwMemory`); that memory is per way, so
 //! a failed VAAPI does not keep a working Quick Sync or NVDEC from use.
 //!
-//! Windows: Auto uses NVDEC when an NVIDIA card passed the test, else the
-//! processor (d3d11va can still be named per camera). macOS: the processor.
+//! Windows: each display adapter but NVIDIA's (NVDEC covers that) is tried
+//! with Direct3D 11 ("d3d11va:<adapter>", its number in DXGI's list, as
+//! ffmpeg's -hwaccel_device takes it): Intel and AMD graphics, in the same
+//! places in the order as the render nodes on Linux. macOS: the processor.
 
 use crate::ingest::decode::Codec;
 use serde::Serialize;
@@ -61,6 +63,11 @@ fn split_spec(spec: &str) -> (String, Option<String>) {
     }
 }
 
+/// A Windows display adapter's number (DXGI's order), for d3d11va.
+pub fn is_adapter(d: &str) -> bool {
+    !d.is_empty() && d.len() <= 2 && d.bytes().all(|b| b.is_ascii_digit())
+}
+
 /// A render node path: `/dev/dri/renderD<number>`.
 pub fn is_render_node(d: &str) -> bool {
     d.strip_prefix("/dev/dri/renderD").is_some_and(|n| !n.is_empty() && n.len() <= 4 && n.bytes().all(|b| b.is_ascii_digit()))
@@ -81,6 +88,7 @@ pub fn choice(setting: Option<&str>) -> Choice {
     }
     let device = match kind.as_str() {
         "vaapi" | "qsv" => device.filter(|d| is_render_node(d)),
+        "d3d11va" => device.filter(|d| is_adapter(d)),
         _ => None,
     };
     Choice::Named { kind, device }
@@ -94,11 +102,13 @@ pub fn check(setting: Option<&str>) -> Option<String> {
     }
     let (kind, device) = split_spec(s);
     if !KINDS.contains(&kind.as_str()) {
-        return Some(format!("hardware decoding must be auto, off, cuda, vaapi or qsv (not \"{s}\")"));
+        return Some(format!("hardware decoding must be auto, off, cuda, vaapi, qsv or d3d11va (not \"{s}\")"));
     }
     match (kind.as_str(), device) {
         ("vaapi" | "qsv", Some(d)) if !is_render_node(&d) => Some(format!("hardware decoding: the device must be a render node such as /dev/dri/renderD128 (not \"{d}\")")),
         ("vaapi" | "qsv", _) => None,
+        ("d3d11va", Some(d)) if !is_adapter(&d) => Some(format!("hardware decoding: the device must be a display adapter's number such as 1 (not \"{d}\")")),
+        ("d3d11va", _) => None,
         (_, Some(_)) => Some(format!("hardware decoding: {kind} takes no device")),
         _ => None,
     }
@@ -402,26 +412,47 @@ pub fn generation() -> u64 {
 // Graphics cards
 // ---------------------------------------------------------------------------
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Default, Serialize)]
 pub struct Node {
+    /// Linux: the render node; Windows: the display adapter's number (d3d11va).
     pub path: String,
-    /// Kernel driver: i915 / xe (Intel), amdgpu, nvidia, ...
+    /// Kernel driver: i915 / xe (Intel), amdgpu, nvidia, ...; "d3d11" for a
+    /// Windows display adapter.
     pub driver: String,
     /// Intel Gen12 or newer (Quick Sync is tried before VAAPI).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub gen12: bool,
+    /// Windows: the display adapter's name.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub name: String,
 }
 
 impl Node {
     fn intel(&self) -> bool {
         matches!(self.driver.as_str(), "i915" | "xe")
     }
+    /// A Windows display adapter (decodes with d3d11va).
+    fn adapter(&self) -> bool {
+        self.driver == "d3d11"
+    }
     fn rank(&self) -> u8 {
+        if self.adapter() {
+            let n = self.name.to_ascii_lowercase();
+            return if n.contains("intel") { 0 } else if n.contains("amd") || n.contains("radeon") { 1 } else { 2 };
+        }
         match self.driver.as_str() {
             "i915" | "xe" => 0,
             "amdgpu" | "radeon" => 1,
             "nvidia" => 3,
             _ => 2,
+        }
+    }
+    /// How Status and the logs name it.
+    fn label(&self) -> String {
+        if self.adapter() && !self.name.is_empty() {
+            self.name.clone()
+        } else {
+            self.path.clone()
         }
     }
 }
@@ -461,13 +492,58 @@ pub fn render_nodes() -> Vec<Node> {
                         .and_then(|t| u16::from_str_radix(t.trim().trim_start_matches("0x"), 16).ok())
                         .unwrap_or(0);
                     let gen12 = intel_gen12(&driver, id);
-                    Node { path: format!("/dev/dri/{n}"), driver, gen12 }
+                    Node { path: format!("/dev/dri/{n}"), driver, gen12, ..Default::default() }
                 })
                 .collect()
         })
         .unwrap_or_default();
     v.sort_by(|a, b| a.rank().cmp(&b.rank()).then_with(|| a.path.cmp(&b.path)));
     v
+}
+
+/// Windows: the display adapters Direct3D 11 decoding is tried on, best
+/// first (Intel, AMD, others), as nodes whose `path` is the adapter's number
+/// (DXGI's order, which ffmpeg's -hwaccel_device takes). NVIDIA's are left
+/// out (NVDEC decodes there), as is the software renderer. Looked at once.
+pub fn adapters() -> Vec<Node> {
+    static A: OnceLock<Vec<Node>> = OnceLock::new();
+    A.get_or_init(|| {
+        if !cfg!(windows) {
+            return Vec::new();
+        }
+        let mut v: Vec<Node> = windows_adapters()
+            .into_iter()
+            .filter(|(_, name)| !name.to_ascii_lowercase().contains("nvidia"))
+            .map(|(i, name)| Node { path: i.to_string(), driver: "d3d11".into(), name, ..Default::default() })
+            .collect();
+        v.sort_by(|a, b| a.rank().cmp(&b.rank()).then_with(|| a.path.cmp(&b.path)));
+        v
+    })
+    .clone()
+}
+
+/// Every display adapter (number, name), NVIDIA's too; looked at once.
+fn all_adapters() -> Vec<(String, String)> {
+    static A: OnceLock<Vec<(String, String)>> = OnceLock::new();
+    A.get_or_init(|| windows_adapters().into_iter().map(|(i, n)| (i.to_string(), n)).collect()).clone()
+}
+
+#[cfg(windows)]
+fn windows_adapters() -> Vec<(u32, String)> {
+    numbered(crate::gpu::list().into_iter().map(|g| (g.index, g.name)).collect())
+}
+
+/// Adapters of the same name told apart by their number ("NVIDIA GeForce
+/// RTX 5060 Ti (adapter 1)"): Windows can list one card twice.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn numbered(v: Vec<(u32, String)>) -> Vec<(u32, String)> {
+    let names: Vec<String> = v.iter().map(|(_, n)| n.clone()).collect();
+    v.into_iter().map(|(i, n)| if names.iter().filter(|x| **x == n).count() > 1 { (i, format!("{n} (adapter {i})")) } else { (i, n) }).collect()
+}
+
+#[cfg(not(windows))]
+fn windows_adapters() -> Vec<(u32, String)> {
+    Vec::new()
 }
 
 /// Whether this computer has an NVIDIA card with NVIDIA's driver (Linux:
@@ -501,11 +577,15 @@ fn nvidia_adapter() -> bool {
 pub struct Machine {
     pub nodes: Vec<Node>,
     pub nvidia: bool,
+    /// Windows: every display adapter's number and name, NVIDIA's too (not
+    /// the software renderer). A Direct3D 11 setting that names a number
+    /// not here is refused: ffmpeg would quietly use another adapter.
+    pub all_adapters: Vec<(String, String)>,
 }
 
 impl Machine {
     pub fn here() -> Machine {
-        Machine { nodes: render_nodes(), nvidia: nvidia_present() }
+        Machine { nodes: render_nodes().into_iter().chain(adapters()).collect(), nvidia: nvidia_present(), all_adapters: all_adapters() }
     }
     /// Anything to decode on.
     pub fn any(&self) -> bool {
@@ -522,9 +602,10 @@ pub fn candidates(prefer: Prefer, m: &Machine, codec: Option<Codec>) -> Vec<Stri
     nodes.sort_by(|a, b| a.rank().cmp(&b.rank()).then_with(|| a.path.cmp(&b.path)));
     let mut cards = Vec::new();
     for n in nodes {
-        let kinds: &[&str] = match (n.intel(), n.gen12) {
-            (true, true) => &["qsv", "vaapi"],
-            (true, false) => &["vaapi", "qsv"],
+        let kinds: &[&str] = match (n.adapter(), n.intel(), n.gen12) {
+            (true, _, _) => &["d3d11va"],
+            (false, true, true) => &["qsv", "vaapi"],
+            (false, true, false) => &["vaapi", "qsv"],
             _ => &["vaapi"],
         };
         for k in kinds {
@@ -637,6 +718,10 @@ fn trial_ways(m: &Machine) -> Vec<(&'static str, String)> {
         v.push(("cuda", String::new()));
     }
     for n in m.nodes.iter().filter(|n| n.driver != "nvidia") {
+        if n.adapter() {
+            v.push(("d3d11va", n.path.clone()));
+            continue;
+        }
         v.push(("vaapi", n.path.clone()));
         if n.intel() {
             v.push(("qsv", n.path.clone()));
@@ -1060,6 +1145,10 @@ pub fn describe(spec: &str) -> String {
         k => k.to_string(),
     };
     match device {
+        Some(d) if kind == "d3d11va" => match all_adapters().into_iter().find(|(n, _)| *n == d) {
+            Some((_, name)) => format!("{k} on {name}"),
+            None => format!("{k} on adapter {d}"),
+        },
         Some(d) => format!("{k} on {d}"),
         None => k,
     }
@@ -1185,16 +1274,32 @@ fn resolve_with<'a>(
         }
         Choice::Named { kind, device } => {
             let mut kind = kind;
-            let trials = if matches!(kind.as_str(), "vaapi" | "qsv" | "cuda") && started { probe() } else { None };
+            let trials = if matches!(kind.as_str(), "vaapi" | "qsv" | "cuda" | "d3d11va") && started { probe() } else { None };
+            // (VAAPI and Quick Sync run on render nodes, Direct3D 11 on display adapters.)
+            let mine = |n: &&Node| n.driver != "nvidia" && n.adapter() == (kind == "d3d11va");
             let device = match (kind.as_str(), device) {
                 (_, Some(d)) => Some(d),
-                ("vaapi" | "qsv", None) => {
+                ("vaapi" | "qsv" | "d3d11va", None) => {
                     // The first node where this way worked, else the first node.
-                    let worked = trials.and_then(|t| m.nodes.iter().find(|n| trial_for(t, &format!("{kind}:{}", n.path), codec).is_some_and(|x| x.ok)).map(|n| n.path.clone()));
-                    Some(worked.or_else(|| m.nodes.iter().find(|n| n.driver != "nvidia").map(|n| n.path.clone())).unwrap_or_else(|| "/dev/dri/renderD128".into()))
+                    let worked = trials.and_then(|t| m.nodes.iter().filter(mine).find(|n| trial_for(t, &format!("{kind}:{}", n.path), codec).is_some_and(|x| x.ok)).map(|n| n.path.clone()));
+                    let first = worked.or_else(|| m.nodes.iter().find(mine).map(|n| n.path.clone()));
+                    // (Direct3D 11 with no adapter known: Windows' default one.)
+                    if kind == "d3d11va" { first } else { Some(first.unwrap_or_else(|| "/dev/dri/renderD128".into())) }
                 }
                 _ => None,
             };
+            // (A number Windows does not have: ffmpeg would take another adapter and say nothing.)
+            if let (true, Some(d)) = (kind == "d3d11va", &device) {
+                if !m.all_adapters.is_empty() && !m.all_adapters.iter().any(|(n, _)| n == d) {
+                    return Resolved {
+                        spec: None,
+                        why_not: Some(format!("Direct3D 11: there is no display adapter number {d} on this computer; using the processor")),
+                        pending: false,
+                        camera_setting: true,
+                        nvidia_full: false,
+                    };
+                }
+            }
             let spec_of = |k: &str| match &device {
                 Some(d) => format!("{k}:{d}"),
                 None => k.to_string(),
@@ -1263,7 +1368,12 @@ fn test_notes(m: &Machine, prefer: Prefer, trials: &[Trial]) -> Vec<String> {
             cards.push(d);
         }
     }
-    let name = |d: &str| if d.is_empty() { "the NVIDIA card".to_string() } else { d.to_string() };
+    let name = |d: &str| {
+        if d.is_empty() {
+            return "the NVIDIA card".to_string();
+        }
+        m.nodes.iter().find(|n| n.path == d).map(|n| n.label()).unwrap_or_else(|| d.to_string())
+    };
     let failed = |d: &str, codec: &str| -> Option<&Trial> {
         let mine: Vec<&Trial> = trials.iter().filter(|t| t.device == d && t.codec == codec).collect();
         (!mine.is_empty() && mine.iter().all(|t| !t.ok)).then(|| mine[0])
@@ -1462,11 +1572,11 @@ mod tests {
     use super::*;
 
     fn node(p: &str, d: &str) -> Node {
-        Node { path: p.into(), driver: d.into(), gen12: d == "xe" }
+        Node { path: p.into(), driver: d.into(), gen12: d == "xe", ..Default::default() }
     }
 
     fn old_intel(p: &str) -> Node {
-        Node { path: p.into(), driver: "i915".into(), gen12: false }
+        Node { path: p.into(), driver: "i915".into(), gen12: false, ..Default::default() }
     }
 
     fn trial(kind: &'static str, dev: &str, codec: &'static str, ok: bool) -> Trial {
@@ -1485,7 +1595,7 @@ mod tests {
     }
 
     fn machine(nodes: Vec<Node>, nvidia: bool) -> Machine {
-        Machine { nodes, nvidia }
+        Machine { nodes, nvidia, all_adapters: Vec::new() }
     }
 
     fn none(_: &str) -> Option<String> {
@@ -1523,7 +1633,7 @@ mod tests {
     #[test]
     fn the_headroom_guard_moves_auto_on_and_back() {
         let h264 = Some(Codec::H264);
-        let m = machine(vec![node("/dev/dri/renderD129", "nvidia"), Node { path: "/dev/dri/renderD128".into(), driver: "i915".into(), gen12: true }], true);
+        let m = machine(vec![node("/dev/dri/renderD129", "nvidia"), Node { path: "/dev/dri/renderD128".into(), driver: "i915".into(), gen12: true, ..Default::default() }], true);
         let pass = all_pass(&m);
         let gpu = |free_mb| vram::Reading::Ok(vram::Gpu { free_mb, total_mb: 16311 });
         let run = |cam: &str, p: Prefer, min: u64, rd: vram::Reading| {
@@ -1630,7 +1740,7 @@ mod tests {
         let old = machine(vec![old_intel("/dev/dri/renderD128")], false);
         assert_eq!(candidates(Prefer::Auto, &old, h264), ["vaapi:/dev/dri/renderD128", "qsv:/dev/dri/renderD128"]);
         // Both (the Rocket Lake + RTX case): NVIDIA first for Auto and NVIDIA; last for Intel.
-        let both = machine(vec![node("/dev/dri/renderD129", "nvidia"), Node { path: "/dev/dri/renderD128".into(), driver: "i915".into(), gen12: true }], true);
+        let both = machine(vec![node("/dev/dri/renderD129", "nvidia"), Node { path: "/dev/dri/renderD128".into(), driver: "i915".into(), gen12: true, ..Default::default() }], true);
         let a = candidates(Prefer::Auto, &both, h264);
         assert_eq!(a, ["cuda", "qsv:/dev/dri/renderD128", "vaapi:/dev/dri/renderD128"]);
         assert_eq!(candidates(Prefer::Nvidia, &both, h264), a);
@@ -1654,7 +1764,7 @@ mod tests {
     #[test]
     fn auto_uses_the_first_way_that_passed() {
         let h264 = Some(Codec::H264);
-        let both = machine(vec![node("/dev/dri/renderD129", "nvidia"), Node { path: "/dev/dri/renderD128".into(), driver: "i915".into(), gen12: true }], true);
+        let both = machine(vec![node("/dev/dri/renderD129", "nvidia"), Node { path: "/dev/dri/renderD128".into(), driver: "i915".into(), gen12: true, ..Default::default() }], true);
         let pass = all_pass(&both);
         assert_eq!(auto(Prefer::Auto, &both, &pass, h264).spec.as_deref(), Some("cuda"));
         assert_eq!(auto(Prefer::Intel, &both, &pass, h264).spec.as_deref(), Some("qsv:/dev/dri/renderD128"));
@@ -1728,7 +1838,7 @@ mod tests {
 
     #[test]
     fn the_memory_is_per_way_so_a_failed_vaapi_does_not_block_quick_sync_or_nvdec() {
-        let intel = Node { path: "/dev/dri/renderD181".into(), driver: "i915".into(), gen12: true };
+        let intel = Node { path: "/dev/dri/renderD181".into(), driver: "i915".into(), gen12: true, ..Default::default() };
         let m = machine(vec![intel], true);
         let pass = all_pass(&m);
         let h = Some(Codec::H265);
@@ -1899,7 +2009,7 @@ mod tests {
     fn cameras_on_nvdec_stay_there_after_a_setting_change() {
         let _s = serial();
         let h264 = Some(Codec::H264);
-        let m = machine(vec![node("/dev/dri/renderD129", "nvidia"), Node { path: "/dev/dri/renderD128".into(), driver: "i915".into(), gen12: true }], true);
+        let m = machine(vec![node("/dev/dri/renderD129", "nvidia"), Node { path: "/dev/dri/renderD128".into(), driver: "i915".into(), gen12: true, ..Default::default() }], true);
         let pass = all_pass(&m);
         let min = DEFAULT_MIN_FREE_MB as u64;
         let gpu = |free_mb| vram::Reading::Ok(vram::Gpu { free_mb, total_mb: 16311 });
@@ -1978,7 +2088,7 @@ mod tests {
     fn a_camera_on_nvdec_near_the_limit_stays_there_when_it_reconnects() {
         let _s = serial();
         let h264 = Some(Codec::H264);
-        let m = machine(vec![node("/dev/dri/renderD129", "nvidia"), Node { path: "/dev/dri/renderD128".into(), driver: "i915".into(), gen12: true }], true);
+        let m = machine(vec![node("/dev/dri/renderD129", "nvidia"), Node { path: "/dev/dri/renderD128".into(), driver: "i915".into(), gen12: true, ..Default::default() }], true);
         let pass = all_pass(&m);
         let min = DEFAULT_MIN_FREE_MB as u64;
         let gpu = |free_mb| vram::Reading::Ok(vram::Gpu { free_mb, total_mb: 16311 });
@@ -2025,7 +2135,7 @@ mod tests {
     fn the_place_on_the_card_is_kept_through_a_reconnect_but_not_a_long_outage() {
         let _s = serial();
         let h264 = Some(Codec::H264);
-        let m = machine(vec![node("/dev/dri/renderD129", "nvidia"), Node { path: "/dev/dri/renderD128".into(), driver: "i915".into(), gen12: true }], true);
+        let m = machine(vec![node("/dev/dri/renderD129", "nvidia"), Node { path: "/dev/dri/renderD128".into(), driver: "i915".into(), gen12: true, ..Default::default() }], true);
         let pass = all_pass(&m);
         let min = DEFAULT_MIN_FREE_MB as u64;
         let gpu = |free_mb| vram::Reading::Ok(vram::Gpu { free_mb, total_mb: 16311 });
@@ -2115,7 +2225,7 @@ mod tests {
 
     #[test]
     fn cards_that_failed_every_way_are_noted() {
-        let intel = Node { path: "/dev/dri/renderD128".into(), driver: "i915".into(), gen12: true };
+        let intel = Node { path: "/dev/dri/renderD128".into(), driver: "i915".into(), gen12: true, ..Default::default() };
         let m = machine(vec![intel], true);
         // VAAPI failed but Quick Sync works: nothing to say about the node.
         let mut t = all_pass(&m);
@@ -2177,5 +2287,103 @@ mod tests {
         assert_eq!(s("rtsp://10.0.0.7:554/Streaming/Channels/102"), None, "already the sub stream");
         assert_eq!(s("rtsp://10.0.0.8/live"), None);
         assert_eq!(s("rtsp://10.0.0.6/cam/realmonitor?channel=1&subtype=1"), None);
+    }
+
+    fn adapter(i: &str, name: &str) -> Node {
+        Node { path: i.into(), driver: "d3d11".into(), name: name.into(), ..Default::default() }
+    }
+
+    /// Windows: Intel and AMD graphics decode with Direct3D 11 on their own
+    /// adapter, after NVIDIA (or before it with "Prefer Intel / AMD").
+    #[test]
+    fn windows_adapters_are_tried_with_direct3d_11() {
+        let h264 = Some(Codec::H264);
+        let amd = adapter("1", "AMD Radeon(TM) Vega 11 Graphics");
+        let m = machine(vec![amd.clone()], true);
+        assert_eq!(candidates(Prefer::Auto, &m, h264), ["cuda", "d3d11va:1"]);
+        assert_eq!(candidates(Prefer::Nvidia, &m, h264), ["cuda", "d3d11va:1"]);
+        assert_eq!(candidates(Prefer::Intel, &m, h264), ["d3d11va:1", "cuda"]);
+        assert!(candidates(Prefer::Off, &m, h264).is_empty());
+        // The ffmpeg pipeline (codec not known) can use it too.
+        assert_eq!(candidates(Prefer::Auto, &m, None), ["cuda", "d3d11va:1"]);
+        // No NVIDIA card: the adapter alone; Intel before AMD.
+        let both = machine(vec![adapter("2", "AMD Radeon RX 6600"), adapter("0", "Intel(R) UHD Graphics 770")], false);
+        let mut ranked = both.nodes.clone();
+        ranked.sort_by(|a, b| a.rank().cmp(&b.rank()));
+        assert_eq!(ranked[0].path, "0");
+        assert_eq!(candidates(Prefer::Auto, &both, h264), ["d3d11va:0", "d3d11va:2"]);
+        // The start-up test tries each adapter with Direct3D 11 only.
+        assert_eq!(trial_ways(&m), [("cuda", String::new()), ("d3d11va", "1".into())]);
+        // Auto uses the adapter when NVDEC failed and it passed.
+        let mut t = all_pass(&m);
+        t.iter_mut().filter(|x| x.kind == "cuda").for_each(|x| x.ok = false);
+        let r = resolve_with(Choice::Auto, h264, &m, Prefer::Auto, || Some(&t[..]), true, none, || None);
+        assert_eq!(r.spec.as_deref(), Some("d3d11va:1"));
+        // A failed adapter is never used.
+        t.iter_mut().for_each(|x| x.ok = false);
+        let r = resolve_with(Choice::Auto, h264, &m, Prefer::Auto, || Some(&t[..]), true, none, || None);
+        assert_eq!(r.spec, None);
+        assert!(r.why_not.unwrap().contains("using the processor"));
+    }
+
+    /// Named per camera: "d3d11va" finds the adapter that passed; VAAPI and
+    /// Quick Sync never take an adapter's number for a render node.
+    #[test]
+    fn a_named_direct3d_11_uses_an_adapter_and_vaapi_a_render_node() {
+        let h264 = Some(Codec::H264);
+        let m = machine(vec![adapter("0", "Intel(R) UHD Graphics 630"), adapter("1", "AMD Radeon RX 580")], false);
+        let mut t = all_pass(&m);
+        t.iter_mut().filter(|x| x.device == "0").for_each(|x| x.ok = false);
+        let named = |kind: &str| resolve_with(Choice::Named { kind: kind.into(), device: None }, h264, &m, Prefer::Auto, || Some(&t[..]), true, none, || None);
+        assert_eq!(named("d3d11va").spec.as_deref(), Some("d3d11va:1"), "the adapter that passed");
+        let r = resolve_with(Choice::Named { kind: "d3d11va".into(), device: Some("0".into()) }, h264, &m, Prefer::Auto, || Some(&t[..]), true, none, || None);
+        assert_eq!(r.spec, None, "the adapter named failed the test");
+        assert!(named("vaapi").spec.unwrap().starts_with("vaapi:/dev/dri/"), "not an adapter's number");
+        // No adapter known: Windows' default one.
+        let bare = machine(vec![], false);
+        let r = resolve_with(Choice::Named { kind: "d3d11va".into(), device: None }, h264, &bare, Prefer::Auto, || None, true, none, || None);
+        assert_eq!(r.spec.as_deref(), Some("d3d11va"));
+    }
+
+    /// A Direct3D 11 number Windows does not have is refused with a reason
+    /// (ffmpeg took another adapter for it and the status named the wrong
+    /// one); an NVIDIA adapter can be named; with no list known, nothing is
+    /// refused.
+    #[test]
+    fn an_adapter_number_windows_does_not_have_is_refused() {
+        let h264 = Some(Codec::H264);
+        let mut m = machine(vec![], true);
+        m.all_adapters = vec![("0".into(), "NVIDIA GeForce RTX 5060 Ti".into()), ("1".into(), "NVIDIA GeForce RTX 5060 Ti".into())];
+        let named = |m: &Machine, d: &str| resolve_with(Choice::Named { kind: "d3d11va".into(), device: Some(d.into()) }, h264, m, Prefer::Auto, || None, true, none, || None);
+        let r = named(&m, "9");
+        assert_eq!(r.spec, None);
+        assert!(r.why_not.as_deref().unwrap().contains("no display adapter number 9"), "{r:?}");
+        assert_eq!(named(&m, "0").spec.as_deref(), Some("d3d11va:0"), "an NVIDIA adapter may be named");
+        m.all_adapters.clear();
+        assert_eq!(named(&m, "9").spec.as_deref(), Some("d3d11va:9"), "no list: not refused");
+    }
+
+    #[test]
+    fn adapters_of_one_name_are_told_apart() {
+        let v = numbered(vec![(0, "NVIDIA GeForce RTX 5060 Ti".into()), (1, "NVIDIA GeForce RTX 5060 Ti".into()), (2, "AMD Radeon RX 580".into())]);
+        assert_eq!(v[0].1, "NVIDIA GeForce RTX 5060 Ti (adapter 0)");
+        assert_eq!(v[1].1, "NVIDIA GeForce RTX 5060 Ti (adapter 1)");
+        assert_eq!(v[2].1, "AMD Radeon RX 580");
+    }
+
+    #[test]
+    fn direct3d_11_settings_and_ffmpeg_arguments() {
+        assert_eq!(choice(Some("d3d11va:1")), Choice::Named { kind: "d3d11va".into(), device: Some("1".into()) });
+        assert_eq!(choice(Some("d3d11va")), Choice::Named { kind: "d3d11va".into(), device: None });
+        assert_eq!(choice(Some("d3d11va:/dev/dri/renderD128")), Choice::Named { kind: "d3d11va".into(), device: None });
+        assert_eq!(check(Some("d3d11va:1")), None);
+        assert!(check(Some("d3d11va:abc")).unwrap().contains("display adapter"));
+        assert!(check(Some("vaapi:1")).is_some(), "an adapter's number is no render node");
+        let a = crate::ingest::decode::hw_input_args("d3d11va:1", Some(Codec::H264)).unwrap();
+        assert_eq!(a, ["-hwaccel", "d3d11va", "-hwaccel_device", "1", "-hwaccel_output_format", "d3d11"]);
+        let a = crate::ingest::decode::hw_input_args("d3d11va", Some(Codec::H265)).unwrap();
+        assert_eq!(a, ["-hwaccel", "d3d11va", "-hwaccel_output_format", "d3d11"]);
+        assert_eq!(describe("d3d11va:7"), "Direct3D 11 on adapter 7", "an adapter not in the list");
+        assert_eq!(adapter("1", "AMD Radeon RX 580").label(), "AMD Radeon RX 580");
     }
 }

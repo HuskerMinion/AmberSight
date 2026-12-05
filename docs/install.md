@@ -501,7 +501,7 @@ applies within seconds, without a restart:
 
 | Choice | What it does |
 |---|---|
-| Auto (recommended) | An NVIDIA card first (NVDEC), then Intel Quick Sync, then VAAPI on Intel or AMD; the processor when none works |
+| Auto (recommended) | An NVIDIA card first (NVDEC), then Intel Quick Sync, then VAAPI on Intel or AMD (on Windows: Direct3D 11 on Intel or AMD graphics); the processor when none works |
 | Prefer NVIDIA | NVIDIA first (today the same order as Auto) |
 | Prefer Intel / AMD | The built-in or Intel/AMD graphics first, the NVIDIA card last (for example when the NVIDIA card is busy with the AI) |
 | Off | The processor |
@@ -534,7 +534,8 @@ processor then decoded the same stream fine is left alone by every camera for an
 ways (another card, or Quick Sync instead of VAAPI) stay in use.
 
 A camera's own **Hardware decoding** (camera settings, More settings) overrides the server
-setting: Off, NVIDIA (NVDEC), VAAPI or Quick Sync, and which card when there are several.
+setting: Off, NVIDIA (NVDEC), VAAPI or Quick Sync (on Windows, Direct3D 11), and which card when
+there are several.
 
 What each way needs:
 
@@ -558,8 +559,15 @@ What each way needs:
   minutes with *Failed to sync surface* and moves them to another way or the processor. Seen on a
   Rocket Lake (UHD 750) with Amcrest IP8M-2496E-V2 cameras: VAAPI failed on them every time,
   Quick Sync decoded them without errors. The Docker image includes it.
-- Windows: Auto uses an NVIDIA card when it passed the test, and otherwise the processor. macOS:
-  the processor.
+- **Direct3D 11 (Windows):** Intel and AMD graphics (built into the processor or a separate card)
+  decode with Direct3D 11, through the graphics driver Windows already has; nothing else to
+  install. Each display adapter but an NVIDIA one gets the start-up test (an NVIDIA card uses
+  NVDEC instead), and the **Start-up test** list names it, for example *AMD Radeon(TM) Vega 11
+  Graphics: Direct3D 11: decodes H.264 and H.265*. Auto uses it after an NVIDIA card, or first
+  with **Prefer Intel / AMD**; with several adapters, a camera's own setting can name one. In a
+  hand-written config.toml: `hwaccel = "d3d11va"` (the first adapter that passed) or
+  `hwaccel = "d3d11va:1"` (adapter number 1, in the order Windows lists them).
+- Windows with an NVIDIA card: NVDEC, as above. macOS: the processor.
 
 Auto also looks after the NVIDIA card's video memory. Each NVDEC decoder takes about 150 to
 300 MB (16 cameras took 2.9 GB), which can starve the AI or another program on the same card

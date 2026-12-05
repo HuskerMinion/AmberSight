@@ -2183,6 +2183,15 @@ pub(super) fn process_frame(
         if event_start.is_none() && opens_event(*frames_over, motion_cfg.min_frames, ending) {
             *event_start = Some(now);
             handle.state.write().unwrap().motion = true;
+        } else if event_start.is_some() && !handle.state.read().unwrap().motion {
+            // An event still open whose flag was cleared meanwhile (a
+            // reconnect clears it, and the event goes on): the motion goes
+            // on, so the flag is set again and a motion-only recording
+            // starts again. Set only when an event opened, it stayed off:
+            // with motion that never pauses for break_time the event rolls
+            // on (every MAX_EVENT_SECONDS) without opening again, and its
+            // events had no recording at all.
+            handle.state.write().unwrap().motion = true;
         }
         // Cap rolling events so continuous motion still produces clips.
         if let Some(start) = *event_start {
@@ -3765,5 +3774,75 @@ mod refused_password_tests {
         ] {
             assert!(!ffmpeg_refused_password(t), "{t}");
         }
+    }
+}
+
+#[cfg(test)]
+mod motion_flag_tests {
+    use super::*;
+
+    /// A white square on gray, at `x` (a moving object, not a change of light).
+    fn jpeg(x: u32) -> Vec<u8> {
+        let mut img = image::RgbImage::from_pixel(320, 180, image::Rgb([90, 90, 90]));
+        for yy in 60..120 {
+            for xx in x..x + 60 {
+                img.put_pixel(xx, yy, image::Rgb([250, 250, 250]));
+            }
+        }
+        let mut out = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 90).encode_image(&img).unwrap();
+        out
+    }
+
+    /// A reconnect clears the camera's motion flag, but the event it was in
+    /// stays open: the next frame with motion sets the flag again (a
+    /// motion-only camera records only while it is set). It was set only
+    /// when an event opened, so with motion that never paused the camera
+    /// went on making events with no recording.
+    #[test]
+    fn an_open_event_sets_the_motion_flag_again_after_a_reconnect_cleared_it() {
+        let cfg: Config = toml::from_str(
+            r#"
+[motion]
+algorithm = "frame-diff"
+min_frames = 1
+sensitivity = 0.02
+[[cameras]]
+name = "Lot"
+url = "rtsp://127.0.0.1:9/x"
+motion = true
+record_motion_only = true
+"#,
+        )
+        .unwrap();
+        let engine = Engine::for_test(cfg.clone());
+        engine.shield.store(true, Ordering::Relaxed); // armed
+        let cam = cfg.cameras[0].clone();
+        let handle = super::super::make_handle(0, cam.clone());
+        let dir = std::env::temp_dir().join(format!("as-motion-flag-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut det = MotionDetector::new();
+        let (mut over, mut start, mut score, mut best, mut pending) = (0u32, None, 0.0, Vec::new(), Vec::new());
+        let mut ai = super::super::ai_check::AiState::default();
+        let mut n = 0u32;
+        macro_rules! feed {
+            ($frames:expr) => {
+                for _ in 0..$frames {
+                    n += 1;
+                    let x = if n % 2 == 0 { 20 } else { 220 };
+                    process_frame(&handle, &engine, &cam, &mut det, jpeg(x), 5, &mut over, &mut start, &mut score, &mut best, &mut pending, &mut ai, "lot", &dir, &dir, &dir, false);
+                }
+            };
+        }
+        feed!(4);
+        assert!(start.is_some(), "motion opened an event");
+        assert!(handle.state.read().unwrap().motion, "and set the flag");
+        let opened = start;
+        // The stream drops and comes back: the flag is cleared (native.rs, worker.rs reconnects).
+        handle.state.write().unwrap().motion = false;
+        feed!(2);
+        assert_eq!(start, opened, "the same event goes on");
+        assert!(handle.state.read().unwrap().motion, "the flag is set again, so the recording starts again");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

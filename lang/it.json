@@ -16094,6 +16094,10 @@
 "Automatico prova prima una scheda NVIDIA, poi Intel Quick Sync (VAAPI sui chip Intel più vecchi), poi VAAPI su Intel o AMD, e usa il processore se nessuna funziona. Una telecamera con una propria impostazione di decodifica hardware la mantiene. Una modifica si applica in pochi secondi, senza riavvio.",
 "69be9135"
 ],
+"settings.hw_hint_windows": [
+"Su Windows, le schede grafiche Intel e AMD decodificano con Direct3D 11.",
+"362e3c77"
+],
 "settings.hw_keep_free": [
 "Lascia libera la scheda NVIDIA",
 "6080542b"

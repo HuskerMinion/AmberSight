@@ -16094,6 +16094,10 @@
 "O Auto tenta primeiro uma placa NVIDIA, depois o Intel Quick Sync (VAAPI em chips Intel mais antigos), depois o VAAPI na Intel ou AMD, e usa o processador quando nenhum funciona. Uma câmera com a própria configuração de Decodificação por hardware a mantém. Uma alteração vale em segundos, sem reiniciar.",
 "69be9135"
 ],
+"settings.hw_hint_windows": [
+"No Windows, os gráficos Intel e AMD decodificam com Direct3D 11.",
+"362e3c77"
+],
 "settings.hw_keep_free": [
 "Manter livre na placa NVIDIA",
 "6080542b"

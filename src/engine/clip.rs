@@ -25,7 +25,18 @@ impl Engine {
             (m.pre_roll as i64, m.post_roll as i64)
         };
         let (from_ms, to_ms) = ((ev.start - pre) * 1000, (ev.end + post) * 1000);
+        // A slow clip says where its time went (the index or the files).
+        let t0 = std::time::Instant::now();
+        let mut db_ms = 0u128;
+        let mut files = 0usize;
+        let slow_note = |files: usize, db_ms: u128| {
+            let total = t0.elapsed().as_millis();
+            if total > 1000 {
+                info!("clip {}: {files} recordings took {total} ms to put together (the index {db_ms} ms, reading the recordings {} ms)", ev.id, total.saturating_sub(db_ms));
+            }
+        };
         let segs = super::playback::sources_q(&self.db, &slug(&ev.camera), from_ms, to_ms, small, |r| self.segment_path(r))?;
+        db_ms += t0.elapsed().as_millis();
         // One stream for the whole clip: a clip ends where the stream changes,
         // and an event clip (played, exported, saved for a protected event)
         // is one file. The main stream when it recorded the event (the sub
@@ -34,15 +45,22 @@ impl Engine {
         // the event with no clip at all.
         let first: Vec<_> = segs.into_iter().filter(|s| s.sub == small).collect();
         if !first.is_empty() {
+            files = first.len();
             if let Some(c) = crate::ingest::splice::VirtualClip::plan(&first, from_ms, to_ms)? {
+                slow_note(files, db_ms);
                 return Ok(Some(c));
             }
         }
         // The other stream's files were left out wherever the preferred
         // stream has files (usable or not): ask for its own full list.
+        let t1 = std::time::Instant::now();
         let other = super::playback::sources_q(&self.db, &slug(&ev.camera), from_ms, to_ms, !small, |r| self.segment_path(r))?;
+        db_ms += t1.elapsed().as_millis();
         let second: Vec<_> = other.into_iter().filter(|s| s.sub != small).collect();
-        crate::ingest::splice::VirtualClip::plan(&second, from_ms, to_ms)
+        files += second.len();
+        let c = crate::ingest::splice::VirtualClip::plan(&second, from_ms, to_ms)?;
+        slow_note(files, db_ms);
+        Ok(c)
     }
 
     /// Write the event's clip to `clips/<id>.mp4` (if not there already) so

@@ -278,6 +278,12 @@ impl Target {
     }
 }
 
+/// Whether the camera's settings alone say it is a channel of a hub or
+/// recorder (a channel set, or Preview_02 and up), controls on or off.
+pub fn hub_channel_by_settings(cfg: &CameraConfig) -> bool {
+    cfg.reolink_channel.is_some() || channel_in_path(&cfg.url).is_some_and(|n| n > 0)
+}
+
 /// A channel of a hub or recorder as far as is known without asking: a
 /// channel set or in the stream address, or Preview_01 of a device the
 /// controls found to have several channels.

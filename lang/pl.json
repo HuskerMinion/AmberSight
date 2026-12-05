@@ -16094,6 +16094,10 @@
 "Tryb Auto najpierw wybiera kartę NVIDIA, potem Intel Quick Sync (VAAPI na starszych procesorach Intela), a na końcu VAAPI na procesorach Intela lub AMD; jeśli nic nie działa, używa procesora. Kamera z własnym ustawieniem sprzętowego dekodowania zachowuje to ustawienie. Zmiana wchodzi w życie po kilku sekundach, bez restartu.",
 "69be9135"
 ],
+"settings.hw_hint_windows": [
+"W systemie Windows grafika Intel i AMD dekoduje za pomocą Direct3D 11.",
+"362e3c77"
+],
 "settings.hw_keep_free": [
 "Zachowaj wolne miejsce na karcie NVIDIA",
 "6080542b"

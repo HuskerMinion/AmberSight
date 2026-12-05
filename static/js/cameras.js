@@ -131,18 +131,20 @@ function wireOnvif(d, c, ctx) {
 }
 
 // ---------- hardware decoding and the sub stream ----------
-// hwaccel: null / "auto", "off", "cuda", "vaapi[:/dev/dri/renderD129]", "qsv[:...]"; anything
-// else written by hand is kept and shown as it is.
+// hwaccel: null / "auto", "off", "cuda", "vaapi[:/dev/dri/renderD129]", "qsv[:...]",
+// "d3d11va[:<adapter number>]" (Windows); anything else written by hand is kept and shown as it is.
 function hwParse(v) {
   const s = String(v == null ? '' : v).trim();
   const low = s.toLowerCase();
   if (!s || low === 'auto') return { kind: 'auto', node: '' };
   if (['off', 'none', 'software', 'cpu'].includes(low)) return { kind: 'off', node: '' };
-  const m = /^(vaapi|qsv)(?::(.*))?$/i.exec(s);
+  const m = /^(vaapi|qsv|d3d11va)(?::(.*))?$/i.exec(s);
   if (m) return { kind: m[1].toLowerCase(), node: (m[2] || '').trim() };
   if (low === 'cuda') return { kind: 'cuda', node: '' };
   return { kind: s, node: '', other: true };
 }
+// Whether a saved card suits a way: an adapter's number for Direct3D 11, a render node for VAAPI and Quick Sync.
+const hwFits = (node, kind) => kind === 'd3d11va' ? /^\d{1,2}$/.test(node) : /^\/dev\/dri\/renderD\d{1,4}$/.test(node);
 // What the form says, as the setting (null = Auto). A field that is not there keeps what is set.
 function hwValue(d, c) {
   const k = d.querySelector('[data-k="hw_kind"]');
@@ -152,9 +154,11 @@ function hwValue(d, c) {
   // (or when it failed, or there is one card) the saved card is kept.
   const nodeEl = d.querySelector('[data-k="hw_node"]');
   const shown = nodeEl && !nodeEl.closest('[hidden]') && nodeEl.dataset.loaded === '1' && nodeEl.value !== MIXED;
-  const node = shown ? nodeEl.value : (c ? hwParse(c.hwaccel).node : '');
+  const saved = c ? hwParse(c.hwaccel).node : '';
+  // (A saved card of the other kind is dropped: "vaapi:1" or "d3d11va:/dev/dri/..." is refused.)
+  const node = shown ? nodeEl.value : (saved && hwFits(saved, k.value) ? saved : '');
   if (k.value === 'auto') return null;
-  if (k.value === 'vaapi' || k.value === 'qsv') return node ? k.value + ':' + node : k.value;
+  if (k.value === 'vaapi' || k.value === 'qsv' || k.value === 'd3d11va') return node ? k.value + ':' + node : k.value;
   return k.value;
 }
 // "Decoding now: on the graphics card (VAAPI on /dev/dri/renderD129), sub stream 640x360 H.264".
@@ -168,6 +172,8 @@ function decodeNow(c) {
 function hwHtml(c, multi) {
   const h = hwParse(c.hwaccel);
   const opts = [['auto', t('cameras.hw_auto', 'Auto (server setting)')], ['off', t('cameras.hw_off', 'Off (processor)')], ['cuda', 'NVIDIA (NVDEC)'], ['vaapi', 'VAAPI'], ['qsv', 'Quick Sync (QSV)']];
+  // (Direct3D 11: Windows only; offered here when set, else once the server lists its display adapters.)
+  if (h.kind === 'd3d11va') opts.push(['d3d11va', 'Direct3D 11']);
   if (h.other) opts.push([h.kind, h.kind]);
   const nodeOpts = '<option value="">' + t('cameras.first_that_works', 'first one that works') + '</option>' + (h.node ? '<option value="' + esc(h.node) + '" selected>' + esc(h.node) + '</option>' : '');
   return '<div data-hwbox>' + field(t('cameras.hardware_decoding', 'Hardware decoding'), sel('hw_kind', opts, h.kind),
@@ -180,22 +186,28 @@ function wireHw(d, c) {
   if (!box) return;
   const kind = box.querySelector('[data-k="hw_kind"]'), wrapN = box.querySelector('[data-hwnode]'), nodeSel = box.querySelector('[data-k="hw_node"]');
   let nodes = [];
-  const show = () => { wrapN.hidden = !(nodes.length > 1 && (kind.value === 'vaapi' || kind.value === 'qsv')); };
+  // The cards a way runs on: Windows display adapters for Direct3D 11, render nodes for VAAPI and Quick Sync.
+  const mine = () => nodes.filter(n => (n.driver === 'd3d11') === (kind.value === 'd3d11va'));
+  const show = () => { wrapN.hidden = !(mine().length > 1 && /^(vaapi|qsv|d3d11va)$/.test(kind.value)); };
   kind.addEventListener('change', () => { fillNodes(); show(); });
   const fillNodes = () => {
     if (!nodes.length) return;
     nodeSel.dataset.loaded = '1';
     const keep = nodeSel.value;
-    const k = kind.value === 'qsv' ? 'qsv' : 'vaapi';
-    nodeSel.innerHTML = '<option value="">' + t('cameras.first_that_works', 'first one that works') + '</option>' + nodes.map(n => {
+    const k = kind.value === 'qsv' ? 'qsv' : kind.value === 'd3d11va' ? 'd3d11va' : 'vaapi';
+    nodeSel.innerHTML = '<option value="">' + t('cameras.first_that_works', 'first one that works') + '</option>' + mine().map(n => {
       const ts = (n.tests || []).filter(t => t.kind === k);
       const ok = ts.filter(t => t.ok).map(t => t.codec === 'hevc' ? 'H.265' : 'H.264');
       const how = !n.tests ? '' : !ts.length ? ' ' + t('cameras.not_tested', '(not tested)') : ok.length ? ' ' + (ok.length > 1 ? t('cameras.decodes_two', '(decodes {a} and {b})', { a: ok[0], b: ok[1] }) : t('cameras.decodes_one', '(decodes {a})', { a: ok[0] })) : ' ' + t('cameras.failed_test', '(failed the test)');
-      return '<option value="' + esc(n.path) + '"' + (n.path === keep ? ' selected' : '') + '>' + esc(n.path + (n.driver ? ' ' + n.driver : '') + how) + '</option>';
+      return '<option value="' + esc(n.path) + '"' + (n.path === keep ? ' selected' : '') + '>' + esc((n.name || n.path + (n.driver ? ' ' + n.driver : '')) + how) + '</option>';
     }).join('');
-    if (keep && !nodes.some(n => n.path === keep)) nodeSel.insertAdjacentHTML('beforeend', '<option value="' + esc(keep) + '" selected>' + esc(keep) + '</option>');
+    if (keep && hwFits(keep, kind.value) && !nodes.some(n => n.path === keep)) nodeSel.insertAdjacentHTML('beforeend', '<option value="' + esc(keep) + '" selected>' + esc(keep) + '</option>');
   };
-  api('/api/hwdecode').then(r => { nodes = r.nodes || []; fillNodes(); show(); }).catch(() => {});
+  api('/api/hwdecode').then(r => {
+    nodes = r.nodes || [];
+    if (nodes.some(n => n.driver === 'd3d11') && !kind.querySelector('option[value="d3d11va"]')) kind.insertAdjacentHTML('beforeend', '<option value="d3d11va">Direct3D 11</option>');
+    fillNodes(); show();
+  }).catch(() => {});
   show();
 }
 // No sub stream, and motion decodes a large main stream on the processor.
@@ -1979,7 +1991,8 @@ function renderMulti(cams) {
       stEl.className = 'cs-state'; stEl.textContent = t('cameras.saving_n_of', 'Saving {i} of {n}...', { i: done + 1, n });
       // A card chosen for this camera stays when the way (VAAPI, QSV) is set for all of them.
       const own = hwParse(c.hwaccel).node;
-      const body = own && /^(vaapi|qsv)$/.test(patch.hwaccel || '') ? Object.assign({}, patch, { hwaccel: patch.hwaccel + ':' + own }) : patch;
+      // (A card is kept only for the same kind of way: a render node for VAAPI and Quick Sync, an adapter for Direct3D 11.)
+      const body = own && /^(vaapi|qsv|d3d11va)$/.test(patch.hwaccel || '') && hwFits(own, patch.hwaccel) ? Object.assign({}, patch, { hwaccel: patch.hwaccel + ':' + own }) : patch;
       try { await api('/api/cameras/' + c.id, { method: 'PUT', json: Object.assign({}, body, proof), onProof: (p) => { proof = batchProof(p); } }); }
       catch (e) { fails.push([c.name, errText(e)]); }
       done++;

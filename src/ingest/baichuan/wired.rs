@@ -274,6 +274,10 @@ pub struct Status {
     pub unmatched: u64,
     /// Times damaged media held a stream's picture until the next keyframe.
     pub damaged: u64,
+    /// Each channel's camera clock (from its live stream's first info
+    /// header, in whole seconds) less UTC, its time zone included: (channel,
+    /// offset s, when read). Per channel: a hub's cameras each have their own.
+    pub camera_clocks: Vec<(u8, i64, Instant)>,
 }
 
 struct Shared {
@@ -797,6 +801,8 @@ struct Sub {
     params: Arc<Mutex<Option<VideoParams>>>,
     audio_cfg: Arc<Mutex<Option<Vec<u8>>>>,
     pipe: Pipe,
+    /// The camera's clock was read from this stream's info header.
+    clock_read: bool,
 }
 
 /// The per-stream media path: BcMedia -> AVCC frames with 90 kHz times and
@@ -805,7 +811,8 @@ struct Pipe {
     demux: Demux,
     bridge: AvccBridge,
     last_ticks: i64,
-    last_micros: Option<u32>,
+    /// The previous frame's counter and when it arrived.
+    last_micros: Option<(u32, Instant)>,
     /// Pass no picture until a keyframe (at the start, and after damage).
     need_key: bool,
     /// Times a hold was started by damage.
@@ -883,18 +890,18 @@ impl Pipe {
                 // next frame): never shown, even a keyframe. Its time still
                 // counts below, so the next frames keep their place.
                 self.hold();
-                let ticks = next_ticks(self.last_ticks, self.last_micros, frame.micros);
+                let (ticks, _) = next_ticks(self.last_ticks, self.last_micros, frame.micros, now);
                 self.last_ticks = ticks;
-                self.last_micros = Some(frame.micros);
+                self.last_micros = Some((frame.micros, now));
                 continue;
             }
             if self.demux.h265 != self.bridge.is_h265() {
                 self.bridge = AvccBridge::new(self.demux.h265, self.demux.width, self.demux.height);
             }
             self.bridge.set_dimensions(self.demux.width, self.demux.height);
-            let ticks = next_ticks(self.last_ticks, self.last_micros, frame.micros);
+            let (ticks, _) = next_ticks(self.last_ticks, self.last_micros, frame.micros, now);
             self.last_ticks = ticks;
-            self.last_micros = Some(frame.micros);
+            self.last_micros = Some((frame.micros, now));
             let Some(bf) = self.bridge.push_frame(&frame.annexb) else { continue };
             if bf.new_params {
                 *params.lock().unwrap() = self.bridge.video_params();
@@ -1296,6 +1303,7 @@ fn open_sub(
         params,
         audio_cfg,
         pipe: Pipe::new(known, Instant::now()),
+        clock_read: false,
     });
     Ok(())
 }
@@ -1351,6 +1359,16 @@ fn dispatch(s: &mut Session, m: &bc::Msg, subs: &mut Vec<Sub>, shared: &Shared, 
             let items = sub.pipe.push(&pay, &sub.params, &sub.audio_cfg, now);
             if sub.pipe.holds != holds {
                 shared.status.lock().unwrap().damaged += 1;
+            }
+            // The camera's clock, once per stream (its first info header).
+            if !sub.clock_read {
+                if let Some(cam) = sub.pipe.demux.clip_start {
+                    let off = super::client::clock_offset_s(cam, chrono::Utc::now().naive_utc());
+                    let mut st = shared.status.lock().unwrap();
+                    st.camera_clocks.retain(|(ch, _, _)| *ch != sub.channel);
+                    st.camera_clocks.push((sub.channel, off, now));
+                    sub.clock_read = true;
+                }
             }
             if sub.reply.is_some() && sub.pipe.released {
                 // The stream works: hand it over (its first items follow).
@@ -1418,6 +1436,7 @@ mod tests {
             params: Default::default(),
             audio_cfg: Default::default(),
             pipe: Pipe::new(None, Instant::now()),
+            clock_read: false,
         }
     }
 
