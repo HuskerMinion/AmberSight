@@ -853,6 +853,8 @@ function mountPlayer(frame, cam) {
   pills.className = 'tlpills';
   pills.innerHTML = '<div class="ptop"><div class="pill ptl"><span class="nm"></span></div></div><div class="pbot"><div class="pill pbr"></div></div>';
   pills.querySelector('.nm').textContent = Live.camLabel(cam);
+  // (No clock pill when the camera's own text already shows the time.)
+  pills.querySelector('.pbr').hidden = Live.textShowsTime(cam);
   frame.appendChild(pills);
   // The camera's text on the picture, with the time of the recording shown.
   const ot = Live.addOverlayText(frame, cam, { big: S.solo !== null, at: () => S.playhead, live: () => S.live });

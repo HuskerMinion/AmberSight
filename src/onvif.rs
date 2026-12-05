@@ -580,6 +580,23 @@ fn try_parse_response(buf: &[u8], eof: bool) -> Option<HttpResponse> {
     Some(HttpResponse { status, www_authenticate: www, body: String::from_utf8_lossy(&body).into_owned() })
 }
 
+/// The device could not be reached at all (no TCP connection: off, unplugged,
+/// or the wrong address), as opposed to an answer AmberSight did not like.
+fn unreachable(e: &anyhow::Error) -> bool {
+    e.root_cause().downcast_ref::<std::io::Error>().is_some() && e.chain().any(|c| c.to_string().starts_with("connect "))
+}
+
+/// The device answered (a refused sign-in, a SOAP fault, another HTTP error:
+/// the three ways [`Client::call`] turns down a reply; or a reply that could
+/// not be used), as opposed to the
+/// network failing the call (no connection, a reset, a timeout, no answer).
+fn device_answered(e: &anyhow::Error) -> bool {
+    e.chain().any(|c| {
+        let t = c.to_string();
+        t.starts_with("HTTP ") || t.starts_with("SOAP fault") || t.contains(" (HTTP ") || t == "invalid XML" || t.starts_with("no subscription address")
+    })
+}
+
 /// POST `body` to `url` and read the reply, giving up after `timeout` or when
 /// `stop` is set.
 fn http_post(
@@ -753,11 +770,14 @@ pub(crate) struct Client<'a> {
     pub(crate) clock_offset: chrono::Duration,
     digest: Option<DigestChallenge>,
     nc: u32,
+    /// Its warnings go to the debug log (the events loop's repeat tries
+    /// while a camera stays unreachable: see [`run_loop`]).
+    quiet: bool,
 }
 
 impl<'a> Client<'a> {
     pub(crate) fn new(creds: &'a Credentials, stop: &'a AtomicBool) -> Self {
-        Client { creds, stop, clock_offset: chrono::Duration::zero(), digest: None, nc: 0 }
+        Client { creds, stop, clock_offset: chrono::Duration::zero(), digest: None, nc: 0, quiet: false }
     }
 
     fn device_url(&self) -> String {
@@ -853,8 +873,12 @@ impl<'a> Client<'a> {
                     self.clock_offset = dev - Utc::now();
                     debug!(offset_secs = self.clock_offset.num_seconds(), "device clock offset");
                 }
+                None if self.quiet => debug!("could not parse device time; assuming clocks agree"),
                 None => warn!("could not parse device time; assuming clocks agree"),
             },
+            // Not reachable at all: the call after it fails and says so (a
+            // check repeated while a camera is off would warn every time).
+            Err(e) if self.quiet || unreachable(&e) => debug!("GetSystemDateAndTime failed ({e:#}); assuming clocks agree"),
             Err(e) => warn!("GetSystemDateAndTime failed ({e:#}); assuming clocks agree"),
         }
     }
@@ -873,7 +897,11 @@ impl<'a> Client<'a> {
             }
         }
         let fallback = format!("http://{}:{}/onvif/event_service", self.creds.host, self.creds.port);
-        warn!("events service not advertised; trying {fallback}");
+        if self.quiet {
+            debug!("events service not advertised; trying {fallback}");
+        } else {
+            warn!("events service not advertised; trying {fallback}");
+        }
         fallback
     }
 
@@ -917,6 +945,7 @@ impl<'a> Client<'a> {
             clock_offset: self.clock_offset,
             digest: self.digest.clone(),
             nc: self.nc,
+            quiet: self.quiet,
         };
         if let Err(e) = c.call(sub, ACT_UNSUB, body_unsubscribe(), true, Duration::from_secs(25)) {
             debug!("Unsubscribe failed: {e:#}");
@@ -935,11 +964,70 @@ fn sleep_unless_stopped(d: Duration, stop: &AtomicBool) {
     }
 }
 
+/// After a warning about a camera's events, its repeat failures go to the
+/// debug log for this long: a camera that stays unreachable, or keeps
+/// dropping, would otherwise log up to three warnings a try (every 30 s at
+/// most) for as long as it is off.
+const QUIET_AFTER_WARNING: Duration = Duration::from_secs(600);
+
+/// Events that kept arriving this long count as the camera working again: a
+/// failure after that warns even inside [`QUIET_AFTER_WARNING`]. (A camera
+/// that drops every few minutes stays quiet.)
+const STEADY: Duration = QUIET_AFTER_WARNING;
+
+/// When the events loop last warned about each kind of failure.
+#[derive(Default)]
+struct WarnState {
+    network: Option<Instant>,
+    answered: Option<Instant>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum FailKind {
+    /// The network failed it (no connection, or one that broke or went quiet).
+    Network,
+    /// The camera answered, but not as hoped (sign-in, a fault, a bad reply).
+    Answered,
+}
+
+fn within(t: Option<Instant>, now: Instant) -> bool {
+    t.is_some_and(|t| now.saturating_duration_since(t) < QUIET_AFTER_WARNING)
+}
+
+impl WarnState {
+    /// The next try's own messages (clock, events address) are quiet.
+    fn quiet(&self, now: Instant) -> bool {
+        within(self.network, now) || within(self.answered, now)
+    }
+
+    /// Whether a failure now is logged quietly; a loud one starts a quiet
+    /// spell for its kind. Each kind warns at most once in
+    /// [`QUIET_AFTER_WARNING`] (failures that alternate between the kinds
+    /// included); after the events worked steadily, the next failure warns.
+    fn failure_is_quiet(&mut self, now: Instant, kind: FailKind, steady: bool) -> bool {
+        if steady {
+            *self = WarnState::default();
+        }
+        let last = match kind {
+            FailKind::Network => &mut self.network,
+            FailKind::Answered => &mut self.answered,
+        };
+        if within(*last, now) {
+            return true;
+        }
+        *last = Some(now);
+        false
+    }
+}
+
 fn run_loop(creds: &Credentials, on_event: &dyn Fn(OnvifEvent), stop: &AtomicBool) {
     let mut backoff = Duration::from_secs(1);
+    let mut warned = WarnState::default();
     while !stop.load(Ordering::Relaxed) {
         let mut pulled_ok = false;
-        match session(creds, on_event, stop, &mut pulled_ok) {
+        let mut steady = false;
+        let quiet = warned.quiet(Instant::now());
+        match session(creds, on_event, stop, &mut pulled_ok, &mut steady, quiet) {
             Ok(()) => break,
             Err(e) if stop.load(Ordering::Relaxed) => {
                 debug!("onvif session ended on stop: {e:#}");
@@ -949,7 +1037,13 @@ fn run_loop(creds: &Credentials, on_event: &dyn Fn(OnvifEvent), stop: &AtomicBoo
                 if pulled_ok {
                     backoff = Duration::from_secs(1);
                 }
-                warn!(host = %creds.host, "onvif events: {e:#}; retrying in {}s", backoff.as_secs());
+                // Decided now, not when the session began: it may have run for hours.
+                let kind = if device_answered(&e) { FailKind::Answered } else { FailKind::Network };
+                if warned.failure_is_quiet(Instant::now(), kind, steady) {
+                    debug!(host = %creds.host, "onvif events: {e:#}; retrying in {}s", backoff.as_secs());
+                } else {
+                    warn!(host = %creds.host, "onvif events: {e:#}; retrying in {}s (further failures like it in the next 10 minutes are logged at debug level)", backoff.as_secs());
+                }
                 sleep_unless_stopped(backoff, stop);
                 backoff = (backoff * 2).min(Duration::from_secs(30));
             }
@@ -962,13 +1056,21 @@ fn session(
     on_event: &dyn Fn(OnvifEvent),
     stop: &AtomicBool,
     pulled_ok: &mut bool,
+    steady: &mut bool,
+    quiet: bool,
 ) -> Result<()> {
     let mut c = Client::new(creds, stop);
+    c.quiet = quiet;
     c.sync_clock();
     let events_url = c.events_url();
     let sub = c.subscribe(&events_url)?;
-    info!(host = %creds.host, "onvif events subscribed");
+    if quiet {
+        debug!(host = %creds.host, "onvif events subscribed");
+    } else {
+        info!(host = %creds.host, "onvif events subscribed");
+    }
     let mut leased = Instant::now();
+    let subscribed = Instant::now();
     // Some cameras re-deliver the same state message on every pull; only pass
     // on a message that differs from the last one seen for its topic.
     let mut last: std::collections::HashMap<String, (Option<String>, bool)> = Default::default();
@@ -981,6 +1083,13 @@ fn session(
             }
             let events = c.pull(&sub)?;
             *pulled_ok = true;
+            if !*steady && subscribed.elapsed() >= STEADY {
+                *steady = true;
+                // After a quiet spell its "subscribed" went to the debug log.
+                if quiet {
+                    info!(host = %creds.host, "onvif events working again");
+                }
+            }
             for ev in events {
                 let key = (ev.utc_time.clone(), ev.active);
                 if last.get(&ev.topic) != Some(&key) {
@@ -1002,6 +1111,53 @@ fn session(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_device_that_takes_no_connection_is_told_from_a_bad_answer() {
+        // A port nothing listens on: refused, so unreachable.
+        let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = free.local_addr().unwrap().port();
+        drop(free);
+        let stop = AtomicBool::new(false);
+        let url = url::Url::parse(&format!("http://127.0.0.1:{port}/onvif/device_service")).unwrap();
+        let Err(e) = http_post(&url, "", "", "<x/>", Duration::from_secs(2), &stop) else { panic!("a closed port answered") };
+        assert!(unreachable(&e), "{e:#}");
+        // Errors from a device that answered are not.
+        assert!(!unreachable(&anyhow!("SOAP fault: Sender not Authorized")));
+        assert!(!unreachable(&anyhow::Error::new(std::io::Error::other("read failed")).context("read reply")));
+        // For the events loop's warnings, only real answers count as the device answering.
+        assert!(!device_answered(&e));
+        assert!(!device_answered(&anyhow!("timed out waiting for 198.51.100.7").context("renew")));
+        assert!(device_answered(&anyhow!("HTTP 401 unauthorized (check username/password)").context("subscribe")));
+        assert!(device_answered(&anyhow!("SOAP fault: Sender not Authorized (HTTP 400)")));
+        assert!(device_answered(&anyhow!("HTTP 503")));
+        assert!(device_answered(&anyhow!("bad").context("invalid XML").context("pull")));
+    }
+
+    #[test]
+    fn event_failures_are_quiet_for_ten_minutes_after_a_warning() {
+        use FailKind::*;
+        let t = Instant::now();
+        let s = |secs| t + Duration::from_secs(secs);
+        let mut w = WarnState::default();
+        assert!(!w.failure_is_quiet(t, Network, false), "the first failure warns");
+        assert!(w.quiet(s(30)) && w.failure_is_quiet(s(30), Network, false));
+        assert!(w.failure_is_quiet(s(599), Network, false));
+        assert!(!w.failure_is_quiet(s(600), Network, false), "a camera still off warns again after 10 minutes");
+        // Plugged back in with another password: a new kind of failure warns at once.
+        assert!(!w.failure_is_quiet(s(660), Answered, false));
+        assert!(w.failure_is_quiet(s(700), Answered, false));
+        // Alternating kinds (a drop, then a fault on subscribing again): each
+        // kind still warns at most once in 10 minutes.
+        assert!(w.failure_is_quiet(s(760), Network, false));
+        assert!(w.failure_is_quiet(s(820), Answered, false));
+        // Working steadily again (hours, perhaps), then off: warns at once.
+        assert!(!w.failure_is_quiet(s(900), Answered, true));
+        // Working briefly between failures (a camera on poor Wi-Fi) stays quiet.
+        assert!(w.failure_is_quiet(s(960), Answered, false));
+        assert!(!w.failure_is_quiet(s(970), Network, false), "the steady run cleared the network spell too");
+        assert!(!w.quiet(s(970 + 600)));
+    }
 
     #[test]
     fn password_digest_known_answer() {

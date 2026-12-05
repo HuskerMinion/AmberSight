@@ -295,6 +295,14 @@ export function overlayText(c, now, recorded) {
     return Object.prototype.hasOwnProperty.call(vals, k) ? vals[k] : '';
   });
 }
+// The app draws the camera's text with its {time} fill-in over the picture
+// (addOverlayText), so the picture's clock pill is left out and the time is
+// not shown twice. Not with burned-in text (c.overlay): the app draws nothing
+// then, and recordings made before it was turned on, or a camera it is not
+// applied to, carry no time of their own.
+export function textShowsTime(c) {
+  return !c.overlay && (c.overlay_text || '').includes('{time}');
+}
 // el._at(): the moment shown (ms) for recorded video (the recording's own
 // time; null while not known), else now. el._cam: the camera, when it is
 // not one of the cameras listed (an event's).
@@ -536,6 +544,7 @@ function paintPills(p, c, now) {
   const rec = !!c.record && !c.remote && c.enabled !== false && !c.switched_off && c.online && (!c.record_motion_only || !!c.motion);
   p.bl.hidden = !rec;
   if (rec) p.bl.title = c.record_motion_only ? t('live.recording_motion','Recording (motion)') : (c.record_sub && c.sub_url ? t('live.recording_sub','Recording (sub stream and events)') : t('live.recording','Recording'));
+  p.br.hidden = textShowsTime(c);
   p.br.textContent = fmtClock(new Date(now));
   const tip = c.schedule ? t('live.armed_schedule', 'Armed {schedule}', { schedule: c.schedule }) : '';
   if (p.br.title !== tip) p.br.title = tip;
