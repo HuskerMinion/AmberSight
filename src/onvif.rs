@@ -590,7 +590,7 @@ fn unreachable(e: &anyhow::Error) -> bool {
 /// the three ways [`Client::call`] turns down a reply; or a reply that could
 /// not be used), as opposed to the
 /// network failing the call (no connection, a reset, a timeout, no answer).
-fn device_answered(e: &anyhow::Error) -> bool {
+pub(crate) fn device_answered(e: &anyhow::Error) -> bool {
     e.chain().any(|c| {
         let t = c.to_string();
         t.starts_with("HTTP ") || t.starts_with("SOAP fault") || t.contains(" (HTTP ") || t == "invalid XML" || t.starts_with("no subscription address")

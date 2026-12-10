@@ -73,15 +73,22 @@ fn sub_recorder_args(input: Vec<String>, segment_seconds: u64, out: String) -> V
     rargs
 }
 
-/// The camera's text (`overlay_text`, in its corner) as a drawtext filter,
-/// its date and time from `clock`.
-pub fn overlay_text_filter(cfg: &CameraConfig, clock: crate::picture_text::Clock) -> String {
-    let (x, y) = match cfg.overlay_pos.as_deref().unwrap_or("bottom-left") {
+/// Where the camera's text goes (`overlay_pos`) as drawtext x and y.
+fn text_xy(cfg: &CameraConfig) -> (&'static str, &'static str) {
+    match cfg.overlay_pos.as_deref().unwrap_or("bottom-left") {
         "top-left" => ("10", "10"),
+        "top-center" => ("(w-tw)/2", "10"),
         "top-right" => ("w-tw-10", "10"),
+        "bottom-center" => ("(w-tw)/2", "h-th-10"),
         "bottom-right" => ("w-tw-10", "h-th-10"),
         _ => ("10", "h-th-10"),
-    };
+    }
+}
+
+/// The camera's text (`overlay_text`, at its position) as a drawtext filter,
+/// its date and time from `clock`.
+pub fn overlay_text_filter(cfg: &CameraConfig, clock: crate::picture_text::Clock) -> String {
+    let (x, y) = text_xy(cfg);
     format!(
         "drawtext={}text='{}':fontcolor=white:fontsize=h/25+12:box=1:boxcolor=black@0.5:x={x}:y={y}",
         font_option(),
@@ -121,12 +128,7 @@ pub fn caption_drawtext(label: &str, base_s: f64) -> String {
 /// (`base_s`: local wall time, seconds since the epoch with the time zone's
 /// offset added, of the input's first frame), not the time of the encode.
 pub fn overlay_download_drawtext(cfg: &CameraConfig, base_s: f64) -> String {
-    let (x, y) = match cfg.overlay_pos.as_deref().unwrap_or("bottom-left") {
-        "top-left" => ("10", "10"),
-        "top-right" => ("w-tw-10", "10"),
-        "bottom-right" => ("w-tw-10", "h-th-10"),
-        _ => ("10", "h-th-10"),
-    };
+    let (x, y) = text_xy(cfg);
     let text = overlay_drawtext_at(cfg, crate::picture_text::Clock::Live)
         .replace("%{localtime\\:%F}", &format!("%{{pts\\:gmtime\\:{base_s:.3}\\:%F}}"))
         .replace("%{localtime\\:%T}", &format!("%{{pts\\:gmtime\\:{base_s:.3}\\:%T}}"));
@@ -2364,6 +2366,25 @@ mod overlay_tests {
         let long = format!("{}{{time}}", "x".repeat(118));
         let t = overlay_drawtext(&cam(Some(&long)));
         assert!(!t.contains("%{localtime") || t.ends_with('}'), "{t}");
+    }
+
+    #[test]
+    fn the_text_goes_where_it_is_set() {
+        for (pos, xy) in [
+            (None, "x=10:y=h-th-10"),
+            (Some("top-left"), "x=10:y=10"),
+            (Some("top-center"), "x=(w-tw)/2:y=10"),
+            (Some("top-right"), "x=w-tw-10:y=10"),
+            (Some("bottom-center"), "x=(w-tw)/2:y=h-th-10"),
+            (Some("bottom-right"), "x=w-tw-10:y=h-th-10"),
+            (Some("middle"), "x=10:y=h-th-10"),
+        ] {
+            let mut c = cam(Some("{time}"));
+            c.overlay_pos = pos.map(String::from);
+            let live = overlay_text_filter(&c, crate::picture_text::Clock::Live);
+            let clip = overlay_download_drawtext(&c, 0.0);
+            assert!(live.ends_with(xy) && clip.ends_with(xy), "{pos:?}: {live} / {clip}");
+        }
     }
 }
 

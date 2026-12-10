@@ -6873,9 +6873,9 @@
 "Copy to...",
 "181be959"
 ],
-"cameras.corner": [
-"Corner",
-"6a5d9b70"
+"cameras.corner_bc": [
+"bottom center",
+"bb3b6193"
 ],
 "cameras.corner_bl": [
 "bottom left",
@@ -6884,6 +6884,10 @@
 "cameras.corner_br": [
 "bottom right",
 "27592474"
+],
+"cameras.corner_tc": [
+"top center",
+"737aabbd"
 ],
 "cameras.corner_tl": [
 "top left",
@@ -8680,6 +8684,10 @@
 "cameras.text_on_picture": [
 "Text on the picture",
 "f12586fa"
+],
+"cameras.text_position": [
+"Position",
+"e27f342a"
 ],
 "cameras.text_set": [
 "set",

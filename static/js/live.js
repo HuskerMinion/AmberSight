@@ -272,7 +272,7 @@ function drawBlobs(box, c) {
 }
 
 // ---------- the camera's text on the picture ----------
-const OVL_POS = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
+const OVL_POS = ['top-left', 'top-center', 'top-right', 'bottom-left', 'bottom-center', 'bottom-right'];
 export function overlayPos(c) { return OVL_POS.includes(c.overlay_pos) ? c.overlay_pos : 'bottom-left'; }
 // Fill-ins: {name} {short} {site} {date} {time}, and {v:NAME} for a named
 // overlay variable an automation pushes in (weather, a temperature, ...).

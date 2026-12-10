@@ -359,7 +359,7 @@ pub fn ui_cameras(engine: &Engine) -> Vec<serde_json::Value> {
             }
             let Some(id) = remote_id(pos, cid as usize) else { continue };
             let name = name.as_str();
-            let pos_ok = ["top-left", "top-right", "bottom-left", "bottom-right"];
+            let pos_ok = ["top-left", "top-center", "top-right", "bottom-left", "bottom-center", "bottom-right"];
             let opos = txt(&c["overlay_pos"], 16).filter(|p| pos_ok.contains(&p.as_str()));
             out.push(serde_json::json!({
                 "id": id,

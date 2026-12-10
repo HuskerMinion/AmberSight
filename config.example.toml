@@ -407,8 +407,8 @@ post_roll = 10          # seconds of footage after the trigger
 # # Text on the picture: drawn by the web app over live view and playback
 # # (playback with the recording's own time), and put into snapshots, event
 # # pictures and time-lapse frames; no re-encoding. Fill-ins: {name} {short}
-# # {site} {date} {time} {v:NAME}. Corner: top-left, top-right, bottom-left
-# # (default) or bottom-right.
+# # {site} {date} {time} {v:NAME}. Position: top-left, top-center, top-right,
+# # bottom-left (default), bottom-center or bottom-right.
 # # overlay_text = "{short} {date} {time}"
 # # overlay_pos = "bottom-left"
 # # Show this camera in Apple Home (only while [homekit] is enabled; off by default).

@@ -640,19 +640,34 @@ fn creds_for(xaddr: &str, username: &str, password: &str) -> Result<(Credentials
 }
 
 /// Service address from GetCapabilities, falling back to GetServices.
-fn service_xaddr(c: &mut Client, dev_url: &str, capability: &str, ns_suffix: &str) -> Option<String> {
+/// The address of one of the device's services: None when the device
+/// answered without it (a refusal, such as a wrong password, is an answer:
+/// asking again every minute could lock the camera's sign-in); an error only
+/// when the network failed both questions (off, unreachable, no answer in
+/// time), so a PTZ camera that was off is not remembered as having no PTZ.
+fn service_xaddr(c: &mut Client, dev_url: &str, capability: &str, ns_suffix: &str) -> Result<Option<String>> {
     let bodies = [
         body_get_all_capabilities(),
         "<tds:GetServices><tds:IncludeCapability>false</tds:IncludeCapability></tds:GetServices>",
     ];
+    let mut answered = false;
+    let mut last = None;
     for body in bodies {
-        if let Ok(xml) = c.call(dev_url, "", body, true, CALL_TIMEOUT) {
-            if let Some(x) = parse_service_xaddr(&xml, capability, ns_suffix) {
-                return Some(c.fix_host(&x));
+        match c.call(dev_url, "", body, true, CALL_TIMEOUT) {
+            Ok(xml) => {
+                answered = true;
+                if let Some(x) = parse_service_xaddr(&xml, capability, ns_suffix) {
+                    return Ok(Some(c.fix_host(&x)));
+                }
             }
+            Err(e) if crate::onvif::device_answered(&e) => answered = true,
+            Err(e) => last = Some(e),
         }
     }
-    None
+    match last {
+        Some(e) if !answered => Err(e.context(format!("asking for the {capability} service"))),
+        _ => Ok(None),
+    }
 }
 
 /// Ask a device who it is and what it streams. Takes tens of seconds on slow
@@ -667,8 +682,8 @@ pub fn inspect(xaddr: &str, username: &str, password: &str) -> Result<Inspection
         .call(&dev_url, "", "<tds:GetDeviceInformation/>", true, CALL_TIMEOUT)
         .context("GetDeviceInformation")?;
     let info = parse_device_information(&info_xml).unwrap_or_default();
-    let media = service_xaddr(&mut c, &dev_url, "Media", "/media/wsdl");
-    let ptz = service_xaddr(&mut c, &dev_url, "PTZ", "/ptz/wsdl");
+    let media = service_xaddr(&mut c, &dev_url, "Media", "/media/wsdl").ok().flatten();
+    let ptz = service_xaddr(&mut c, &dev_url, "PTZ", "/ptz/wsdl").ok().flatten();
     let media_url = media
         .clone()
         .unwrap_or_else(|| format!("http://{}:{}/onvif/media_service", creds.host, creds.port));
@@ -924,9 +939,11 @@ fn creds_of(t: &PtzTarget) -> Credentials {
 fn resolve_session(t: &PtzTarget, c: &mut Client) -> Result<PtzSession> {
     c.sync_clock();
     let dev_url = format!("http://{}:{}/onvif/device_service", t.host, t.port);
-    let ptz_url = service_xaddr(c, &dev_url, "PTZ", "/ptz/wsdl")
+    let ptz_url = service_xaddr(c, &dev_url, "PTZ", "/ptz/wsdl")?
         .ok_or_else(|| NoPtz("this camera has no PTZ service".into()))?;
     let media_url = service_xaddr(c, &dev_url, "Media", "/media/wsdl")
+        .ok()
+        .flatten()
         .unwrap_or_else(|| format!("http://{}:{}/onvif/media_service", t.host, t.port));
     let xml = c.call(&media_url, "", &body_get_profiles(), true, CALL_TIMEOUT).context("GetProfiles")?;
     let token = parse_profiles(&xml)
@@ -2405,6 +2422,31 @@ mod tests {
     fn picky_target(port: u16) -> PtzTarget {
         let c: CameraConfig = toml::from_str(&format!("name = \"c\"\nurl = \"rtsp://127.0.0.1:554/s\"\nonvif_port = {port}\nusername = \"u\"\npassword = \"p\"\n")).unwrap();
         target_from_config(&c).unwrap()
+    }
+
+    #[test]
+    fn a_ptz_camera_that_is_off_is_not_taken_for_one_without_ptz() {
+        // A port nothing listens on: the camera is off or unreachable.
+        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let e = ptz_probe_caps(&picky_target(port)).expect_err("no answer is an error, checked again later");
+        assert!(e.downcast_ref::<NoPtz>().is_none(), "{e:#}");
+        // A camera that refuses (wrong password: HTTP 401 to everything) has
+        // answered: no PTZ, not asked again every minute.
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            for s in l.incoming().flatten() {
+                let mut s = s;
+                let _ = s.set_read_timeout(Some(Duration::from_millis(500)));
+                let mut buf = [0u8; 65536];
+                let _ = std::io::Read::read(&mut s, &mut buf);
+                let _ = std::io::Write::write_all(&mut s, b"HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            }
+        });
+        assert_eq!(ptz_probe_caps(&picky_target(port)).expect("a refusal is an answer"), PtzCaps::default());
+        // Once it answers, its PTZ is found.
+        let (port, _) = picky_ptz_camera(|_| false);
+        assert!(ptz_probe_caps(&picky_target(port)).unwrap().ptz);
     }
 
     #[test]

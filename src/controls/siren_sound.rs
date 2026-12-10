@@ -415,11 +415,33 @@ fn failed(hint: bool, what: &str, e: &anyhow::Error) -> String {
     }
 }
 
+/// A send to `place` by `user` now would break a limit: the gap since the
+/// camera was last sent a sound, or the account's sends in the window.
+fn send_refused(l: &mut Limits, place: &str, user: &str) -> Option<Refused> {
+    if l.sent.get(place).is_some_and(|at| at.elapsed() < SEND_GAP) {
+        return Some(refuse(429, format!("A sound was sent to this camera less than {} seconds ago.", SEND_GAP.as_secs())));
+    }
+    while l.by_user.front().is_some_and(|(_, at)| at.elapsed() > SEND_WINDOW) {
+        l.by_user.pop_front();
+    }
+    if l.by_user.iter().filter(|(u, _)| *u == user).count() >= SENDS_PER_USER {
+        return Some(refuse(429, format!("Too many siren sounds sent from this account: at most {SENDS_PER_USER} in {} minutes.", SEND_WINDOW.as_secs() / 60)));
+    }
+    None
+}
+
 /// `POST`: send a sound file (decoded and checked first), then switch the siren to it.
 pub fn upload(engine: &Engine, id: usize, who: &Caller, data: &[u8]) -> Result<Value, Refused> {
     // (Refused before the file is read, too, while the siren sounds.)
     let (_, cfg) = handle(engine, id)?;
     not_while_sounding(engine, &cfg.name)?;
+    // (Too soon is refused before the file is read too: reading takes a while,
+    // and the limit is what the camera was last sent, not when this began.)
+    if let Ok(t) = target(&cfg) {
+        if let Some(r) = send_refused(&mut limits().lock().unwrap(), &t.place, &who.user) {
+            return Err(r);
+        }
+    }
     // (The file is read before anything is asked of the camera.)
     let slot = DecodeSlot::take(&DECODING, DECODES_AT_ONCE).ok_or_else(|| refuse(429, "Other siren sounds are being read now: try again in a moment."))?;
     let adpcm = decode_upload(data).and_then(prepare).map_err(|e| refuse(400, format!("The sound was not sent: {e}.")))?;
@@ -427,14 +449,8 @@ pub fn upload(engine: &Engine, id: usize, who: &Caller, data: &[u8]) -> Result<V
     let (name, t, _, hint) = for_change(engine, id)?;
     {
         let mut l = limits().lock().unwrap();
-        if l.sent.get(&t.place).is_some_and(|at| at.elapsed() < SEND_GAP) {
-            return Err(refuse(429, format!("A sound was sent to this camera less than {} seconds ago.", SEND_GAP.as_secs())));
-        }
-        while l.by_user.front().is_some_and(|(_, at)| at.elapsed() > SEND_WINDOW) {
-            l.by_user.pop_front();
-        }
-        if l.by_user.iter().filter(|(u, _)| *u == who.user).count() >= SENDS_PER_USER {
-            return Err(refuse(429, format!("Too many siren sounds sent from this account: at most {SENDS_PER_USER} in {} minutes.", SEND_WINDOW.as_secs() / 60)));
+        if let Some(r) = send_refused(&mut l, &t.place, &who.user) {
+            return Err(r);
         }
         l.sent.insert(t.place.clone(), Instant::now());
         l.by_user.push_back((who.user.clone(), Instant::now()));

@@ -94,6 +94,14 @@
 .frame .ovltext.pos-bottom-right { bottom: calc(36px + var(--otb, 0px)); right: calc(6px + var(--otr, 0px)); }
 #lightContent .ovltext.ovltext-big.pos-top-right { top: calc(40px + var(--ott, 0px)); right: calc(6px + var(--otr, 0px)); }
 #lightContent .ovltext.ovltext-big.pos-bottom-left, #lightContent .ovltext.ovltext-big.pos-bottom-right { bottom: calc(38px + var(--otb, 0px)); }
+.frame .ovltext.pos-top-center { top: calc(40px + var(--ott, 0px)); }
+.frame .ovltext.pos-bottom-center { bottom: calc(36px + var(--otb, 0px)); }
+#lightContent .ovltext.ovltext-big.pos-bottom-center { bottom: calc(38px + var(--otb, 0px)); }
+/* No clock pill (the text shows the time): bottom right takes the clock's place in the REC row */
+/* (Not with Detailed labels, whose detail pill shares the row; never over the REC pill.) */
+body:not([data-hud="detailed"]) .frame:has(.pbr[hidden]) .ovltext.pos-bottom-right, body:not([data-hud="detailed"]) #lightContent:has(.pbr[hidden]) .ovltext.ovltext-big.pos-bottom-right {
+  bottom: 6px; right: 6px; max-width: calc(100% - 96px); padding: 3px 8px; border-radius: 6px; font-size: calc(12.5px * var(--ts, 1)); line-height: 1.3; font-variant-numeric: tabular-nums; }
+body:not([data-hud="detailed"]) #lightContent[data-edge]:has(.pbr[hidden]) .ovltext.ovltext-big.pos-bottom-right { right: 8px; }
 
 /* narrow tiles (many cameras, phones): fewer pills */
 @container (max-width: 250px) {

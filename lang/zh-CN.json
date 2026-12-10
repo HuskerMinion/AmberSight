@@ -6874,9 +6874,9 @@
 "复制到……",
 "181be959"
 ],
-"cameras.corner": [
-"角落",
-"6a5d9b70"
+"cameras.corner_bc": [
+"底部居中",
+"bb3b6193"
 ],
 "cameras.corner_bl": [
 "左下角",
@@ -6885,6 +6885,10 @@
 "cameras.corner_br": [
 "右下角",
 "27592474"
+],
+"cameras.corner_tc": [
+"顶部居中",
+"737aabbd"
 ],
 "cameras.corner_tl": [
 "左上角",
@@ -8681,6 +8685,10 @@
 "cameras.text_on_picture": [
 "图片上的文字",
 "f12586fa"
+],
+"cameras.text_position": [
+"位置",
+"e27f342a"
 ],
 "cameras.text_set": [
 "已设置",

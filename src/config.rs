@@ -591,7 +591,8 @@ pub struct CameraConfig {
     /// when `overlay` is on). Fill-ins: {name} {short} {site} {date} {time}.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub overlay_text: Option<String>,
-    /// Corner for that text: top-left, top-right, bottom-left (default), bottom-right.
+    /// Where that text goes: top-left, top-center, top-right, bottom-left (default),
+    /// bottom-center, bottom-right.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub overlay_pos: Option<String>,
     /// Burn a name+timestamp overlay into re-encoded segments (classic-style

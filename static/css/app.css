@@ -1282,8 +1282,12 @@ body.pane-remote #dkProfile { display: none !important; }
 .ovltext.pos-top-right { top: calc(6px + var(--ott, 0px)); right: calc(8px + var(--otr, 0px)); }
 .ovltext.pos-bottom-left { bottom: calc(22px + var(--otb, 0px)); left: calc(8px + var(--otl, 0px)); }
 .ovltext.pos-bottom-right { bottom: calc(22px + var(--otb, 0px)); right: calc(8px + var(--otr, 0px)); }
+/* centered: in the middle of the picture (between its left and right edges) */
+.ovltext.pos-top-center, .ovltext.pos-bottom-center { left: calc(var(--otl, 0px) + (100% - var(--otl, 0px) - var(--otr, 0px)) / 2); transform: translateX(-50%); }
+.ovltext.pos-top-center { top: calc(6px + var(--ott, 0px)); }
+.ovltext.pos-bottom-center { bottom: calc(22px + var(--otb, 0px)); }
 .ovltext.ovltext-big { font-size: calc(16px * var(--ts)); }
-.ovltext.ovltext-big.pos-bottom-left, .ovltext.ovltext-big.pos-bottom-right { bottom: calc(10px + var(--otb, 0px)); }
+.ovltext.ovltext-big.pos-bottom-left, .ovltext.ovltext-big.pos-bottom-center, .ovltext.ovltext-big.pos-bottom-right { bottom: calc(10px + var(--otb, 0px)); }
 
 /* Help: "?" next to a page's tabs, the help popup, search */
 .helpq { margin-left: auto; align-self: center; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--line); color: var(--muted); font-weight: 600; font-size: calc(13px * var(--ts)); text-decoration: none; flex: none; }
