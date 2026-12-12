@@ -303,7 +303,7 @@ function tileFor(e) {
     el.onclick = () => selectEvent(e.id, { open: true });
     tileEls.set(e.id, el);
   }
-  // What it is (type, icon, colour) follows the event: an AI result can arrive after the tile was made.
+  // What it is (type, icon, color) follows the event: an AI result can arrive after the tile was made.
   const cl = classesOf(e), kind = cl.join();
   if (el.__kind !== kind) {
     el.__kind = kind;

@@ -597,14 +597,23 @@ function alertsHtml(c, multi) {
 }
 // "Notify me for": everything (default) or only some objects. The rest are still
 // detected, recorded and searchable.
+// The objects "Notify me for" offers: person, vehicle, animal, the AI's labels, and those chosen.
+export function alertObjectNames(aiLabels, mine) {
+  const base = ['person', 'vehicle', 'animal'].concat(aiLabels || []);
+  return [...new Set(base.map(x => String(x).toLowerCase()).concat((mine || []).map(x => String(x).toLowerCase())))];
+}
+// One chip per object, on when chosen; `attr` names the data attribute holding the object.
+export function objectChipsHtml(names, mine, attr) {
+  const low = (mine || []).map(x => String(x).toLowerCase());
+  return names.map(n => '<button type="button" class="chip' + (low.includes(n) ? ' on' : '') + '" data-' + attr + '="' + esc(n) + '" aria-pressed="' + low.includes(n) + '">' + esc(objName(n)) + '</button>').join('');
+}
 function notifyForHtml(c) {
   const mine = c.alert_labels || [];
   const some = mine.length > 0;
-  const base = ['person', 'vehicle', 'animal'].concat(c.ai_labels || (D && D.ai && D.ai.labels) || []);
-  const names = [...new Set(base.map(x => String(x).toLowerCase()).concat(mine.map(x => String(x).toLowerCase())))];
+  const names = alertObjectNames(c.ai_labels || (D && D.ai && D.ai.labels), mine);
   return field(t('cameras.notify_me_for', 'Notify me for'), sel('nf', [['all', t('cameras.everything_it_detects', 'Everything it detects')], ['some', t('cameras.only_certain_objects', 'Only certain objects')]], some ? 'some' : 'all'), '') +
     '<div class="cs-f" data-nfbox' + (some ? '' : ' hidden') + '><span>' + t('cameras.objects', 'Objects') + '</span><div class="cs-groups" data-nflist>' +
-    names.map(n => '<button type="button" class="chip' + (mine.map(x => x.toLowerCase()).includes(n) ? ' on' : '') + '" data-nl="' + esc(n) + '" aria-pressed="' + mine.map(x => x.toLowerCase()).includes(n) + '">' + esc(objName(n)) + '</button>').join('') +
+    objectChipsHtml(names, mine, 'nl') +
     '</div></div><div class="hint">' + t('cameras.doorbell_always', "Doorbell presses, sounds and packages always notify. Other objects are still detected, recorded and searchable; they just don't send a notification.") + (some ? '' : ' ' + t('cameras.pick_cut_down', 'Pick this to cut down on notifications.')) + '</div>' +
     quietAreasHtml(c);
 }
@@ -618,14 +627,12 @@ function visitHtml(c) {
 function nightHtml(c) {
   const mine = c.alert_labels_night || [];
   const some = mine.length > 0;
-  const base = ['person', 'vehicle', 'animal'].concat(c.ai_labels || (D && D.ai && D.ai.labels) || []);
-  const low = mine.map(x => x.toLowerCase());
-  const names = [...new Set(base.map(x => String(x).toLowerCase()).concat(low))];
+  const names = alertObjectNames(c.ai_labels || (D && D.ai && D.ai.labels), mine);
   return '<div class="sec">' + t('cameras.night_title', 'Different objects at night') + '</div>' +
     timeRange('alert_night', t('cameras.night_window', 'Night window'), c.alert_night, '22:00', '06:00', t('cameras.night_hint', 'Inside this window, the objects below replace "Notify me for". Leave it off to use "Notify me for" all day.')) +
     field(t('cameras.night_notify', 'At night, notify me for'), sel('nnf', [['all', t('cameras.everything_it_detects', 'Everything it detects')], ['some', t('cameras.only_certain_objects', 'Only certain objects')]], some ? 'some' : 'all'), '') +
     '<div class="cs-f" data-nnbox' + (some ? '' : ' hidden') + '><span>' + t('cameras.objects', 'Objects') + '</span><div class="cs-groups" data-nnlist>' +
-    names.map(n => '<button type="button" class="chip' + (low.includes(n) ? ' on' : '') + '" data-nn="' + esc(n) + '" aria-pressed="' + low.includes(n) + '">' + esc(objName(n)) + '</button>').join('') + '</div></div>';
+    objectChipsHtml(names, mine, 'nn') + '</div></div>';
 }
 // Sound and pop-up on screens that chose to play them (account menu, per device).
 function screenAlertsHtml(c) {

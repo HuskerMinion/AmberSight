@@ -4510,6 +4510,10 @@
 "outra câmera acabou de enviar um alerta (o intervalo entre alertas de todas as câmeras)",
 "cf4647ce"
 ],
+"ai_review.reason_service_rules": [
+"nenhum serviço de notificação o aceita: os objetos ou horários próprios deles o deixam de fora (Configurações, Detecção e alertas, Alertas)",
+"f0789a5d"
+],
 "ai_review.reason_switched_off": [
 "{name} estava desligada no momento",
 "677ed104"
@@ -10121,6 +10125,14 @@
 "dock.ptz_prefix": [
 "PTZ:",
 "c62700d3"
+],
+"dock.ptz_refused": [
+"PTZ: a câmera recusou o login. Um administrador precisa verificar a senha dela.",
+"29bfdd8c"
+],
+"dock.ptz_refused_admin": [
+"PTZ: a câmera recusou o login. Verifique o usuário e a senha nas configurações desta câmera.",
+"be5aef87"
 ],
 "dock.quick": [
 "Rápido",
@@ -16565,6 +16577,26 @@
 "settings.sounds_label": [
 "Sons",
 "4ef0ddc5"
+],
+"settings.sr_all": [
+"Todos os objetos",
+"5ccc0538"
+],
+"settings.sr_hint": [
+"Cada serviço pode receber apenas alguns objetos, ou apenas em alguns horários, além das configurações de alerta de cada câmera. Um serviço com escolha própria também conta seus limites de alerta separadamente.",
+"a270259f"
+],
+"settings.sr_hours": [
+"Apenas em certos horários",
+"8be15c15"
+],
+"settings.sr_some": [
+"Apenas certos objetos",
+"6eaf9919"
+],
+"settings.sr_title": [
+"O que cada serviço recebe",
+"7164fd78"
 ],
 "settings.status_label": [
 "Status e atualizações",

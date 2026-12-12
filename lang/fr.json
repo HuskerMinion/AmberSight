@@ -4510,6 +4510,10 @@
 "une autre caméra venait d’envoyer une alerte (le délai entre les alertes, toutes caméras confondues)",
 "cf4647ce"
 ],
+"ai_review.reason_service_rules": [
+"aucun service de notification ne l’accepte : leurs propres objets ou heures l’excluent (Réglages, Détection &amp; alertes, Alertes)",
+"f0789a5d"
+],
 "ai_review.reason_switched_off": [
 "{name} était éteinte à ce moment-là",
 "677ed104"
@@ -10121,6 +10125,14 @@
 "dock.ptz_prefix": [
 "PTZ :  ",
 "c62700d3"
+],
+"dock.ptz_refused": [
+"PTZ : la caméra a refusé la connexion. Un administrateur doit vérifier son mot de passe.",
+"29bfdd8c"
+],
+"dock.ptz_refused_admin": [
+"PTZ : la caméra a refusé la connexion. Vérifiez le nom d'utilisateur et le mot de passe dans les réglages de cette caméra.",
+"be5aef87"
 ],
 "dock.quick": [
 "Rapide",
@@ -16565,6 +16577,26 @@
 "settings.sounds_label": [
 "Sons",
 "4ef0ddc5"
+],
+"settings.sr_all": [
+"Tous les objets",
+"5ccc0538"
+],
+"settings.sr_hint": [
+"Chaque service peut ne recevoir que certains objets, ou seulement à certaines heures, en plus des réglages d’alerte propres à chaque caméra. Un service avec son propre choix compte aussi ses limites d’alertes à part.",
+"a270259f"
+],
+"settings.sr_hours": [
+"Seulement à certaines heures",
+"8be15c15"
+],
+"settings.sr_some": [
+"Seuls certains objets",
+"6eaf9919"
+],
+"settings.sr_title": [
+"Ce que reçoit chaque service",
+"7164fd78"
 ],
 "settings.status_label": [
 "État & mises à jour",

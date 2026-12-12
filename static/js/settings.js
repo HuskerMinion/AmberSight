@@ -12,7 +12,7 @@ import { state, api, esc, toast, ic, errText, savedToast, confirmDialog, confirm
 import { refreshStatus } from './status.js';
 import { isActive, showTab, hashPath } from './nav.js';
 import { adminPage } from './admin.js';
-import { mountCameraList } from './cameras.js';
+import { mountCameraList, alertObjectNames, objectChipsHtml } from './cameras.js';
 import { mountGroups } from './groups.js';
 import { mountServers } from './servers.js';
 import { mountPushCard } from './push.js';
@@ -421,6 +421,52 @@ function cardFieldHtml(f, a) {
   return '<label class="fld"><span class="fld-l">' + esc(label) + '</span><span class="fld-in"><input data-f="' + k + '" value="' + esc(show) + '" ' + (extra || '') + '></span></label>';
 }
 
+// "What each service gets": one row per service that is set up, with its own objects and hours
+// ([alerts] service_rules). A service left at All objects, all day has no rule.
+function serviceRulesHtml(s) {
+  const chans = (s.alert_channels || []).filter(c => c.configured);
+  if (!chans.length) return '';
+  const rules = (s.alerts && s.alerts.service_rules) || {}, ai = (s.ai && s.ai.labels) || [];
+  return '<div data-srblock><div class="sp-grp"><b>' + t('settings.sr_title', 'What each service gets') + '</b></div>' +
+    '<p class="hint">' + t('settings.sr_hint', "Each service can take only some objects, or only some hours, on top of each camera's own alert settings. A service with its own choice also counts its alert limits on its own.") + '</p>' +
+    '<div data-srform>' + chans.map(ch => {
+      const r = rules[ch.id] || {}, mine = r.objects || [], some = mine.length > 0, card = CARDS.find(c => c.ch === ch.id);
+      return '<div data-sr="' + esc(ch.id) + '">' +
+        selectHtml(esc(card ? card.label : ch.id), 'sr_' + ch.id, [['all', t('settings.sr_all', 'All objects')], ['some', t('settings.sr_some', 'Only certain objects')]], some ? 'some' : 'all') +
+        '<div class="cs-groups" data-srlist' + (some ? '' : ' hidden') + '>' + objectChipsHtml(alertObjectNames(ai, mine), mine, 'so') + '</div>' +
+        trHtml('srh_' + ch.id, r.hours || '', t('settings.sr_hours', 'Only at certain hours')) + '</div>';
+    }).join('') + '</div></div>';
+}
+// cur() gives the pane's settings as they are now (a kept block outlives the copy it was drawn from).
+// redraw(): draw the block again from those settings (after a save it may be
+// a block kept across a card save, which does not list a service set up meanwhile).
+function wireServiceRules(el, cur, redraw) {
+  const form = el.querySelector('[data-srform]');
+  if (!form) return;
+  trWire(form);
+  form.querySelectorAll('[data-sr]').forEach(box => {
+    const pick = box.querySelector('select'), list = box.querySelector('[data-srlist]');
+    pick.onchange = () => { list.hidden = pick.value !== 'some'; };
+    list.onclick = (e) => { const b = e.target.closest('.chip'); if (!b) return; b.classList.toggle('on'); b.setAttribute('aria-pressed', String(b.classList.contains('on'))); };
+  });
+  formBar(form, { save: async () => {
+    // (Rules of services not shown here, not set up now, are kept.)
+    const rules = Object.assign({}, cur().alerts.service_rules || {});
+    let ok = true;
+    form.querySelectorAll('[data-sr]').forEach(box => {
+      const id = box.dataset.sr, h = trRead(box, 'srh_' + id);
+      const objects = rd(box, 'sr_' + id) === 'some' ? [...box.querySelectorAll('[data-srlist] .chip.on')].map(b => b.dataset.so) : [];
+      if (!h.ok) { ok = false; return; }
+      if (objects.length || h.value) rules[id] = h.value ? { objects, hours: h.value } : { objects };
+      else delete rules[id];
+    });
+    if (!ok) throw new Error(t('settings.fix_fields', 'Fix the highlighted fields first.'));
+    await postSettings({ alerts: { service_rules: rules } });
+    cur().alerts.service_rules = rules;
+    if (redraw) setTimeout(redraw, 0);
+  } });
+}
+
 function servicesPane(el) {
   el.innerHTML = '<p class="empty">' + t('settings.loading', 'Loading...') + '</p>';
   let s, open = null;
@@ -441,17 +487,36 @@ function servicesPane(el) {
           (on ? '<button class="btn danger" type="button" data-svclear>' + t('settings.remove', 'Remove') + '</button>' : '') + '</div>' : '') +
         '<div class="hint sv-out" data-svout role="status"></div></div>')) + '</div>' : '') + '</section>';
   }
+  // Draw "What each service gets" again from the settings as they are now, unless it holds unsaved edits.
+  function redrawRules() {
+    const b = el.querySelector('[data-srblock]');
+    if (!b || b.querySelector('.ac-bar.dirty')) return;
+    const fresh = document.createElement('div');
+    fresh.innerHTML = serviceRulesHtml(s);
+    if (fresh.firstElementChild) b.replaceWith(fresh.firstElementChild); else b.remove();
+    wireServiceRules(el, () => s, redrawRules);
+  }
   function draw() {
     const grp = (g) => CARDS.filter(c => c.grp === g).map(cardHtml).join('');
     const advOpen = CARDS.some(c => c.grp === 'adv' && (c.id === open || configured(c)));
+    // (Saving or removing a service redraws the page: unsaved changes in "What each service gets"
+    // are kept by keeping that block as it is; it shows a new service once it is saved.)
+    const oldRules = el.querySelector('[data-srblock]');
+    const keepRules = oldRules && oldRules.querySelector('.ac-bar.dirty') ? oldRules : null;
     el.innerHTML = lead(t('settings.choose_alerts', 'Choose where alerts are sent. Set each one up once; every camera uses all of them unless its own settings (Cameras, a camera, Alerts tab) pick some.'), t('settings.browser_push', 'Browser and phone push is enough for most homes.')) +
       '<p class="hint">' + t('settings.alerts_hint', 'How often alerts go out, and their priority, are under {limits}; what an alert says is under {rules}.', { limits: '<a href="#settings/detection/limits">' + t('settings.limits_link', 'Limits &amp; priority') + '</a>', rules: '<a href="#settings/detection/rules">' + t('settings.rules_label', 'Alert rules') + '</a>' }) + '</p>' +
       '<div class="sp-grp"><b>' + t('settings.recommended', 'Recommended') + '</b></div><div class="sv-list">' + grp('rec') + '</div>' +
       '<div class="sp-grp"><b>' + t('settings.phone_apps_email', 'Phone apps and email') + '</b></div><div class="sv-list">' + grp('apps') + '</div>' +
-      more(t('settings.advanced_connections', 'Advanced connections'), '<p class="hint">' + t('settings.advanced_hint', 'For automations and other software: Webhook, Image post, Action command and MQTT.') + '</p><div class="sv-list">' + grp('adv') + '</div>', advOpen);
+      more(t('settings.advanced_connections', 'Advanced connections'), '<p class="hint">' + t('settings.advanced_hint', 'For automations and other software: Webhook, Image post, Action command and MQTT.') + '</p><div class="sv-list">' + grp('adv') + '</div>', advOpen) +
+      (keepRules ? '<div data-srslot></div>' : serviceRulesHtml(s));
+    if (keepRules) el.querySelector('[data-srslot]').replaceWith(keepRules); else wireServiceRules(el, () => s, redrawRules);
     el.querySelectorAll('.sv-head').forEach(b => {
       b.onclick = async () => {
         if (!(await confirmLeave())) return;
+        // (Nothing is unsaved now, or the person chose to drop it: the rules block is drawn again
+        // from the settings, not kept.)
+        const rules = el.querySelector('[data-srblock]');
+        if (rules) rules.remove();
         const id = b.parentNode.dataset.card; open = open === id ? null : id; draw();
       };
     });
@@ -484,10 +549,11 @@ function servicesPane(el) {
     const clr = body.querySelector('[data-svclear]');
     if (clr) clr.onclick = async () => {
       if (!(await confirmDialog({ title: t('settings.remove_title', 'Remove {label}?', { label: card.label }), body: t('settings.remove_body', '{label} stops receiving alerts. Its saved details are deleted from this server.', { label: card.label }), ok: t('settings.remove', 'Remove'), danger: true }))) return;
-      clearUnsaved(shell);
       const patch = {};
       for (const [k, , kind] of card.fields) patch[k] = kind === 'bool' ? false : kind === 'list' ? [] : null;
-      try { await postSettings({ alerts: patch }); savedToast(t('settings.removed', '{label} removed', { label: card.label })); await load(); }
+      // (Only this card's own edits are dropped, and only once it is removed: unsaved
+      // edits elsewhere on the page, such as "What each service gets", stay guarded.)
+      try { await postSettings({ alerts: patch }); clearUnsaved(body); savedToast(t('settings.removed', '{label} removed', { label: card.label })); await load(); }
       catch (err) { out.textContent = errText(err); out.classList.add('bad'); }
     };
     const f0 = body.querySelector('[data-f]:not([data-live])');

@@ -73,6 +73,21 @@ for page in ("index.html", "display.html"):
         _Pages(os.path.relpath(pth, ROOT)).feed(open(pth, encoding="utf-8").read())
 
 out = {"lang": "en", "messages": {k: [v, fingerprint(v)] for k, v in sorted(msgs.items())}}
+if "--check" in sys.argv[1:]:
+    # (Release check: lang/en.json must be what the code says, nothing written.)
+    try:
+        have = json.load(open(os.path.join(ROOT, "lang", "en.json"), encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        have = {"error": str(e)}
+    for b in bad:
+        print("PROBLEM", b)
+    if have != out:
+        hm, om = have.get("messages", {}), out["messages"]
+        for k in sorted(set(hm) | set(om)):
+            if hm.get(k) != om.get(k):
+                print("lang/en.json is out of date at %s (run tools/i18n/build-en.py)" % k)
+        sys.exit(1)
+    sys.exit(1 if bad else 0)
 os.makedirs(os.path.join(ROOT, "lang"), exist_ok=True)
 json.dump(out, open(os.path.join(ROOT, "lang", "en.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=0, sort_keys=True)
 print("%d messages, %d words" % (len(msgs), sum(len(v.split()) for v in msgs.values())))

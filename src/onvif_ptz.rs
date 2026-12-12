@@ -641,31 +641,43 @@ fn creds_for(xaddr: &str, username: &str, password: &str) -> Result<(Credentials
 
 /// Service address from GetCapabilities, falling back to GetServices.
 /// The address of one of the device's services: None when the device
-/// answered without it (a refusal, such as a wrong password, is an answer:
-/// asking again every minute could lock the camera's sign-in); an error only
-/// when the network failed both questions (off, unreachable, no answer in
-/// time), so a PTZ camera that was off is not remembered as having no PTZ.
+/// answered without it; an error when the network failed both questions
+/// (off, unreachable, no answer in time), so a PTZ camera that was off is not
+/// remembered as having no PTZ, or when the device refused the sign-in and
+/// gave no list at all (a wrong password: the refusal is passed on, so the
+/// camera is asked again hours later, not taken for one without PTZ). The
+/// first refusal ends the asking: the other question carries the same login,
+/// and each refused one counts toward the camera's lockout.
 fn service_xaddr(c: &mut Client, dev_url: &str, capability: &str, ns_suffix: &str) -> Result<Option<String>> {
     let bodies = [
         body_get_all_capabilities(),
         "<tds:GetServices><tds:IncludeCapability>false</tds:IncludeCapability></tds:GetServices>",
     ];
     let mut answered = false;
+    let mut listed = false;
     let mut last = None;
+    let mut refused = None;
     for body in bodies {
         match c.call(dev_url, "", body, true, CALL_TIMEOUT) {
             Ok(xml) => {
                 answered = true;
+                listed = true;
                 if let Some(x) = parse_service_xaddr(&xml, capability, ns_suffix) {
                     return Ok(Some(c.fix_host(&x)));
                 }
+            }
+            Err(e) if crate::onvif::sign_in_refused(&e) => {
+                answered = true;
+                refused = Some(e);
+                break;
             }
             Err(e) if crate::onvif::device_answered(&e) => answered = true,
             Err(e) => last = Some(e),
         }
     }
-    match last {
-        Some(e) if !answered => Err(e.context(format!("asking for the {capability} service"))),
+    match (refused, last) {
+        (Some(e), _) if !listed => Err(e.context(format!("asking for the {capability} service"))),
+        (_, Some(e)) if !answered => Err(e.context(format!("asking for the {capability} service"))),
         _ => Ok(None),
     }
 }
@@ -777,6 +789,10 @@ pub struct PtzTarget {
     pub port: u16,
     pub username: String,
     pub password: String,
+    /// The port was found by the search only because it said 401 (no SOAP
+    /// answer): it may be a web page with a password, not ONVIF, so a refused
+    /// sign-in there means no PTZ, not a wrong password.
+    pub port_unsure: bool,
 }
 
 /// Build a target from a camera's config: URL host + `onvif_port`, with the
@@ -791,7 +807,7 @@ pub fn target_from_config(cfg: &CameraConfig) -> Result<PtzTarget> {
             password = p;
         }
     }
-    Ok(PtzTarget { host, port, username, password })
+    Ok(PtzTarget { host, port, username, password, port_unsure: false })
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -939,8 +955,13 @@ fn creds_of(t: &PtzTarget) -> Credentials {
 fn resolve_session(t: &PtzTarget, c: &mut Client) -> Result<PtzSession> {
     c.sync_clock();
     let dev_url = format!("http://{}:{}/onvif/device_service", t.host, t.port);
-    let ptz_url = service_xaddr(c, &dev_url, "PTZ", "/ptz/wsdl")?
-        .ok_or_else(|| NoPtz("this camera has no PTZ service".into()))?;
+    let ptz_url = match service_xaddr(c, &dev_url, "PTZ", "/ptz/wsdl") {
+        // (A port the search took only for its 401 may be a web page with a
+        // password: its refusal says nothing about ONVIF.)
+        Err(e) if t.port_unsure && crate::onvif::sign_in_refused(&e) => None,
+        r => r?,
+    }
+    .ok_or_else(|| NoPtz("this camera has no PTZ service".into()))?;
     let media_url = service_xaddr(c, &dev_url, "Media", "/media/wsdl")
         .ok()
         .flatten()
@@ -1576,6 +1597,22 @@ pub struct CapsEntry {
     pub at: Instant,
     pub caps: PtzCaps,
     pub error: Option<String>,
+    /// The camera refused the sign-in (a wrong ONVIF password: HTTP 401, a
+    /// fault saying not authorized), not a network failure: asked again only after
+    /// [`REFUSED_RETRY`], as repeated failed sign-ins can lock a camera.
+    pub refused: bool,
+}
+
+/// How long a failed check stands before the camera is asked again: a
+/// minute when it did not answer, hours when it answered with a refusal.
+pub const FAILED_RETRY: Duration = Duration::from_secs(60);
+pub const REFUSED_RETRY: Duration = Duration::from_secs(6 * 3600);
+
+impl CapsEntry {
+    /// A failed check old enough to ask the camera again.
+    pub fn due_again(&self) -> bool {
+        self.error.is_some() && self.at.elapsed() > if self.refused { REFUSED_RETRY } else { FAILED_RETRY }
+    }
 }
 
 fn caps_cache() -> &'static Mutex<HashMap<usize, CapsEntry>> {
@@ -1583,8 +1620,13 @@ fn caps_cache() -> &'static Mutex<HashMap<usize, CapsEntry>> {
     C.get_or_init(Default::default)
 }
 
+/// The connection settings an answer belongs to (kept in memory only; the
+/// password as a hash, so fixing a wrong one of the same length counts).
 pub fn fingerprint(cfg: &CameraConfig) -> String {
-    format!("{}|{:?}|{}|{}", cfg.url, cfg.onvif_port, cfg.username, cfg.password.len())
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    cfg.password.hash(&mut h);
+    format!("{}|{:?}|{}|{:016x}", cfg.url, cfg.onvif_port, cfg.username, h.finish())
 }
 
 /// The cached answer for a camera, whatever settings it was made for.
@@ -1597,20 +1639,128 @@ pub fn cached_caps(id: usize, fp: &str) -> Option<CapsEntry> {
     caps_cache().lock().unwrap().get(&id).filter(|e| e.fingerprint == fp).cloned()
 }
 
-/// Check (and remember) a camera's capabilities; waits at most ~5 s.
-pub fn check_caps(id: usize, cfg: &CameraConfig) -> CapsEntry {
-    let fp = fingerprint(cfg);
-    let (caps, error) = match target_from_config(cfg) {
-        Err(_) => (PtzCaps::default(), None), // no ONVIF configured
-        Ok(t) => match run_with_timeout(Duration::from_secs(5), move || ptz_probe_caps(&t)) {
-            Some(Ok(c)) => (c, None),
-            Some(Err(e)) => (PtzCaps::default(), Some(format!("{e:#}"))),
-            None => (PtzCaps::default(), Some("the camera did not answer in time".to_string())),
-        },
+/// Run `f`, and once more when the camera refused the sign-in: the failed
+/// call dropped its session, so the second one reads the camera's clock
+/// again (a camera whose clock jumped refuses a WS-Security sign-in made for
+/// the old time, which is no wrong password).
+pub fn again_if_refused<T>(f: impl Fn() -> Result<T>) -> Result<T> {
+    match f() {
+        Err(e) if crate::onvif::sign_in_refused(&e) => f(),
+        r => r,
+    }
+}
+
+/// Takes a check off the running ones when dropped (also when it panics, so
+/// the camera is not left unchecked until a restart), unless a newer check
+/// of the camera has taken its place.
+struct Checking(usize, u64, String);
+impl Drop for Checking {
+    fn drop(&mut self) {
+        let mut c = checking().lock().unwrap_or_else(|p| p.into_inner());
+        if c.get(&self.0).is_some_and(|(tok, _)| *tok == self.1) {
+            c.remove(&self.0);
+            if std::thread::panicking() {
+                // (A failed check like any other: asked again a minute later,
+                // not at every 15 s pass for lack of an answer.)
+                let e = CapsEntry { fingerprint: std::mem::take(&mut self.2), at: Instant::now(), caps: PtzCaps::default(), error: Some("the check failed".into()), refused: false };
+                caps_cache().lock().unwrap_or_else(|p| p.into_inner()).insert(self.0, e);
+            }
+        }
+    }
+}
+
+/// The running capability check per camera: its token and the settings
+/// (fingerprint) it is for. Lock order: this, then [`caps_cache`].
+fn checking() -> &'static Mutex<HashMap<usize, (u64, String)>> {
+    static C: OnceLock<Mutex<HashMap<usize, (u64, String)>>> = OnceLock::new();
+    C.get_or_init(Default::default)
+}
+
+fn caps_entry_of(fp: String, r: Result<PtzCaps>) -> CapsEntry {
+    let (caps, error, refused) = match r {
+        Ok(c) => (c, None, false),
+        Err(e) => (PtzCaps::default(), Some(format!("{e:#}")), crate::onvif::sign_in_refused(&e)),
     };
-    let e = CapsEntry { fingerprint: fp, at: Instant::now(), caps, error };
-    caps_cache().lock().unwrap().insert(id, e.clone());
-    e
+    CapsEntry { fingerprint: fp, at: Instant::now(), caps, error, refused }
+}
+
+/// Check (and remember) a camera's capabilities; waits at most ~5 s. A check
+/// that takes longer keeps going and remembers its own answer when it ends
+/// (a refused sign-in then waits its hours like any other). No second check
+/// for the same settings starts while one runs; a check for new settings
+/// takes the place of one still running for old ones, whose answer is then
+/// dropped.
+pub fn check_caps(id: usize, cfg: &CameraConfig) -> CapsEntry {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    let fp = fingerprint(cfg);
+    let Ok(t) = target_from_config(cfg) else {
+        // No ONVIF configured (a check still running for old settings is dropped).
+        let e = CapsEntry { fingerprint: fp, at: Instant::now(), caps: PtzCaps::default(), error: None, refused: false };
+        let mut busy = checking().lock().unwrap();
+        busy.remove(&id);
+        caps_cache().lock().unwrap().insert(id, e.clone());
+        return e;
+    };
+    let mut t = t;
+    t.port_unsure = found_unsure(id, cfg);
+    let waiting = CapsEntry { fingerprint: fp.clone(), at: Instant::now(), caps: PtzCaps::default(), error: Some("the camera did not answer in time".to_string()), refused: false };
+    let token = NEXT.fetch_add(1, Ordering::SeqCst);
+    {
+        let mut busy = checking().lock().unwrap();
+        if busy.get(&id).is_some_and(|(_, f)| *f == fp) {
+            drop(busy);
+            // (One is running for these settings: its answer is the one kept.)
+            return cached_caps(id, &fp).unwrap_or(waiting);
+        }
+        busy.insert(id, (token, fp.clone()));
+    }
+    let (tx, rx) = std::sync::mpsc::channel();
+    let fp2 = fp.clone();
+    // (Made before the thread, so a thread that cannot start leaves nothing behind.)
+    let guard = Checking(id, token, fp2.clone());
+    std::thread::spawn(move || {
+        let _guard = guard;
+        let e = caps_entry_of(fp2, again_if_refused(|| ptz_probe_caps(&t)));
+        // (Stored and marked done together, and only while this is still the
+        // camera's current check: an answer for replaced settings, or after
+        // a newer check began, is dropped.)
+        let mut busy = checking().lock().unwrap();
+        if busy.get(&id).is_some_and(|(tok, _)| *tok == token) {
+            caps_cache().lock().unwrap().insert(id, e.clone());
+            busy.remove(&id);
+        }
+        drop(busy);
+        let _ = tx.send(e);
+    });
+    match rx.recv_timeout(Duration::from_secs(5)) {
+        Ok(e) => e,
+        Err(_) => {
+            let busy = checking().lock().unwrap();
+            if busy.get(&id).is_some_and(|(tok, _)| *tok == token) {
+                caps_cache().lock().unwrap().insert(id, waiting.clone());
+                waiting
+            } else {
+                drop(busy);
+                cached_caps(id, &fp).unwrap_or(waiting)
+            }
+        }
+    }
+}
+
+/// A PTZ call to a camera whose capabilities were known failed with a
+/// refused sign-in (its password changed): remember it as refused, so it is
+/// not asked again (presets, every minute per open view) for hours.
+pub fn note_refused(id: usize, fingerprint: &str, e: &anyhow::Error) {
+    if !crate::onvif::sign_in_refused(e) {
+        return;
+    }
+    // (Only the answer for these settings: not one made since for new ones.)
+    if let Some(x) = caps_cache().lock().unwrap().get_mut(&id).filter(|x| x.fingerprint == fingerprint) {
+        x.caps = PtzCaps::default();
+        x.error = Some(format!("{e:#}"));
+        x.refused = true;
+        x.at = Instant::now();
+    }
 }
 
 // --- Finding a camera's ONVIF port when none is configured ---
@@ -1627,6 +1777,8 @@ pub struct FindEntry {
     /// Host and login the answer belongs to.
     pub fingerprint: String,
     pub port: Option<u16>,
+    /// The port gave a SOAP answer (false: it only said 401).
+    pub sure: bool,
     pub at: Instant,
     pub scanning: bool,
 }
@@ -1685,7 +1837,14 @@ fn tcp_open(host: &str, port: u16, wait: Duration) -> bool {
 /// Try the common ONVIF ports on `host`: the first with a real SOAP answer wins.
 /// A port that only says 401 may be a password-protected web page, so it counts
 /// only when none does better (some cameras do want a login even for this).
+#[cfg(test)]
 pub fn probe_ports(host: &str, ports: &[u16]) -> Option<u16> {
+    probe_ports_sure(host, ports).map(|(p, _)| p)
+}
+
+/// Like [`probe_ports`], and whether the port gave a SOAP answer (false: it
+/// only said 401).
+pub fn probe_ports_sure(host: &str, ports: &[u16]) -> Option<(u16, bool)> {
     let mut only_401 = None;
     for &port in ports {
         if !tcp_open(host, port, Duration::from_millis(1200)) {
@@ -1699,10 +1858,10 @@ pub fn probe_ports(host: &str, ports: &[u16]) -> Option<u16> {
             .call(&url, "", "<tds:GetSystemDateAndTime/>", false, Duration::from_secs(4))
             .map_err(|e| format!("{e:#}"));
         if is_soap_answer(&ans) {
-            return Some(port);
+            return Some((port, true));
         }
         if looks_like_onvif(&ans) && only_401.is_none() {
-            only_401 = Some(port);
+            only_401 = Some((port, false));
         }
     }
     only_401
@@ -1718,7 +1877,7 @@ pub fn find_begin(id: usize, cfg: &CameraConfig, force: bool) -> bool {
     let e = m.get(&id);
     let ok = if force { !e.is_some_and(|e| e.scanning) } else { find_due(e, &fp, Instant::now()) };
     if ok {
-        m.insert(id, FindEntry { fingerprint: fp, port: None, at: Instant::now(), scanning: true });
+        m.insert(id, FindEntry { fingerprint: fp, port: None, sure: false, at: Instant::now(), scanning: true });
     }
     ok
 }
@@ -1727,8 +1886,9 @@ pub fn find_begin(id: usize, cfg: &CameraConfig, force: bool) -> bool {
 pub fn find_run(id: usize, cfg: &CameraConfig) -> Option<u16> {
     let fp = find_fingerprint(cfg);
     let host = crate::onvif::host_from_rtsp_url(&cfg.url).unwrap_or_default();
-    let port = probe_ports(&host, &ONVIF_PORTS);
-    find_cache().lock().unwrap().insert(id, FindEntry { fingerprint: fp, port, at: Instant::now(), scanning: false });
+    let found = probe_ports_sure(&host, &ONVIF_PORTS);
+    let (port, sure) = (found.map(|f| f.0), found.is_some_and(|f| f.1));
+    find_cache().lock().unwrap().insert(id, FindEntry { fingerprint: fp, port, sure, at: Instant::now(), scanning: false });
     port
 }
 
@@ -1738,10 +1898,38 @@ pub fn find_entry(id: usize, cfg: &CameraConfig) -> Option<FindEntry> {
     find_cache().lock().unwrap().get(&id).filter(|e| e.fingerprint == fp).cloned()
 }
 
+/// (Tests elsewhere: remember a search answer for a camera.)
+#[cfg(test)]
+pub fn test_found(id: usize, cfg: &CameraConfig, port: u16, sure: bool) {
+    find_cache().lock().unwrap().insert(id, FindEntry { fingerprint: find_fingerprint(cfg), port: Some(port), sure, at: Instant::now(), scanning: false });
+}
+
+/// Whether the camera's ONVIF port (in its effective config) is one the search
+/// took only for a 401, not one that gave a SOAP answer. (A port set by hand
+/// has no search answer: effective_cfg drops it.)
+pub fn found_unsure(id: usize, cfg: &CameraConfig) -> bool {
+    find_entry(id, cfg).is_some_and(|e| !e.sure && e.port.is_some() && e.port == cfg.onvif_port)
+}
+
 /// The camera's config with the port the search found filled in (if it has
 /// none of its own). Used at runtime only; the file is never rewritten.
 pub fn effective_cfg(id: usize, cfg: &CameraConfig) -> CameraConfig {
     let mut c = cfg.clone();
+    // A port of its own: an old search answer is no longer about this camera
+    // (and must not make a hand-set port look like one found only by its 401).
+    if c.onvif_port.is_some() {
+        // (The PTZ answer for the found port goes too: the same port set by hand
+        // gives the same settings, so it would be kept and never asked again.)
+        let had = find_cache().lock().unwrap().remove(&id).is_some();
+        if had {
+            // (A check still running for the found port is no longer the
+            // camera's current one: its answer is dropped, not kept.)
+            let mut busy = checking().lock().unwrap();
+            busy.remove(&id);
+            caps_cache().lock().unwrap().remove(&id);
+        }
+        return c;
+    }
     if c.onvif_port.is_none() && find_wanted(&c) {
         c.onvif_port = find_entry(id, &c).and_then(|e| e.port);
     }
@@ -2218,7 +2406,7 @@ mod tests {
     #[test]
     fn find_backoff_and_retry_rules() {
         let t0 = Instant::now();
-        let mk = |fp: &str, port, scanning, at| FindEntry { fingerprint: fp.into(), port, at, scanning };
+        let mk = |fp: &str, port, scanning, at| FindEntry { fingerprint: fp.into(), port, sure: true, at, scanning };
         assert!(find_due(None, "a", t0));
         // running: never start a second one
         assert!(!find_due(Some(&mk("a", None, true, t0)), "a", t0 + FIND_BACKOFF * 2));
@@ -2257,7 +2445,7 @@ mod tests {
         let mut c = test_cfg("rtsp://10.9.9.9:554/s");
         let id = 987_654;
         assert_eq!(effective_cfg(id, &c).onvif_port, None);
-        find_cache().lock().unwrap().insert(id, FindEntry { fingerprint: find_fingerprint(&c), port: Some(8080), at: Instant::now(), scanning: false });
+        find_cache().lock().unwrap().insert(id, FindEntry { fingerprint: find_fingerprint(&c), port: Some(8080), sure: true, at: Instant::now(), scanning: false });
         assert_eq!(effective_cfg(id, &c).onvif_port, Some(8080));
         c.onvif_port = Some(2020);
         assert_eq!(effective_cfg(id, &c).onvif_port, Some(2020));
@@ -2424,26 +2612,216 @@ mod tests {
         target_from_config(&c).unwrap()
     }
 
+    /// A camera's reply to `req`: its PTZ and media services to anyone, a
+    /// refused sign-in (HTTP 401) to everything else (a wrong ONVIF password).
+    fn lists_ptz_refuses_rest(req: &str, port: u16) -> String {
+        if req.contains("GetCapabilities") {
+            let b = format!("<s:Envelope xmlns:s=\"http://www.w3.org/2003/05/soap-envelope\"><s:Body><tds:GetCapabilitiesResponse xmlns:tds=\"http://www.onvif.org/ver10/device/wsdl\" xmlns:tt=\"{NS_SCHEMA}\"><tds:Capabilities><tt:Media><tt:XAddr>http://127.0.0.1:{port}/onvif/media</tt:XAddr></tt:Media><tt:PTZ><tt:XAddr>http://127.0.0.1:{port}/onvif/ptz</tt:XAddr></tt:PTZ></tds:Capabilities></tds:GetCapabilitiesResponse></s:Body></s:Envelope>");
+            format!("HTTP/1.1 200 OK\r\nContent-Type: application/soap+xml\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{b}", b.len())
+        } else {
+            "HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_string()
+        }
+    }
+
+    #[test]
+    fn a_check_for_new_settings_is_not_held_up_or_undone_by_one_for_old_settings() {
+        // The first question is answered slowly (the old settings' check),
+        // everything else at once.
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let n = asked.clone();
+        std::thread::spawn(move || {
+            for s in l.incoming().flatten() {
+                let n = n.clone();
+                std::thread::spawn(move || {
+                    let mut s = s;
+                    let (_, body) = crate::test_ports::read_http_request(&mut s);
+                    if n.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
+                        std::thread::sleep(Duration::from_millis(6500));
+                    }
+                    let _ = std::io::Write::write_all(&mut s, lists_ptz_refuses_rest(&String::from_utf8_lossy(&body), port).as_bytes());
+                });
+            }
+        });
+        let cfg = |pw: &str| -> CameraConfig { toml::from_str(&format!("name = \"c\"\nurl = \"rtsp://127.0.0.1:554/s\"\nonvif_port = {port}\nusername = \"u\"\npassword = \"{pw}\"\n")).unwrap() };
+        let (old, new) = (cfg("old"), cfg("new"));
+        let first = check_caps(9_104, &old);
+        assert!(first.error.is_some() && !first.refused, "gave up waiting: {first:?}");
+        // New settings while the old check still runs: checked now.
+        let e = check_caps(9_104, &new);
+        assert!(e.refused && e.fingerprint == fingerprint(&new), "{e:?}");
+        // The old check's late answer does not replace the new one.
+        std::thread::sleep(Duration::from_millis(3000));
+        let kept = cached_any(9_104).unwrap();
+        assert_eq!(kept.fingerprint, fingerprint(&new), "{kept:?}");
+    }
+
+    #[test]
+    fn a_refused_sign_in_is_asked_again_only_hours_later() {
+        // A camera that lists its PTZ service to anyone but refuses the
+        // sign-in for the rest (a wrong ONVIF password).
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            for s in l.incoming().flatten() {
+                let mut s = s;
+                let (_, body) = crate::test_ports::read_http_request(&mut s);
+                let _ = std::io::Write::write_all(&mut s, lists_ptz_refuses_rest(&String::from_utf8_lossy(&body), port).as_bytes());
+            }
+        });
+        let cfg: CameraConfig = toml::from_str(&format!("name = \"c\"\nurl = \"rtsp://127.0.0.1:554/s\"\nonvif_port = {port}\nusername = \"u\"\npassword = \"wrong\"\n")).unwrap();
+        let e = check_caps(9_101, &cfg);
+        assert!(e.error.is_some() && e.refused, "{e:?}");
+        assert!(!e.due_again(), "not asked again a minute later");
+        assert!(e.at.elapsed() < FAILED_RETRY && REFUSED_RETRY >= Duration::from_secs(3600));
+        // A camera that is off is not a refusal: asked again a minute later.
+        let off = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let cfg_off: CameraConfig = toml::from_str(&format!("name = \"c\"\nurl = \"rtsp://127.0.0.1:554/s\"\nonvif_port = {off}\nusername = \"u\"\npassword = \"p\"\n")).unwrap();
+        let e = check_caps(9_102, &cfg_off);
+        assert!(e.error.is_some() && !e.refused, "{e:?}");
+        // A slow camera: the check gives up waiting after 5 s, but its own
+        // answer (refused) is kept when it comes, and no second check starts.
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let slow = l.local_addr().unwrap().port();
+        let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let n = asked.clone();
+        std::thread::spawn(move || {
+            for s in l.incoming().flatten() {
+                // (Each connection on its own thread: a second check would be
+                // seen at once, not wait behind the slow first answer.)
+                let n = n.clone();
+                std::thread::spawn(move || {
+                    let mut s = s;
+                    let (_, body) = crate::test_ports::read_http_request(&mut s);
+                    if n.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
+                        std::thread::sleep(Duration::from_millis(6500));
+                    }
+                    let _ = std::io::Write::write_all(&mut s, lists_ptz_refuses_rest(&String::from_utf8_lossy(&body), slow).as_bytes());
+                });
+            }
+        });
+        let cfg_slow: CameraConfig = toml::from_str(&format!("name = \"c\"\nurl = \"rtsp://127.0.0.1:554/s\"\nonvif_port = {slow}\nusername = \"u\"\npassword = \"p\"\n")).unwrap();
+        let e = check_caps(9_103, &cfg_slow);
+        assert!(e.error.is_some() && !e.refused, "gave up waiting: {e:?}");
+        let again = check_caps(9_103, &cfg_slow);
+        assert!(again.error.is_some(), "{again:?}");
+        assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1, "no second check while one runs");
+        let t0 = Instant::now();
+        while t0.elapsed() < Duration::from_secs(20) && !cached_any(9_103).is_some_and(|x| x.refused) {
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        let late = cached_any(9_103).unwrap();
+        assert!(late.refused && !late.due_again(), "the late answer is kept: {late:?}");
+        // Fixing the password (even one of the same length) is new settings.
+        let mut fixed = cfg.clone();
+        fixed.password = "right".into();
+        assert_ne!(fingerprint(&cfg), fingerprint(&fixed));
+    }
+
+    #[test]
+    fn a_port_found_only_by_its_401_is_no_ptz_not_a_wrong_password() {
+        // A web page with a password (HTTP 401, no SOAP) on the port the search
+        // found: a refusal there is not ONVIF saying the password is wrong.
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let n = asked.clone();
+        std::thread::spawn(move || {
+            for s in l.incoming().flatten() {
+                let mut s = s;
+                let (_, body) = crate::test_ports::read_http_request(&mut s);
+                if !String::from_utf8_lossy(&body).contains("GetSystemDateAndTime") {
+                    n.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                }
+                let _ = std::io::Write::write_all(&mut s, b"HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"x\"\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            }
+        });
+        // (No port of its own: the search found this one.)
+        let c = test_cfg("rtsp://u:p@127.0.0.1:554/s");
+        assert!(probe_ports_sure("127.0.0.1", &[port]) == Some((port, false)), "only a 401: not sure");
+        for (id, sure) in [(9_106usize, false), (9_107usize, true)] {
+            find_cache().lock().unwrap().insert(id, FindEntry { fingerprint: find_fingerprint(&c), port: Some(port), sure, at: Instant::now(), scanning: false });
+            let eff = effective_cfg(id, &c);
+            assert_eq!(eff.onvif_port, Some(port));
+            assert_eq!(found_unsure(id, &eff), !sure);
+            asked.store(0, std::sync::atomic::Ordering::SeqCst);
+            let e = check_caps(id, &eff);
+            if sure {
+                // A port that gave a SOAP answer: its refusal is a wrong password.
+                assert!(e.refused && e.error.is_some(), "{e:?}");
+            } else {
+                assert!(!e.refused && e.error.is_none() && !e.caps.ptz, "no PTZ, no note: {e:?}");
+                assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1, "asked once, not again with a fresh session");
+            }
+        }
+        // A port set by hand is never unsure, also when an old search found the
+        // same port only by its 401: the camera's own port drops that answer.
+        let mut own = c.clone();
+        own.onvif_port = Some(port);
+        find_cache().lock().unwrap().insert(9_108, FindEntry { fingerprint: find_fingerprint(&own), port: Some(port), sure: false, at: Instant::now(), scanning: false });
+        // (First as found: "no PTZ" is kept for those settings.)
+        let found = effective_cfg(9_108, &c);
+        assert!(!check_caps(9_108, &found).refused);
+        assert!(cached_caps(9_108, &fingerprint(&found)).is_some());
+        let eff = effective_cfg(9_108, &own);
+        assert_eq!(fingerprint(&eff), fingerprint(&found), "the same settings either way");
+        assert!(cached_caps(9_108, &fingerprint(&eff)).is_none(), "the answer for the found port is not kept for the hand-set one");
+        assert!(!found_unsure(9_108, &eff), "a hand-set port is never unsure");
+        assert!(check_caps(9_108, &eff).refused, "its refusal is a wrong password");
+    }
+
     #[test]
     fn a_ptz_camera_that_is_off_is_not_taken_for_one_without_ptz() {
         // A port nothing listens on: the camera is off or unreachable.
         let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
         let e = ptz_probe_caps(&picky_target(port)).expect_err("no answer is an error, checked again later");
         assert!(e.downcast_ref::<NoPtz>().is_none(), "{e:#}");
-        // A camera that refuses (wrong password: HTTP 401 to everything) has
-        // answered: no PTZ, not asked again every minute.
+        // A camera that refuses even the list of its services (wrong
+        // password: HTTP 401 to everything) is a refused sign-in, not a
+        // camera without PTZ: checked again hours later. Asked once only:
+        // the other question would be one more wrong password.
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let n = asked.clone();
+        std::thread::spawn(move || {
+            for s in l.incoming().flatten() {
+                let mut s = s;
+                let (_, body) = crate::test_ports::read_http_request(&mut s);
+                // (The clock read carries no sign-in; it is not counted.)
+                if !String::from_utf8_lossy(&body).contains("GetSystemDateAndTime") {
+                    n.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                }
+                let _ = std::io::Write::write_all(&mut s, b"HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            }
+        });
+        let e = ptz_probe_caps(&picky_target(port)).expect_err("a refusal is not a camera without PTZ");
+        assert!(e.downcast_ref::<NoPtz>().is_none() && crate::onvif::sign_in_refused(&e), "{e:#}");
+        assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1, "one refused question per probe");
+        let cfg: CameraConfig = toml::from_str(&format!("name = \"c\"\nurl = \"rtsp://127.0.0.1:554/s\"\nonvif_port = {port}\nusername = \"u\"\npassword = \"wrong\"\n")).unwrap();
+        let c = check_caps(9_105, &cfg);
+        assert!(c.error.is_some() && c.refused && !c.due_again(), "waits its hours: {c:?}");
+        assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 3, "a check: one probe, one more with a fresh session");
+        // A camera that answers the list without PTZ, then refuses the other
+        // question, has no PTZ: that is its answer. A refusal ends the
+        // asking: the other question is not sent with the same login.
         let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let port = l.local_addr().unwrap().port();
         std::thread::spawn(move || {
             for s in l.incoming().flatten() {
                 let mut s = s;
-                let _ = s.set_read_timeout(Some(Duration::from_millis(500)));
-                let mut buf = [0u8; 65536];
-                let _ = std::io::Read::read(&mut s, &mut buf);
-                let _ = std::io::Write::write_all(&mut s, b"HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                let (_, body) = crate::test_ports::read_http_request(&mut s);
+                let reply = if String::from_utf8_lossy(&body).contains("GetCapabilities") {
+                    let x = "<s:Envelope xmlns:s=\"http://www.w3.org/2003/05/soap-envelope\"><s:Body><tds:GetServicesResponse xmlns:tds=\"http://www.onvif.org/ver10/device/wsdl\"><tds:Service><tds:Namespace>http://www.onvif.org/ver10/media/wsdl</tds:Namespace><tds:XAddr>http://127.0.0.1/m</tds:XAddr></tds:Service></tds:GetServicesResponse></s:Body></s:Envelope>";
+                    format!("HTTP/1.1 200 OK\r\nContent-Type: application/soap+xml\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{x}", x.len())
+                } else {
+                    "HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_string()
+                };
+                let _ = std::io::Write::write_all(&mut s, reply.as_bytes());
             }
         });
-        assert_eq!(ptz_probe_caps(&picky_target(port)).expect("a refusal is an answer"), PtzCaps::default());
+        assert_eq!(ptz_probe_caps(&picky_target(port)).expect("listed without PTZ"), PtzCaps::default());
         // Once it answers, its PTZ is found.
         let (port, _) = picky_ptz_camera(|_| false);
         assert!(ptz_probe_caps(&picky_target(port)).unwrap().ptz);

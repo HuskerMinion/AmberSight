@@ -1605,31 +1605,101 @@ impl CameraConfig {
     }
 
     pub fn notifies_for_labels(&self, want: Option<&Vec<String>>, objects: &[String]) -> bool {
-        let Some(want) = want.filter(|l| !l.is_empty()) else { return true };
-        if objects.iter().any(|o| always_notifies(o)) {
-            return true;
-        }
-        let want: Vec<String> = want.iter().map(|w| w.trim().to_lowercase()).collect();
-        objects.iter().any(|o| {
-            let o = o.trim().to_lowercase();
-            want.iter().any(|w| {
-                *w == o
-                    || (w == "vehicle" && ["car", "truck", "bus", "motorcycle", "bicycle", "van"].contains(&o.as_str()))
-                    || (w == "animal" && ["dog", "cat", "bird", "horse", "cow", "sheep", "bear", "deer", "fox", "raccoon", "squirrel", "rabbit"].contains(&o.as_str()))
-            })
-        })
+        labels_notify(want.map_or(&[], |w| w.as_slice()), objects)
     }
 
     /// `notifies_for` for a whole event. With AI off, nothing could have named
     /// an object, so an event without one is not silenced; with AI on, one
     /// without an object is what AI found nothing in.
     pub fn notifies_for_event(&self, objects: &[String], ai_on: bool, minute_of_day: u32) -> bool {
-        self.notifies_for_labels(self.labels_at(minute_of_day), objects) || (!ai_on && objects.iter().all(|o| crate::tracker::is_tag_label(o)))
+        labels_notify_event(self.labels_at(minute_of_day).map_or(&[], |w| w.as_slice()), objects, ai_on)
     }
 
     /// Whether `channel` may notify for this camera.
     pub fn uses_channel(&self, channel: &str) -> bool {
         self.alert_channels.as_ref().is_none_or(|l| l.iter().any(|c| c == channel))
+    }
+}
+
+/// Whether an event with these objects is one of `want` (empty = every
+/// object): "vehicle" and "animal" stand for the usual kinds, case does not
+/// matter, and sounds, doorbell presses and packages always are. Used by a
+/// camera's "Notify only for" objects and by each service's own rule.
+pub fn labels_notify(want: &[String], objects: &[String]) -> bool {
+    if want.is_empty() || objects.iter().any(|o| always_notifies(o)) {
+        return true;
+    }
+    let want: Vec<String> = want.iter().map(|w| w.trim().to_lowercase()).collect();
+    objects.iter().any(|o| {
+        let o = o.trim().to_lowercase();
+        want.iter().any(|w| {
+            *w == o
+                || (w == "vehicle" && ["car", "truck", "bus", "motorcycle", "bicycle", "van"].contains(&o.as_str()))
+                || (w == "animal" && ["dog", "cat", "bird", "horse", "cow", "sheep", "bear", "deer", "fox", "raccoon", "squirrel", "rabbit"].contains(&o.as_str()))
+        })
+    })
+}
+
+/// `labels_notify` for a whole event. With AI off, nothing could have named
+/// an object, so an event without one is not silenced; with AI on, one
+/// without an object is what AI found nothing in.
+pub fn labels_notify_event(want: &[String], objects: &[String], ai_on: bool) -> bool {
+    labels_notify(want, objects) || (!ai_on && objects.iter().all(|o| crate::tracker::is_tag_label(o)))
+}
+
+/// One notification service's own rule (`[alerts.service_rules.<id>]`): the
+/// objects and hours it notifies for, on top of each camera's own settings.
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
+pub struct ServiceRule {
+    /// Only these objects (as a camera's `alert_labels`); empty = every object.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub objects: Vec<String>,
+    /// Only during this "HH:MM-HH:MM" window (may cross midnight); unset = all day.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hours: Option<String>,
+}
+
+impl ServiceRule {
+    /// A rule that limits nothing (every object, all day).
+    pub fn is_empty(&self) -> bool {
+        self.objects.is_empty() && self.hours.as_deref().is_none_or(|h| h.trim().is_empty())
+    }
+
+    /// Whether the service takes an event with these objects at this minute
+    /// of the local day, as a camera's "Notify only for" objects do (`ai_on`:
+    /// AI checks the camera's events; without it an event with no object is
+    /// not silenced). `check_objects` false (alert rules and zone events,
+    /// which say their own thing): only the hours count. (Hours that do not
+    /// read, from a file edited by hand, limit nothing.)
+    pub fn accepts(&self, objects: &[String], check_objects: bool, ai_on: bool, minute_of_day: u32) -> bool {
+        let hours = self.hours.as_deref().filter(|h| !h.trim().is_empty()).and_then(parse_schedule);
+        schedule_active(hours, minute_of_day) && (!check_objects || labels_notify_event(&self.objects, objects, ai_on))
+    }
+
+    /// Tidy a rule as a person saves it: objects trimmed, lower case and once
+    /// each, blank hours unset.
+    pub fn tidy(&mut self) {
+        let mut objects: Vec<String> = Vec::new();
+        for o in &self.objects {
+            let o = o.trim().to_lowercase();
+            if !o.is_empty() && !objects.contains(&o) {
+                objects.push(o);
+            }
+        }
+        self.objects = objects;
+        self.hours = self.hours.as_deref().map(str::trim).filter(|h| !h.is_empty()).map(String::from);
+    }
+
+    /// What is wrong with the rule of service `id`: not a notification
+    /// service, or hours that do not read as "HH:MM-HH:MM".
+    pub fn problem(&self, id: &str) -> Option<String> {
+        if !ALERT_CHANNELS.contains(&id) {
+            return Some(format!("service rules: unknown service '{id}' (use one of {})", ALERT_CHANNELS.join(", ")));
+        }
+        match self.hours.as_deref().filter(|h| !h.trim().is_empty()) {
+            Some(h) if parse_schedule(h).is_none() => Some(format!("service rules: write the hours for {id} like 22:00-06:00 (hours 00-23), not '{h}'")),
+            _ => None,
+        }
     }
 }
 
@@ -1870,6 +1940,48 @@ pub struct AlertConfig {
     /// How long a problem must last before it is reported (minutes; None = 5).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub system_alert_minutes: Option<u32>,
+    /// Each service's own objects and hours, by ALERT_CHANNELS id. A service
+    /// without one takes every alert its cameras send it. A service with one
+    /// also has an alert interval of its own (min_interval, group_interval).
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub service_rules: std::collections::BTreeMap<String, ServiceRule>,
+}
+
+impl AlertConfig {
+    /// The rule of a service, when it has one that limits something.
+    pub fn service_rule(&self, channel: &str) -> Option<&ServiceRule> {
+        self.service_rules.get(channel).filter(|r| !r.is_empty())
+    }
+
+    /// The service rules as a person saves them, compared with `before`: each
+    /// rule added or changed is tidied (`ServiceRule::tidy`; one that then
+    /// limits nothing is dropped) and checked (`ServiceRule::problem`). Rules
+    /// left as they were are not touched, so one written by hand that does not
+    /// check never blocks saving the others.
+    pub fn settle_service_rules(&mut self, before: &AlertConfig) -> Result<(), String> {
+        let changed: Vec<String> = self.service_rules.iter().filter(|(k, r)| before.service_rules.get(*k) != Some(*r)).map(|(k, _)| k.clone()).collect();
+        for k in changed {
+            let Some(r) = self.service_rules.get_mut(&k) else { continue };
+            r.tidy();
+            if r.is_empty() {
+                self.service_rules.remove(&k);
+                continue;
+            }
+            if before.service_rules.get(&k) != Some(&*r) {
+                if let Some(e) = r.problem(&k) {
+                    return Err(e);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// What is wrong with the service rules (said at start: they are used
+    /// anyway; a rule for an unknown service does nothing, hours that do not
+    /// read limit nothing).
+    pub fn service_rule_warnings(&self) -> Vec<String> {
+        self.service_rules.iter().filter_map(|(id, r)| r.problem(id)).collect()
+    }
 }
 
 impl StorageConfig {
@@ -2782,6 +2894,9 @@ impl Config {
         if let Some(Err(e)) = cfg.alerts.webhook_body.as_deref().filter(|b| !b.trim().is_empty()).map(crate::engine::notify::check_webhook_body) {
             tracing::warn!("{path}: alerts.webhook_body {e}; the webhook sends the event JSON until it is fixed");
         }
+        for w in cfg.alerts.service_rule_warnings() {
+            tracing::warn!("{path}: alerts.{w}; a rule for an unknown service does nothing, and hours that do not read limit nothing");
+        }
         Ok(cfg)
     }
 
@@ -3461,6 +3576,105 @@ smtp_tls = "tls"
 /// settings sent to the web page and saved in the config file stay readable.
 fn ser_f32<S: serde::Serializer>(v: &f32, s: S) -> Result<S::Ok, S::Error> {
     if v.is_finite() { s.serialize_f64(f32_json(*v)) } else { s.serialize_f32(*v) }
+}
+
+#[cfg(test)]
+mod service_rule_tests {
+    use super::{AlertConfig, Config, ServiceRule};
+
+    fn o(l: &[&str]) -> Vec<String> {
+        l.iter().map(|x| x.to_string()).collect()
+    }
+
+    fn rule(objects: &[&str], hours: Option<&str>) -> ServiceRule {
+        ServiceRule { objects: o(objects), hours: hours.map(String::from) }
+    }
+
+    #[test]
+    fn objects_match_like_a_cameras_notify_only_for() {
+        let r = rule(&["Person", "vehicle"], None);
+        for yes in [&["person"][..], &["PERSON"], &["truck"], &["car", "dog"], &["dog", "van"]] {
+            assert!(r.accepts(&o(yes), true, true, 600), "{yes:?}");
+        }
+        for no in [&["dog"][..], &[], &["cat", "bird"], &["unusual"]] {
+            assert!(!r.accepts(&o(no), true, true, 600), "{no:?}");
+        }
+        // The animal group, and what always notifies.
+        let a = rule(&["animal"], None);
+        assert!(a.accepts(&o(&["Raccoon"]), true, true, 0) && !a.accepts(&o(&["person"]), true, true, 0));
+        for always in ["sound", "visitor", "package", "package picked up"] {
+            assert!(r.accepts(&o(&[always]), true, true, 600), "{always}");
+        }
+        // Rule alerts and zone events skip the objects (only the hours count).
+        assert!(r.accepts(&o(&["dog"]), false, true, 600) && r.accepts(&o(&[]), false, true, 600));
+        // One implementation: the camera's filter says the same.
+        let c = toml::from_str::<Config>("[[cameras]]\nname = \"A\"\nurl = \"rtsp://x/a\"\nalert_labels = [\"Person\", \"vehicle\"]").unwrap().cameras.remove(0);
+        for l in [&["person"][..], &["truck"], &["dog"], &[], &["sound"], &["unusual"]] {
+            assert_eq!(c.notifies_for(&o(l)), r.accepts(&o(l), true, true, 600), "{l:?}");
+        }
+        // No objects: everything.
+        assert!(rule(&[], Some("00:00-23:59")).accepts(&o(&["dog"]), true, true, 600));
+        // AI off for the camera (a motion-only camera, or the detector down): an
+        // event without an object is not silenced, as by the camera's own filter.
+        let c = toml::from_str::<Config>("[[cameras]]\nname = \"A\"\nurl = \"rtsp://x/a\"\nalert_labels = [\"person\"]").unwrap().cameras.remove(0);
+        let p = rule(&["person"], None);
+        for (l, ai_on) in [(&[][..], false), (&[][..], true), (&["unusual"], false), (&["unusual"], true), (&["dog"], false), (&["person"], true)] {
+            assert_eq!(c.notifies_for_event(&o(l), ai_on, 600), p.accepts(&o(l), true, ai_on, 600), "{l:?} {ai_on}");
+        }
+        assert!(p.accepts(&o(&[]), true, false, 600) && !p.accepts(&o(&[]), true, true, 600));
+        assert!(!p.accepts(&o(&["dog"]), true, false, 600), "the camera named an object");
+    }
+
+    #[test]
+    fn hours_cross_midnight_and_apply_to_everything() {
+        let r = rule(&[], Some("22:00-06:00"));
+        for (m, want) in [(22 * 60, true), (23 * 60 + 59, true), (0, true), (6 * 60, true), (6 * 60 + 1, false), (12 * 60, false), (21 * 60 + 59, false)] {
+            assert_eq!(r.accepts(&o(&["person"]), true, true, m), want, "{m}");
+            // (Rules and zone events too.)
+            assert_eq!(r.accepts(&o(&["person"]), false, true, m), want, "{m}");
+        }
+        let day = rule(&["person"], Some("08:00-17:00"));
+        assert!(day.accepts(&o(&["person"]), true, true, 9 * 60) && !day.accepts(&o(&["person"]), true, true, 18 * 60) && !day.accepts(&o(&["dog"]), true, true, 9 * 60));
+        assert!(!day.accepts(&o(&["dog"]), false, true, 18 * 60), "outside the hours, also a rule's alert");
+        // Hours that do not read (a file edited by hand) limit nothing.
+        assert!(rule(&[], Some("late")).accepts(&o(&[]), true, true, 0));
+    }
+
+    #[test]
+    fn rules_read_tidy_and_check() {
+        let c: Config = toml::from_str("[alerts]\n[alerts.service_rules.push]\nobjects = [\"person\"]\nhours = \"22:00-06:00\"\n[alerts.service_rules.email]\n").unwrap();
+        assert_eq!(c.alerts.service_rules["push"], rule(&["person"], Some("22:00-06:00")));
+        assert!(c.alerts.service_rule("push").is_some());
+        assert!(c.alerts.service_rule("email").is_none(), "a rule that limits nothing is none");
+        assert!(c.alerts.service_rule("ntfy").is_none());
+        assert!(c.alerts.service_rule_warnings().is_empty());
+        // None by default, and none written back.
+        assert!(!toml::to_string(&AlertConfig::default()).unwrap().contains("service_rules"));
+        let mut a = AlertConfig::default();
+        a.service_rules.insert("push".into(), rule(&[" Person", "person", "", "DOG "], Some("  ")));
+        a.service_rules.insert("email".into(), rule(&[], Some(" ")));
+        a.settle_service_rules(&AlertConfig::default()).unwrap();
+        assert_eq!(a.service_rules.len(), 1);
+        assert_eq!(a.service_rules["push"], rule(&["person", "dog"], None));
+        let mut bad = AlertConfig::default();
+        bad.service_rules.insert("sms".into(), rule(&["person"], None));
+        assert!(bad.clone().settle_service_rules(&AlertConfig::default()).unwrap_err().contains("unknown service 'sms'"));
+        bad.service_rules.insert("ntfy".into(), rule(&[], Some("25:00-06:00")));
+        let w = bad.service_rule_warnings();
+        assert!(w.len() == 2 && w[0].contains("hours for ntfy") && w[1].contains("unknown service 'sms'"), "{w:?}");
+        // Only rules added or changed are tidied and checked: the bad ones written
+        // by hand stay as they are while another one is saved.
+        let mut next = bad.clone();
+        next.service_rules.insert("push".into(), rule(&["Person"], None));
+        next.settle_service_rules(&bad).unwrap();
+        assert_eq!(next.service_rules["push"], rule(&["person"], None));
+        assert_eq!((&next.service_rules["sms"], &next.service_rules["ntfy"]), (&bad.service_rules["sms"], &bad.service_rules["ntfy"]));
+        // Changing one of them checks it.
+        next.service_rules.insert("ntfy".into(), rule(&[], Some("26:00-06:00")));
+        assert!(next.clone().settle_service_rules(&bad).unwrap_err().contains("hours for ntfy"));
+        // Hand-written "Push" is not the service "push".
+        assert!(rule(&["person"], None).problem("Push").is_some() && rule(&["person"], None).problem("push").is_none());
+    }
 }
 
 /// A 32-bit number as the digits a person would write (0.7, not 0.699999988079071), for JSON.

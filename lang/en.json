@@ -4509,6 +4509,10 @@
 "another camera had just sent an alert (the pause between alerts across all cameras)",
 "cf4647ce"
 ],
+"ai_review.reason_service_rules": [
+"none of the notification services takes it: their own objects or hours leave it out (Settings, Detection &amp; alerts, Alerts)",
+"f0789a5d"
+],
 "ai_review.reason_switched_off": [
 "{name} was switched off at the time",
 "677ed104"
@@ -10120,6 +10124,14 @@
 "dock.ptz_prefix": [
 "PTZ: ",
 "c62700d3"
+],
+"dock.ptz_refused": [
+"PTZ: the camera refused the sign-in. An admin needs to check its password.",
+"29bfdd8c"
+],
+"dock.ptz_refused_admin": [
+"PTZ: the camera refused the sign-in. Check the username and password in this camera's settings.",
+"be5aef87"
 ],
 "dock.quick": [
 "Quick",
@@ -16564,6 +16576,26 @@
 "settings.sounds_label": [
 "Sounds",
 "4ef0ddc5"
+],
+"settings.sr_all": [
+"All objects",
+"5ccc0538"
+],
+"settings.sr_hint": [
+"Each service can take only some objects, or only some hours, on top of each camera's own alert settings. A service with its own choice also counts its alert limits on its own.",
+"a270259f"
+],
+"settings.sr_hours": [
+"Only at certain hours",
+"8be15c15"
+],
+"settings.sr_some": [
+"Only certain objects",
+"6eaf9919"
+],
+"settings.sr_title": [
+"What each service gets",
+"7164fd78"
 ],
 "settings.status_label": [
 "Status & updates",

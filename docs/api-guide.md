@@ -330,7 +330,7 @@ can do the same to notice that the server was updated, or ignore it.
 | `session_cookie` | Whether any `as_session` cookie arrived (for troubleshooting) |
 | `two_step_required` | The request had the right password in Basic, for an account that needs a device token instead |
 | `by_token` | The request was let in by a device token |
-| `features` | What this server can do, also before sign-in, e.g. `["caps", "operator", "event_copy"]`: `caps` = transcoding for players (see [Best quality on every device](#best-quality-on-every-device-caps)), `operator` = operator accounts, `event_copy` = event clips saved to a folder (`copy_events_*` camera settings, see section 6). `fit_recordings` = converted clips and playback carry their length in the MP4 header (mvhd, tkhd, mdhd and mvex/mehd), so players such as ExoPlayer show the right duration and position; older servers send 0 there. `alert_search` = `GET /api/smart/search` (section 5), `fit_download` = playback downloads made to fit the device (`download=1&caps`, section 6), `battery` = the `battery` field in `GET /api/cameras` (battery cameras behind a Reolink hub too, read while the camera is awake), `events_latest` = `GET /api/events?latest_per_camera=1` (the newest event per camera, section 5), `apple_plain_mp4` = to Apple's players (User-Agent `AppleCoreMedia`, or WebKit that is not Chrome or Android) a playback window or an event clip made from recordings is a plain MP4 (one `moov` with the whole sample table; converted answers stay fragmented), so AVFoundation starts without reading every fragment and long windows are fine, `alerts_ws` = notifications over `GET /api/alerts/ws` (section 5, Notifications over a WebSocket), `events_keyset` = keyset paging and the `cams` JSON camera list on `GET /api/events` (`after`, `before`, section 5), `alert_visits` / `alert_night` / `alert_sound` / `alert_popup` = the camera settings `alert_visit_secs` (one alert per visit), `alert_night` with `alert_labels_night` (other objects at night), `alert_sound` and `alert_popup` (see the changelog), `siren_sound` = `/api/cameras/:id/siren-sound` (a Reolink camera's own siren sound, section 4), `camera_reboot` = operators with the `reboot` right may restart a camera (`POST /api/cameras/:id/reboot`; older servers: admins only), `event_delete` = `DELETE /api/events/:id` (one event deleted by hand, section 5), `caps_area` = `caps` may hold an `area:WxH` entry (sizes judged by area, see [Best quality on every device](#best-quality-on-every-device-caps)), `camera_switch` = `POST /api/cameras/:id/switch` (a camera switched off and on, section 7), the `switched_off` field in `GET /api/cameras`, and the operator right `switch_cameras`, `snapshot_no_wake` = `GET /api/snapshot/:id` never wakes a battery camera, a linked server's too: one asleep on an older linked server gets a 503 with `x-camera-asleep: 1` instead of a picture (older servers wake it for every picture request). Names may be added; ignore ones you do not know. Test for a feature here, not by the version string. |
+| `features` | What this server can do, also before sign-in, e.g. `["caps", "operator", "event_copy"]`: `caps` = transcoding for players (see [Best quality on every device](#best-quality-on-every-device-caps)), `operator` = operator accounts, `event_copy` = event clips saved to a folder (`copy_events_*` camera settings, see section 6). `fit_recordings` = converted clips and playback carry their length in the MP4 header (mvhd, tkhd, mdhd and mvex/mehd), so players such as ExoPlayer show the right duration and position; older servers send 0 there. `alert_search` = `GET /api/smart/search` (section 5), `fit_download` = playback downloads made to fit the device (`download=1&caps`, section 6), `battery` = the `battery` field in `GET /api/cameras` (battery cameras behind a Reolink hub too, read while the camera is awake), `events_latest` = `GET /api/events?latest_per_camera=1` (the newest event per camera, section 5), `apple_plain_mp4` = to Apple's players (User-Agent `AppleCoreMedia`, or WebKit that is not Chrome or Android) a playback window or an event clip made from recordings is a plain MP4 (one `moov` with the whole sample table; converted answers stay fragmented), so AVFoundation starts without reading every fragment and long windows are fine, `alerts_ws` = notifications over `GET /api/alerts/ws` (section 5, Notifications over a WebSocket), `events_keyset` = keyset paging and the `cams` JSON camera list on `GET /api/events` (`after`, `before`, section 5), `alert_visits` / `alert_night` / `alert_sound` / `alert_popup` = the camera settings `alert_visit_secs` (one alert per visit), `alert_night` with `alert_labels_night` (other objects at night), `alert_sound` and `alert_popup` (see the changelog), `alert_service_rules` = `[alerts] service_rules`, each notification service's own objects and hours (`alerts.service_rules` in `GET`/`POST /api/settings`, AI review `alert.why` `service_rules`; see the changelog for 0.13.19), `siren_sound` = `/api/cameras/:id/siren-sound` (a Reolink camera's own siren sound, section 4), `camera_reboot` = operators with the `reboot` right may restart a camera (`POST /api/cameras/:id/reboot`; older servers: admins only), `event_delete` = `DELETE /api/events/:id` (one event deleted by hand, section 5), `caps_area` = `caps` may hold an `area:WxH` entry (sizes judged by area, see [Best quality on every device](#best-quality-on-every-device-caps)), `camera_switch` = `POST /api/cameras/:id/switch` (a camera switched off and on, section 7), the `switched_off` field in `GET /api/cameras`, and the operator right `switch_cameras`, `snapshot_no_wake` = `GET /api/snapshot/:id` never wakes a battery camera, a linked server's too: one asleep on an older linked server gets a 503 with `x-camera-asleep: 1` instead of a picture (older servers wake it for every picture request). Names may be added; ignore ones you do not know. Test for a feature here, not by the version string. |
 
 ### Password sign-in: `POST /api/login`
 
@@ -691,7 +691,7 @@ on: they are checked like any other code, with the same limits and audit.
 | `POST /api/users` | Creating an admin (`"admin": true`) or an operator, making a viewer an admin or operator or an operator an admin, turning on a right of an operator, enabling a disabled admin or operator, or setting **another** account's `password`. |
 | `POST /api/users/:name/two-step/off` | Always. |
 | `POST /api/users/:name/pair` | When `:name` is an admin or operator account (also your own) or has two-step on. |
-| `POST /api/settings` | When it sets or changes `alerts.action_command` or `odt.command` (programs this server runs; not when left out, unchanged, masked or being cleared), or changes where or whether alerts arrive: any alert destination, changed or cleared (webhook, image post, Telegram and its API address, Home Assistant, ntfy, Pushover, MQTT and its `mqtt_ca_file`, email); `alerts.link_url`, `alerts.system_alerts`, `alerts.system_alert_minutes`, `alerts.pushover_sound`, `alerts.webhook_body`; `alerts.mqtt_siren` or `alerts.mqtt_camera_switch` turned on; `alerts.alert_picture` turned back on (turning it off needs nothing; a camera's own `alert_picture` making its pictures go out takes it too, on `PUT /api/cameras/:id` and `POST /api/cameras`); a server taken off `push.app_hosts` (adding one needs nothing); `digest.enabled` going off, `digest.channels`, `digest.cameras`; `watchdog.enabled` going on, or a higher `watchdog.minutes` or `watchdog.max_per_day` (the watchdog holds back the plain offline alert while it works on a camera). Masked and unchanged values and the defaults spelled out need nothing. The old destinations are told first. `alerts.link_url` must be `http://` or `https://` with no user name or password in it: otherwise `{"error": ...}`, before anything is asked. |
+| `POST /api/settings` | When it sets or changes `alerts.action_command` or `odt.command` (programs this server runs; not when left out, unchanged, masked or being cleared), or changes where or whether alerts arrive: any alert destination, changed or cleared (webhook, image post, Telegram and its API address, Home Assistant, ntfy, Pushover, MQTT and its `mqtt_ca_file`, email); `alerts.link_url`, `alerts.system_alerts`, `alerts.system_alert_minutes`, `alerts.pushover_sound`, `alerts.webhook_body`, `alerts.service_rules`; `alerts.mqtt_siren` or `alerts.mqtt_camera_switch` turned on; `alerts.alert_picture` turned back on (turning it off needs nothing; a camera's own `alert_picture` making its pictures go out takes it too, on `PUT /api/cameras/:id` and `POST /api/cameras`); a server taken off `push.app_hosts` (adding one needs nothing); `digest.enabled` going off, `digest.channels`, `digest.cameras`; `watchdog.enabled` going on, or a higher `watchdog.minutes` or `watchdog.max_per_day` (the watchdog holds back the plain offline alert while it works on a camera). Masked and unchanged values and the defaults spelled out need nothing. The old destinations are told first. `alerts.link_url` must be `http://` or `https://` with no user name or password in it: otherwise `{"error": ...}`, before anything is asked. |
 | `POST /api/offsite/test` | When it tries a destination other than the saved one. |
 | `PUT /api/offsite` | When where backups go changes: kind, folder, S3 settings and keys, or passphrase. Not on/off or schedule. Fields go in the same object. |
 | `POST /api/links`, `POST /api/links/code` | Always. |
@@ -2932,8 +2932,9 @@ alert because of a remembered spot (AI review `fixed_spot`). The actions are app
 `POST /api/noisy/:id/dismiss` (hides it for 7 days; apps should also call it after applying one of
 the others). A skipped notification is recorded in the event's AI review: `alert.why` is
 `notify_area` (inside an area that does not notify; never for doorbell presses, sounds or packages) or
-`notify_objects` ("Notify me for" objects), and `summary.kind` says the same. `paused`, `alert_window`
-and `alert_interval` say a pause, the camera's alert window or the alert interval held it back
+`notify_objects` ("Notify me for" objects), and `summary.kind` says the same. `paused`, `alert_window`,
+`alert_interval` and `service_rules` say a pause, the camera's alert window, the alert interval or the
+services' own objects and hours (`[alerts] service_rules`: no service the camera uses took it) held it back
 (`alert.sent` is false; `summary.kind` is `alerts_off`); with `alert_interval`, `alert.across` true means
 the pause across all cameras (`group_interval`) held it because another camera had just alerted. Only notifications that were not held back count
 in `sent` and in the AI review's `alerted`. The answer can be up to a minute old, unless a camera's
@@ -3717,6 +3718,47 @@ GET  /api/playback?camera=Front%20Door&from=1762166380000&to=1762166980000
 ---
 
 ## 12. Changelog
+
+**New in 0.13.19**
+
+- Alert settings (`GET`/`POST /api/settings`, `alerts` section, admin): `service_rules`, each
+  notification service's own objects and hours, e.g.
+  `{"push": {"objects": ["person"]}, "email": {"hours": "22:00-06:00"}}`. Keys are the service ids
+  of `alert_channels` (`push`, `email`, `telegram`, `ntfy`, `pushover`, `webhook`,
+  `home_assistant`, `image_post`, `action`); `objects` is a list like a camera's `alert_labels`
+  (`vehicle` and `animal` stand for their kinds; sounds, doorbell presses and packages always
+  pass; empty or left out = every object), `hours` a `HH:MM-HH:MM` window that may cross midnight
+  (left out = all day). The services without a rule take what they always did. They apply after
+  the camera's settings (alerts off, alert window, "Notify me for", areas that do not notify): a
+  service the camera uses and that would send (set up; image post only with the event's picture)
+  sends the alert only when its rule takes it. Objects are judged as "Notify me for" judges them,
+  so with AI off for the camera an event without an object is not left out. Alert rules and zone
+  events are judged by the hours only. When no service takes it, nothing is sent and the event's
+  AI review has `alert.why` `service_rules` (`alert.sent` false, `summary.kind` `alerts_off`); the
+  alert interval and the visit are not used up. Each service with a rule has an alert interval of
+  its own (`min_interval` or the camera's `alert_interval`, and `group_interval`), its own count for
+  "+N more since the last alert", and its own visits for one alert per visit (`alert_visit_secs`);
+  the services without a rule share one of each, as before. `alert.why` `alert_visit` means the
+  visit had alerted for every service that took it, `alert_interval` that every service that took
+  it was held; `alert.across` is true only when each was held by another camera's alert. The whole
+  object is replaced when sent: send every rule (`{}` clears them). A rule added or changed with an
+  unknown service id or hours that do not read is refused: `{"error": "service rules: ..."}`; rules
+  left as they were are not checked again (one written into `config.toml` by hand that is wrong is
+  logged at start: a rule for an unknown service does nothing, hours that do not read limit
+  nothing). Objects are saved trimmed, lower case and once each; a rule with no objects and no
+  hours is dropped. Changing them takes the caller's own password, like the alert destinations.
+  Feature `alert_service_rules`.
+- The action command (`[alerts] action_command`) now runs when it is a program alone, with no
+  arguments (it never ran before), and runs of spaces in it part the arguments once (they gave
+  empty arguments).
+- PTZ capabilities (`GET /api/cameras/:id/ptz/caps`): new field `refused`, true when the camera
+  turned down the ONVIF sign-in (a wrong password; then `ptz` is false and `error` is set). Such a
+  camera is asked again after 6 hours, not every minute (failed sign-ins can lock a camera), or at
+  once when its settings change; `?refresh=1` asks sooner only for admins. Until then
+  `GET /api/cameras/:id/ptz/presets` answers 502 without asking the camera. A port the server found
+  by itself only because it answered 401 (no ONVIF answer) is taken as no PTZ, not as a refusal.
+  `error` holds the details (which can name the camera's address) for admins only; other accounts
+  get a plain "the camera's PTZ could not be read".
 
 **New in 0.13.16**
 

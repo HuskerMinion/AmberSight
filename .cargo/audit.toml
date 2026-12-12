@@ -1,0 +1,10 @@
+# cargo audit settings (scripts/check-deps.sh runs it before every release).
+# Each ignored advisory says why it does not apply; take it out once the fix lands.
+[advisories]
+ignore = [
+  # crypto-bigint 0.5 timing: only reached through p256 0.13 (Web Push VAPID
+  # signing, our own key, no secret-dependent input from others). Our direct use
+  # is pinned to the fixed 0.7.6 in Cargo.toml.
+  "RUSTSEC-2026-0387",
+]
+# "unmaintained" and "yanked" notices are printed, not fatal.

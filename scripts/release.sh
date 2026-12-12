@@ -63,6 +63,13 @@ if [ "$own" != "$v" ]; then
   echo "warning: Cargo.toml says version $own, not $v (the updater checks the program reports $v)" >&2
 fi
 
+# Known dependency advisories (scripts/check-deps.sh): nothing is signed over one.
+if cargo audit --version >/dev/null 2>&1; then
+  sh scripts/check-deps.sh || exit 1
+else
+  echo "warning: cargo-audit is not installed here, so the dependency check did not run; run scripts/check-deps.sh where it is (before building)" >&2
+fi
+
 key=${RELEASE_KEY:-$HOME/.ambersight-release/release-key.pk8}
 [ -f "$key" ] || { echo "release key not found: $key (see RELEASING.md)" >&2; exit 1; }
 

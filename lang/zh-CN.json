@@ -4510,6 +4510,10 @@
 "另一个摄像头刚刚发送过警报（所有摄像头合计的警报间隔）",
 "cf4647ce"
 ],
+"ai_review.reason_service_rules": [
+"没有任何通知服务接收它：它们各自的物体或时段将其排除在外（设置、检测与警报、警报）",
+"f0789a5d"
+],
 "ai_review.reason_switched_off": [
 "{name} 当时已关闭",
 "677ed104"
@@ -10121,6 +10125,14 @@
 "dock.ptz_prefix": [
 "PTZ：",
 "c62700d3"
+],
+"dock.ptz_refused": [
+"PTZ：摄像头拒绝了登录。需要管理员检查其密码。",
+"29bfdd8c"
+],
+"dock.ptz_refused_admin": [
+"PTZ：摄像头拒绝了登录。请在此摄像头的设置中检查用户名和密码。",
+"be5aef87"
 ],
 "dock.quick": [
 "快速",
@@ -16565,6 +16577,26 @@
 "settings.sounds_label": [
 "声音",
 "4ef0ddc5"
+],
+"settings.sr_all": [
+"所有物体",
+"5ccc0538"
+],
+"settings.sr_hint": [
+"除了每个摄像头自己的警报设置外，每个服务还可以只接收某些物体，或只在某些时段接收。有自己选择的服务，其警报限制也单独计算。",
+"a270259f"
+],
+"settings.sr_hours": [
+"仅在特定时段",
+"8be15c15"
+],
+"settings.sr_some": [
+"仅特定物体",
+"6eaf9919"
+],
+"settings.sr_title": [
+"每个服务接收什么",
+"7164fd78"
 ],
 "settings.status_label": [
 "状态与更新",

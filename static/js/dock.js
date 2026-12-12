@@ -378,6 +378,11 @@ function renderCam(force) {
         ' title="' + t('dock.aim_title','Click a point in the picture to center the camera on it; drag a box to zoom into it') + '">' + ic('aim') + '<span>' + t('dock.click_to_aim', 'Click to aim') + '</span></button></div>';
       if (tool === 'aim') h += '<div class="dk-hint">' + t('dock.aim_hint','Click a spot in the picture to center it, or drag a box to zoom in. Esc to stop.') + '</div>';
     }
+  } else if (caps && caps.refused && mayPtz) {
+    // (A wrong password: PTZ hidden, with the reason, not just missing.)
+    h += '<div class="dk-note">' + (admin
+      ? t('dock.ptz_refused_admin', 'PTZ: the camera refused the sign-in. Check the username and password in this camera\'s settings.')
+      : t('dock.ptz_refused', 'PTZ: the camera refused the sign-in. An admin needs to check its password.')) + '</div>';
   } else if (caps && caps.error && c.ptz) {
     h += '<div class="dk-note">' + t('dock.ptz_prefix','PTZ: ') + esc(caps.error) + '</div>';
   }

@@ -586,6 +586,16 @@ fn unreachable(e: &anyhow::Error) -> bool {
     e.root_cause().downcast_ref::<std::io::Error>().is_some() && e.chain().any(|c| c.to_string().starts_with("connect "))
 }
 
+/// The device refused the sign-in (HTTP 401, or a SOAP fault saying not
+/// authorized or failed authentication): asking again with the same login only adds a failed sign-in.
+pub(crate) fn sign_in_refused(e: &anyhow::Error) -> bool {
+    e.chain().any(|c| {
+        let t = c.to_string();
+        let l = t.to_ascii_lowercase();
+        t.starts_with("HTTP 401") || l.contains("notauthorized") || l.contains("not authorized") || l.contains("failedauthentication")
+    })
+}
+
 /// The device answered (a refused sign-in, a SOAP fault, another HTTP error:
 /// the three ways [`Client::call`] turns down a reply; or a reply that could
 /// not be used), as opposed to the

@@ -194,6 +194,7 @@ function explain(r) {
           ? t('ai_review.reason_recent_alert_other', 'another camera had just sent an alert (the pause between alerts across all cameras)')
           : t('ai_review.reason_recent_alert', 'an alert for {name} had just been sent (the pause between alerts)', { name: nm }),
         notify_objects: t('ai_review.reason_not_notified', 'what AI saw is not among the objects {name} notifies for', { name: nm }),
+        service_rules: t('ai_review.reason_service_rules', 'none of the notification services takes it: their own objects or hours leave it out (Settings, Detection &amp; alerts, Alerts)'),
         notify_area: t('ai_review.reason_never_notifies', 'it was in an area of {name} that never notifies', { name: nm }),
         from_card: t('ai_review.reason_from_card', "it was imported later from {name}'s own card, too long after it happened to notify", { name: nm }),
       }[why];
