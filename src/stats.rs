@@ -370,7 +370,10 @@ fn sampler(engine: Arc<Engine>) {
     let begun = Instant::now();
     let mut trackers: HashMap<usize, FpsTracker> = HashMap::new();
     let mut kb_trackers: HashMap<usize, FpsTracker> = HashMap::new();
+    // Each camera's frame count and when it last moved (seconds since start).
+    let mut frames_moved: HashMap<usize, (u64, f64)> = HashMap::new();
     let mut drop_trackers: HashMap<usize, WindowDelta> = HashMap::new();
+    let mut fps_monitor = crate::engine::patterns::FpsMonitor::default();
     let mut net = NetMeter::new();
     let mut gpu_meter = GpuMeter::new();
     let mut last_net: Option<(f64, u64, u64)> = None;
@@ -404,22 +407,42 @@ fn sampler(engine: Arc<Engine>) {
         }
 
         let mut cams = Vec::new();
+        let mut fps_samples = Vec::new();
         {
             let list = engine.cameras.read().unwrap();
             trackers.retain(|id, _| list.get(*id).is_some_and(|h| h.is_some()));
             kb_trackers.retain(|id, _| trackers.contains_key(id));
             drop_trackers.retain(|id, _| trackers.contains_key(id));
+            frames_moved.retain(|id, _| trackers.contains_key(id));
             for h in list.iter().flatten() {
-                let (name, online, sleeping) = {
+                let (name, online, sleeping, online_since) = {
                     let st = h.state.read().unwrap();
-                    (st.name.clone(), st.online, st.sleeping)
+                    (st.name.clone(), st.online, st.sleeping, st.online_since)
                 };
-                let fps = trackers.entry(h.id).or_default().update(now, h.rx_frames.load(Ordering::Relaxed));
+                let rx = h.rx_frames.load(Ordering::Relaxed);
+                let fps = trackers.entry(h.id).or_default().update(now, rx);
+                let moved = frames_moved.entry(h.id).or_insert((rx, now));
+                if moved.0 != rx {
+                    *moved = (rx, now);
+                }
+                let still_for = now - moved.1;
                 let online_now = online && !sleeping;
                 let rx_bytes = h.rx_bytes.load(Ordering::Relaxed);
                 let kbps = kb_trackers.entry(h.id).or_default().update(now, rx_bytes) * 8.0 / 1000.0;
                 let dropped_1m = drop_trackers.entry(h.id).or_default().update(now, h.dropped.load(Ordering::Relaxed), DROP_WINDOW_S);
-                let cfg_fps = h.running.read().unwrap().fps;
+                let (cfg_fps, on_demand) = {
+                    let run = h.running.read().unwrap();
+                    (run.fps, run.on_demand)
+                };
+                // For the frame rate check: only a camera online and streaming, past its first minutes.
+                let settled = online_since.is_some_and(|s| chrono::Utc::now().timestamp() - s >= crate::engine::patterns::settle_secs());
+                fps_samples.push(crate::engine::patterns::CamSample {
+                    name: name.clone(),
+                    // (Not a frame for a whole minute while online: the main stream is not being
+                    // read, as a native camera with a sub stream and nothing recording does. A
+                    // camera that stutters still has its stalls counted.)
+                    fps: (h.active.load(Ordering::Relaxed) && online_now && !on_demand && settled && still_for < 60.0).then_some(fps),
+                });
                 let reconnects = h.state.read().unwrap().reconnects;
                 cams.push(CamStat {
                     cfg_fps,
@@ -436,6 +459,7 @@ fn sampler(engine: Arc<Engine>) {
                 });
             }
         }
+        fps_monitor.tick(&engine.db, chrono::Utc::now().timestamp_millis(), crate::engine::patterns::local_offset_now(), &fps_samples);
         let fps_total: f64 = cams.iter().filter(|c| c.enabled).map(|c| c.fps).sum();
         let disks = (tick % STORAGE_EVERY == 0).then(|| storage_now(&engine));
         tick += 1;

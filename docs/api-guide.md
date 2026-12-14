@@ -3719,6 +3719,28 @@ GET  /api/playback?camera=Front%20Door&from=1762166380000&to=1762166980000
 
 ## 12. Changelog
 
+**New in 0.13.20**
+
+- `GET /api/health` (admin) has `drop_patterns`: stream losses that cluster at certain times of
+  day. Only losses the camera or network caused are counted (not restarts, settings changes, a
+  battery camera going to sleep or a move back to the sub stream), at most one a minute per camera.
+  The server looks once an hour at the last 28 days (fewer while it has fewer days of data) and
+  lists a camera only when it has at least 20 losses, at least half of them fall in a window of 1
+  to 6 hours (that may cross midnight) that is at least 3 times its share of the day, on at least
+  5 different days (a window past midnight counts each night once), with no one day holding more
+  than a third of them:
+  `[{"camera", "drops", "in_window", "from_hour", "to_hour", "ratio", "near"}]` (`from_hour` to
+  `to_hour` in the server's local time, `to_hour` the hour the window ends at; `near` is `"dusk"`,
+  `"dawn"` or null, set only when the location is set under automation). Each pattern also shows
+  as a note in `notes` with a camera settings button in `note_fixes`; cameras with overlapping
+  windows share one note. A note is not a warning and sends no notification.
+- Each `cameras[]` entry of `GET /api/health` has `fps_usual`: the median frame rate the camera
+  sent at this hour of the day over the last 7 days (null: fewer than 3 days of data, or the
+  camera is asleep, on demand or was not online). A camera online for the last 10 minutes whose
+  median rate is under 60% of a usual rate of at least 4 fps gets an entry in `warnings` (and
+  `short`), cleared when it is back at 75%. It is not a `problems` entry, so it sends no
+  notification.
+
 **New in 0.13.19**
 
 - Alert settings (`GET`/`POST /api/settings`, `alerts` section, admin): `service_rules`, each

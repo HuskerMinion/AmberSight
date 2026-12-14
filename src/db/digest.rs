@@ -100,6 +100,67 @@ impl Db {
         Ok(self.lock().execute("DELETE FROM camera_outages WHERE open = 0 AND end_ms < ?1", params![before_ms])?)
     }
 
+    // ---- stream losses and usual frame rates (health) ----
+
+    /// A camera lost its stream by itself at `at_ms`.
+    pub fn drop_add(&self, camera: &str, at_ms: i64) -> Result<()> {
+        self.lock().execute("INSERT INTO camera_drops (camera, at_ms) VALUES (?1, ?2)", params![camera, at_ms])?;
+        Ok(())
+    }
+
+    /// When a camera lost its stream by itself, from `from_ms` on, oldest first.
+    pub fn drops_since_ms(&self, camera: &str, from_ms: i64) -> Result<Vec<i64>> {
+        let conn = self.lock();
+        let mut st = conn.prepare("SELECT at_ms FROM camera_drops WHERE camera = ?1 AND at_ms >= ?2 ORDER BY at_ms")?;
+        let rows = st.query_map(params![camera, from_ms], |r| r.get(0))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// The cameras with a recorded stream loss since `from_ms`.
+    pub fn drop_cameras_since(&self, from_ms: i64) -> Result<Vec<String>> {
+        let conn = self.lock();
+        let mut st = conn.prepare("SELECT DISTINCT camera FROM camera_drops WHERE at_ms >= ?1 ORDER BY camera")?;
+        let rows = st.query_map(params![from_ms], |r| r.get(0))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// When the oldest kept stream loss (of any camera) happened.
+    pub fn drops_first_ms(&self) -> Result<Option<i64>> {
+        Ok(self.lock().query_row("SELECT MIN(at_ms) FROM camera_drops", [], |r| r.get(0))?)
+    }
+
+    /// Forget stream losses older than `before_ms`, and those of every camera not in `keep`.
+    pub fn drops_prune(&self, before_ms: i64, keep: &[String]) -> Result<usize> {
+        let conn = self.lock();
+        let mut n = conn.execute("DELETE FROM camera_drops WHERE at_ms < ?1", params![before_ms])?;
+        n += prune_others(&conn, "camera_drops", keep)?;
+        Ok(n)
+    }
+
+    /// The median frame rate of one local hour (starting at `hour_ms`) of a camera.
+    pub fn fps_hour_add(&self, camera: &str, hour_ms: i64, fps: f64, minutes: i64) -> Result<()> {
+        let conn = self.lock();
+        conn.execute("DELETE FROM camera_fps_hours WHERE camera = ?1 AND hour_ms = ?2", params![camera, hour_ms])?;
+        conn.execute("INSERT INTO camera_fps_hours (camera, hour_ms, fps, minutes) VALUES (?1, ?2, ?3, ?4)", params![camera, hour_ms, fps, minutes])?;
+        Ok(())
+    }
+
+    /// A camera's stored hours (start, fps) from `from_ms` on, oldest first.
+    pub fn fps_hours_since(&self, camera: &str, from_ms: i64) -> Result<Vec<(i64, f64)>> {
+        let conn = self.lock();
+        let mut st = conn.prepare("SELECT hour_ms, fps FROM camera_fps_hours WHERE camera = ?1 AND hour_ms >= ?2 ORDER BY hour_ms")?;
+        let rows = st.query_map(params![camera, from_ms], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Forget hourly frame rates older than `before_ms`, and those of every camera not in `keep`.
+    pub fn fps_hours_prune(&self, before_ms: i64, keep: &[String]) -> Result<usize> {
+        let conn = self.lock();
+        let mut n = conn.execute("DELETE FROM camera_fps_hours WHERE hour_ms < ?1", params![before_ms])?;
+        n += prune_others(&conn, "camera_fps_hours", keep)?;
+        Ok(n)
+    }
+
     // ---- reading ----
 
     /// Events starting in [from, to) (seconds), oldest first. Events reviewed
@@ -218,4 +279,19 @@ mod tests {
         assert_eq!(db.unnamed_face_embs_since(1000, "e2").unwrap().len(), 1);
         assert!(db.unnamed_face_embs_since(1000, "e1").unwrap().is_empty());
     }
+}
+
+/// Delete the rows of `table` (camera_drops or camera_fps_hours) whose camera is not in `keep`.
+fn prune_others(conn: &rusqlite::Connection, table: &str, keep: &[String]) -> Result<usize> {
+    debug_assert!(table == "camera_drops" || table == "camera_fps_hours");
+    let known: Vec<String> = {
+        let mut st = conn.prepare(&format!("SELECT DISTINCT camera FROM {table}"))?;
+        let v = st.query_map([], |r| r.get(0))?.collect::<std::result::Result<_, _>>()?;
+        v
+    };
+    let mut n = 0;
+    for c in known.into_iter().filter(|c| !keep.contains(c)) {
+        n += conn.execute(&format!("DELETE FROM {table} WHERE camera = ?1"), params![c])?;
+    }
+    Ok(n)
 }

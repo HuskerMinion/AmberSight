@@ -14090,6 +14090,10 @@
 "实时播放中",
 "da9025df"
 ],
+"livetl.already_today": [
+"已是今天",
+"1682e8ee"
+],
 "livetl.and_more": [
 "另有 {more} 项",
 "2c8e064e"
@@ -14194,6 +14198,46 @@
 "无法加载，正在重试",
 "a051bb96"
 ],
+"livetl.day_next": [
+"后一天",
+"70a884e2"
+],
+"livetl.day_next_tip": [
+"后一天同一时间  PgDn",
+"de0f382f"
+],
+"livetl.day_prev": [
+"前一天",
+"dfd421a2"
+],
+"livetl.day_prev_tip": [
+"前一天同一时间  PgUp",
+"d4dd63f5"
+],
+"livetl.dets": [
+"检测图片",
+"c41a3a1f"
+],
+"livetl.dets_label": [
+"当前范围内的检测：点击即可按正常速度播放",
+"ca1a3d3e"
+],
+"livetl.dets_none": [
+"此时间段内无检测",
+"dbc09022"
+],
+"livetl.dets_tile": [
+"{camera}, {time}: {what}，按正常速度播放",
+"ebc5d7ae"
+],
+"livetl.dets_tile_n": [
+"{camera}, {time}: {n} {n, plural, other {条检测}}，按正常速度播放",
+"68fc8ab5"
+],
+"livetl.dets_tip": [
+"在控制栏上方以图片形式显示当前范围内的检测",
+"78236756"
+],
 "livetl.drag_end": [
 "拖动以移动结束点",
 "8dc0972b"
@@ -14225,10 +14269,6 @@
 "livetl.fs_tip": [
 "全屏显示，并带有这些控制按钮 F",
 "c1d0c8c7"
-],
-"livetl.goto": [
-"跳转",
-"b74eb9b0"
 ],
 "livetl.goto_label": [
 "跳转到指定日期与时间",
@@ -14361,14 +14401,6 @@
 "livetl.month_sep": [
 "9月",
 "2cb1a4ef"
-],
-"livetl.more": [
-"更多时间轴控制",
-"239636f3"
-],
-"livetl.more_tip": [
-"更多功能：缩放、选择警报类型、跳转到指定日期、标记时间范围",
-"6a84bb6f"
 ],
 "livetl.more_zoom": [
 "还有 {n} 个（放大）",
@@ -14546,6 +14578,14 @@
 "{name}：从 {from} 至 {to}",
 "cf6926c1"
 ],
+"livetl.slowed_back": [
+"{speed} 降至 1x，从 {s} 秒前开始",
+"2d5bb2da"
+],
+"livetl.slowed_on": [
+"{speed} 降至 1x，从 {s} 秒后开始",
+"e28f7ee4"
+],
 "livetl.sound_limit": [
 "超过 {max} 倍速时无法播放声音，反向播放亦不可。",
 "1d3a96bf"
@@ -14565,10 +14605,6 @@
 "livetl.unrecognized": [
 "无法识别",
 "326d160e"
-],
-"livetl.went_to": [
-"跳转至 {time}",
-"ef46ff17"
 ],
 "livetl.zoom_in": [
 "放大",
@@ -17085,6 +17121,10 @@
 "shortcuts.prev_next_camera": [
 "上一个/下一个摄像头",
 "07c67a59"
+],
+"shortcuts.prev_next_day": [
+"前一天/后一天同一时间",
+"04fde702"
 ],
 "shortcuts.record_clip": [
 "立即录制 20 s 的片段",

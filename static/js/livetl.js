@@ -36,6 +36,9 @@ const S = {
   live: false,
   // Show what the AI saw (boxes on the video); remembered per browser.
   boxes: (() => { try { return localStorage.getItem('ambs.tlBoxes') === '1'; } catch (e) { return false; } })(),
+  // The detection pictures above the controls; remembered per browser. Off
+  // at first on a phone, where the picture needs the room.
+  dets: (() => { try { const v = localStorage.getItem('ambs.tlDets'); if (v !== null) return v === '1'; } catch (e) { /* not remembered */ } return !window.matchMedia('(max-width: 560px), (max-height: 500px) and (pointer: coarse)').matches; })(),
   fromFull: null, seq: 0, fetchTimer: 0, stepBusy: false, groups: [], noteTimer: 0, lastSec: -1, headVisible: true,
 };
 const D = { range: null, spans: {}, card: {}, ev: [], sig: [] };
@@ -63,6 +66,8 @@ const SVG_ICONS = {
   face: '<circle cx="12" cy="12" r="9"/><path d="M8.5 14.2c.9 1.1 2 1.6 3.5 1.6s2.6-.5 3.5-1.6"/><path d="M9 9.5v.5M15 9.5v.5"/>',
   package: '<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/><path d="M7.5 5.5l9 5"/>',
 };
+// The detection pictures button: three frames side by side.
+const DETS_ICON = '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="6" height="12" rx="1.5"/><rect x="9" y="6" width="6" height="12" rx="1.5"/><rect x="16" y="6" width="6" height="12" rx="1.5"/></svg>';
 function kIcon(k) {
   const n = KINDS[k].ic;
   return SVG_ICONS[n] ? '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + SVG_ICONS[n] + '</svg>' : ic(n);
@@ -1675,6 +1680,178 @@ function setBoxes(on) {
   players.forEach(drawBoxes);
 }
 
+// ---------- detection pictures (above the controls, as in the app) ----------
+// One tile per detection in view (a zoomed-out slot stands for several:
+// its count is on it), oldest on the left. The one at the playhead is
+// outlined, and the row keeps it in view unless it was just moved by hand.
+// A click plays that detection at normal speed.
+const DETS_MAX = 120;            // tiles at most: those nearest the playhead
+const DETS_HAND_MS = 5000;       // after a hand scroll, the row stays put this long
+const DT = { sig: null, list: [], focus: -2, at: false, handAt: 0 };   // (sig null: draw again; '' is an empty list)
+function setDets(on) {
+  S.dets = on;
+  try { localStorage.setItem('ambs.tlDets', on ? '1' : '0'); } catch (e) { /* not remembered */ }
+  const b = $('tlDetsBtn');
+  if (b) { b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
+  const el = $('tlDets');
+  if (el) { el.hidden = !on; DT.sig = null; DT.list = []; if (on) drawDets(); else el.innerHTML = ''; }
+  trackDockHeight();
+}
+// Index of the last one starting at or before ms (-1: none).
+function lastAtOrBefore(list, ms) {
+  let i = -1;
+  for (let j = 0; j < list.length && list[j].start * 1000 <= ms; j++) i = j;
+  return i;
+}
+function drawDets() {
+  const el = $('tlDets');
+  if (!el || el.hidden) return;
+  const names = new Set(shownNames());
+  const { from, to } = S.view;
+  let list = D.ev.filter(e => names.has(e.camera) && passes(e) && e.start * 1000 >= from && e.start * 1000 <= to)
+    .sort((a, b) => a.start - b.start);
+  if (list.length > DETS_MAX) {
+    const i = lastAtOrBefore(list, S.playhead);
+    const a = Math.max(0, Math.min(list.length - DETS_MAX, i - DETS_MAX / 2));
+    list = list.slice(a, a + DETS_MAX);
+  }
+  // (Only a different list is drawn again: draw() runs on every change.)
+  const wide = to - from > 12 * 3600000;
+  const sig = (wide ? 'w' : '') + list.map(e => e.id + ':' + (e.n || 1)).join(',');
+  if (sig !== DT.sig) {
+    DT.sig = sig; DT.list = list; DT.focus = -2;
+    el.innerHTML = list.length ? list.map((e, i) => {
+      const k = kindOf(e);
+      const objs = [...new Set((e.objects || []).filter(o => o && o !== 'unusual' && !o.includes(':')).map(objName))];
+      const what = objs.length ? objs.join(', ') : KINDS[k].label;
+      const d = new Date(e.start * 1000);
+      const when = wide ? MONTHS[d.getMonth()] + ' ' + d.getDate() + ', ' + clockMin(d) : clockSec(d);
+      const label = e.n > 1
+        ? t('livetl.dets_tile_n', '{camera}, {time}: {n} {n, plural, one {detection} other {detections}}, play at normal speed', { camera: e.camera, time: when, n: e.n })
+        : t('livetl.dets_tile', '{camera}, {time}: {what}, play at normal speed', { camera: e.camera, time: when, what });
+      return '<button type="button" class="tldt k-' + k + '" data-i="' + i + '" title="' + esc(label) + '" aria-label="' + esc(label) + '">' +
+        '<span class="tldp">' + (e.thumb ? '<img src="/api/events/' + enc(e.id) + '/thumb" alt="" loading="lazy" decoding="async">' : kIcon(k)) + '</span>' +
+        '<i class="tldk">' + kIcon(k) + '</i>' + (e.n > 1 ? '<b class="tldn">' + (e.n > 99 ? '99+' : e.n) + '</b>' : '') +
+        '<span class="tldc">' + esc(e.camera) + '</span><span class="tldw">' + esc(when) + ' · ' + esc(what) + '</span></button>';
+    }).join('') : '<div class="tldnone">' + t('livetl.dets_none', 'No detections in this stretch') + '</div>';
+    // (An empty stretch keeps the row's height, so the picture above does not jump.)
+    if (list.length) { el.style.minHeight = ''; DT.h = el.offsetHeight || DT.h; } else if (DT.h) el.style.minHeight = DT.h + 'px';
+  }
+  detsFocus(true);
+}
+// Outline the tile at the playhead and bring it into view.
+function detsFocus(force) {
+  const el = $('tlDets');
+  if (!el || el.hidden || !DT.list.length) return;
+  // (A jump to a detection lands LEAD before it: that one is the one at the playhead.)
+  const i = lastAtOrBefore(DT.list, S.playhead + LEAD + 500);
+  const f = Math.max(0, i), at = i >= 0;
+  if (f === DT.focus && at === DT.at && !force) return;
+  const moved = f !== DT.focus;
+  DT.focus = f; DT.at = at;
+  const old = el.querySelector('.tldt.at');
+  const b = el.children[f];
+  if (old && old !== b) old.classList.remove('at');
+  if (b) b.classList.toggle('at', at);
+  if (b && moved && performance.now() - DT.handAt > DETS_HAND_MS) {
+    const left = Math.max(0, b.offsetLeft - (el.clientWidth - b.offsetWidth) / 2);
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    el.scrollTo({ left, behavior: calm || DT.first ? 'auto' : 'smooth' });
+  }
+  DT.first = false;
+}
+function initDets() {
+  const el = $('tlDets');
+  DT.sig = null; DT.first = true; DT.handAt = 0;
+  const hand = () => { DT.handAt = performance.now(); };
+  el.addEventListener('pointerdown', hand, { passive: true });
+  el.addEventListener('touchstart', hand, { passive: true });
+  el.addEventListener('keydown', hand);
+  // A mouse wheel turns the row sideways.
+  el.addEventListener('wheel', (ev) => {
+    hand();
+    if (Math.abs(ev.deltaY) > Math.abs(ev.deltaX) && el.scrollWidth > el.clientWidth) { el.scrollLeft += ev.deltaY; ev.preventDefault(); }
+  }, { passive: false });
+  el.addEventListener('click', (ev) => {
+    const b = ev.target.closest('.tldt');
+    if (!b) return;
+    const e = DT.list[+b.dataset.i];
+    if (!e) return;
+    hideTip();
+    playAt1x(landing(e));
+  });
+}
+
+// ---------- normal speed on a click ----------
+// A detection picked (a tile, a mark, the alert list): normal speed, from
+// just before it, playing.
+function playAt1x(ms) {
+  if (S.speed !== 1) setSpeed(1);
+  seek(ms, true);
+  if (!S.playing) setPlaying(true);
+}
+// Fast (or backwards) playback and a click on the picture: normal speed, from
+// about a second of watching earlier, since what caught the eye has gone by
+// (16 s at 16x; at most a minute). Returns whether it did.
+const CATCH_MS = 1000, CATCH_MAX = 60000;
+const isFast = () => S.on && S.playing && !S.live && (S.speed > 1 || S.speed < 0);
+function clickSlow() {
+  if (!isFast()) return false;
+  const sp = S.speed;
+  const back = Math.min(CATCH_MAX, Math.abs(sp) * CATCH_MS);
+  setSpeed(1);
+  seek(S.playhead - Math.sign(sp) * back, true);
+  const speed = (sp < 0 ? '-' : '') + Math.abs(sp) + 'x', s = Math.round(back / 1000);
+  note(sp > 0 ? t('livetl.slowed_back', '{speed} to 1x, from {s} s earlier', { speed, s }) : t('livetl.slowed_on', '{speed} to 1x, from {s} s later', { speed, s }));
+  return true;
+}
+
+// ---------- where the date sits ----------
+// By the range buttons (1h 6h 24h 7d) in the second row; at middle widths (a
+// tablet upright, a narrow window) the first row's buttons wrap and leave room
+// on the left of their second line, so the date goes there instead.
+const MID = window.matchMedia('(min-width: 641px) and (max-width: 1023px)');
+// (Not a phone on its side: its rows are single scrolling lines.)
+const SIDEWAYS = window.matchMedia('(max-height: 500px) and (pointer: coarse)');
+function placeDay() {
+  const day = $('tlDay');
+  if (!day) return;
+  const bar = MID.matches && !SIDEWAYS.matches ? document.querySelector('#tlDock .tlbar:not(.tlbar2)') : document.querySelector('#tlDock .tlbar2');
+  const right = bar && bar.querySelector(':scope > .tlright');
+  if (right && day.nextElementSibling !== right) bar.insertBefore(day, right);
+}
+MID.addEventListener('change', placeDay);
+SIDEWAYS.addEventListener('change', placeDay);
+
+// The clock is the Go to box too: back to showing the time.
+function gotoShut() {
+  const box = $('tlGoto'), clk = $('tlClock');
+  if (box) box.hidden = true;
+  if (clk) clk.hidden = false;
+}
+// Clicks that slowed fast playback down (they do nothing else).
+const slowedBy = new WeakSet();
+
+// ---------- day before / after ----------
+const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
+// The same time of day on the day before or after (a calendar day, so a
+// clock change is kept), with the strip zoomed as it was.
+function dayStep(dir) {
+  const head = S.live ? Date.now() : S.playhead;
+  if (dir > 0 && sameDay(head, Date.now())) { note(t('livetl.already_today', 'Already today')); return; }
+  const d = new Date(head);
+  d.setDate(d.getDate() + dir);
+  // (From yesterday evening, the same time today may not have come yet: now, then.)
+  const ms = Math.min(d.getTime(), Date.now()), delta = ms - head;
+  setView(S.view.from + delta, S.view.to + delta);
+  S.headVisible = true;
+  seek(ms, true);
+}
+function dayButtons() {
+  const n = $('tlDayNext');
+  if (n) n.disabled = S.live || sameDay(S.playhead, Date.now());
+}
+
 // ---------- playhead / clock ----------
 function setPlayhead(ms) {
   leaveLive();
@@ -1952,6 +2129,7 @@ function drawNow() {
   nl.classList.toggle('flip', nowX > W - (+nl.dataset.w || 40) - 16);
   updateRange();
   markChips();
+  drawDets();
   updateHead();
 }
 
@@ -1970,6 +2148,8 @@ function updateHead() {
     const d = new Date(S.playhead);
     $('tlClock').textContent = (S.live ? t('livetl.live', 'Live') + ' · ' : '') + clockPos(d);
     $('tlHeadT').textContent = clockSec(d);
+    dayButtons();
+    detsFocus(false);
     const gt = $('tlGoto');
     if (gt && document.activeElement !== gt) gt.value = toLocalSec(S.playhead);
   }
@@ -2238,7 +2418,8 @@ function initMarkers() {
     }
     showTip(b);
     clearTimeout(tipTimer); tipTimer = setTimeout(hideTip, 3500);
-    // Play the (first) alert; never move or zoom the strip under the pointer.
+    // Play the (first) alert at normal speed; never move or zoom the strip under the pointer.
+    if (S.speed !== 1) setSpeed(1);
     seek(landing(g.evs[0]), false);
   });
   // Hatched stretches of the recording bar: which cameras did not record.
@@ -2295,7 +2476,7 @@ function openPop(btn, g) {
     if (!b) return;
     const e = rows[+b.dataset.i];
     closePop();
-    if (e) seek(landing(e), true);
+    if (e) { if (S.speed !== 1) setSpeed(1); seek(landing(e), true); }
   };
   if (popOff) document.removeEventListener('pointerdown', popOff, true);
   popOff = (ev) => { if (!popEl.contains(ev.target) && !ev.target.closest('.tlm')) closePop(); };
@@ -2532,6 +2713,7 @@ async function stepAlert(dir) {
 function buildDock() {
   const dock = $('tlDock');
   dock.innerHTML =
+    '<div class="tldets" id="tlDets" role="group" aria-label="' + t('livetl.dets_label', 'Detections in view: click one to play it at normal speed') + '"' + (S.dets ? '' : ' hidden') + '></div>' +
     '<div class="tlbar">' +
       '<div class="tlgrp">' +
         '<button class="btn tlstep" id="tlPrev" title="' + t('livetl.prev_tip', 'Previous alert  ,') + '" aria-label="' + t('livetl.prev', 'Previous alert') + '">' + ic('prevalert') + '<span>' + t('livetl.prev', 'Previous alert') + '</span></button>' +
@@ -2539,14 +2721,15 @@ function buildDock() {
         '<button class="btn tlstep" id="tlNext" title="' + t('livetl.next_tip', 'Next alert  .') + '" aria-label="' + t('livetl.next', 'Next alert') + '">' + '<span>' + t('livetl.next', 'Next alert') + '</span>' + ic('nextalert') + '</button>' +
       '</div>' +
       '<label class="tlspdsel" title="' + t('livetl.speed_tip', 'Playback speed  [ slower  ] faster  J reverse / slower  L faster') + '"><span class="sr">' + t('livetl.speed', 'Speed') + '</span><select id="tlSpeed" aria-label="' + t('livetl.playback_speed', 'Playback speed') + '">' + speedOptions(S.speed || 1, 0, PIC_OK ? FAST_REVERSE.concat(REVERSE_SPEEDS) : true) + '</select></label>' +
-      '<div class="tlclk"><span id="tlClock"></span><span id="tlNote" class="tlnote" aria-live="polite"></span></div>' +
+      // (The date and time are with the range buttons in the second row.)
+      '<div class="tlclk"><span id="tlNote" class="tlnote" aria-live="polite"></span></div>' +
       '<div class="tlgrp tlright">' +
         '<button class="btn icon" id="tlBm" title="' + t('livetl.bookmark_tip', 'Bookmark this moment, with a note  B') + '" aria-label="' + t('livetl.bookmark', 'Bookmark this moment') + '">' + Bm.bookmarkAddIcon() + '</button>' +
+        '<button class="btn icon' + (S.dets ? ' on' : '') + '" id="tlDetsBtn" aria-pressed="' + S.dets + '" aria-controls="tlDets" title="' + t('livetl.dets_tip', 'Show the detections in view as pictures above the controls') + '" aria-label="' + t('livetl.dets', 'Detection pictures') + '">' + DETS_ICON + '</button>' +
         '<button class="btn icon' + (S.boxes ? ' on' : '') + '" id="tlBoxes" aria-pressed="' + S.boxes + '" title="' + t('livetl.boxes_tip', 'Show what the AI detected: a box around each object, colored like the alert icons') + '" aria-label="' + t('livetl.boxes', 'Show AI detections') + '">' + ic('zone') + '</button>' +
         '<button class="btn" id="tlBack" hidden title="' + t('livetl.back_tip', 'Back to all cameras  Esc') + '" aria-label="' + t('livetl.back', 'Back to all cameras') + '">' + ic('left') + '<span>' + t('livetl.all_cameras', 'All cameras') + '</span></button>' +
         '<button class="btn" id="tlLive" title="' + t('livetl.live_tip', 'Jump to now and keep playing live on the timeline  End') + '" aria-label="' + t('livetl.jump_live', 'Jump to live') + '">' + ic('live') + '<span>' + t('livetl.live', 'Live') + '</span></button>' +
         '<button class="btn icon" id="tlFs" aria-pressed="' + tvOn() + '" title="' + t('livetl.fs_tip', 'Full screen, with these controls  F') + '" aria-label="' + t('livetl.fs', 'Full screen') + '">' + ic('expand') + '</button>' +
-        '<button class="btn icon tlmore" id="tlMore" aria-expanded="false" title="' + t('livetl.more_tip', 'More: zoom, alert types, go to a date, mark a range') + '" aria-label="' + t('livetl.more', 'More timeline controls') + '">' + ic('more') + '</button>' +
         '<button class="btn icon" id="tlClose" title="' + t('livetl.close_tip', 'Close the timeline (Esc, Back, T)') + '" aria-label="' + t('livetl.close', 'Close the timeline') + '">' + ic('x') + '</button>' +
       '</div>' +
     '</div>' +
@@ -2558,7 +2741,14 @@ function buildDock() {
           CHIPS.map(([l, ms]) => '<button class="btn tlchip" data-ms="' + ms + '" title="' + t('livetl.chip_tip', 'Show the last {span} around the playhead', { span: l }) + '" aria-label="' + t('livetl.chip_label', 'Show {span}', { span: l }) + '">' + l + '</button>').join('') +
         '</div>' +
       '</div>' +
-      '<label class="tlgoto" title="' + t('livetl.goto_tip', 'Jump to a date and time') + '"><span>' + t('livetl.goto', 'Go to') + '</span><input type="datetime-local" step="1" id="tlGoto" aria-label="' + t('livetl.goto_label', 'Go to date and time') + '"><button type="button" class="btn icon" id="tlCal" aria-haspopup="dialog" aria-expanded="false" title="' + t('livetl.cal_tip', 'Pick a day: days with recordings are tinted, days with alerts have a dot') + '" aria-label="' + t('livetl.cal', 'Pick a day from a calendar') + '">' + ic('cal') + '</button></label>' +
+      // (The clock is also the Go to box: a click on it opens it for typing.)
+      '<div class="tlday" id="tlDay">' +
+        '<button type="button" class="btn icon tldaybtn" id="tlDayPrev" title="' + t('livetl.day_prev_tip', 'The same time the day before  PgUp') + '" aria-label="' + t('livetl.day_prev', 'Previous day') + '">' + ic('left') + '</button>' +
+        '<button type="button" class="tlclkb" id="tlClock" title="' + t('livetl.goto_tip', 'Jump to a date and time') + '"></button>' +
+        '<input type="datetime-local" step="1" id="tlGoto" hidden aria-label="' + t('livetl.goto_label', 'Go to date and time') + '">' +
+        '<button type="button" class="btn icon" id="tlCal" aria-haspopup="dialog" aria-expanded="false" title="' + t('livetl.cal_tip', 'Pick a day: days with recordings are tinted, days with alerts have a dot') + '" aria-label="' + t('livetl.cal', 'Pick a day from a calendar') + '">' + ic('cal') + '</button>' +
+        '<button type="button" class="btn icon tldaybtn" id="tlDayNext" title="' + t('livetl.day_next_tip', 'The same time the day after  PgDn') + '" aria-label="' + t('livetl.day_next', 'Next day') + '">' + ic('right') + '</button>' +
+      '</div>' +
       '<div class="tlgrp tlright">' +
         '<div class="tlkinds" id="tlKinds" role="group" aria-label="' + t('livetl.kinds_label', 'Show only these alert types') + '">' +
           KIND_ORDER.map(k => '<button class="btn icon tlkind k-' + k + '" data-k="' + k + '" aria-pressed="false" title="' +
@@ -2578,6 +2768,11 @@ function buildDock() {
       '<div class="tlhead" id="tlHead"><span id="tlHeadT"></span></div>' +
       '<div class="tlload" aria-hidden="true"></div>' +
     '</div>';
+  $('tlDayPrev').onclick = () => dayStep(-1);
+  $('tlDayNext').onclick = () => dayStep(1);
+  $('tlDetsBtn').onclick = () => setDets(!S.dets);
+  initDets();
+  placeDay();
   $('tlPrev').onclick = () => stepAlert(-1);
   $('tlNext').onclick = () => stepAlert(1);
   $('tlPlay').onclick = () => setPlaying(!S.playing);
@@ -2613,20 +2808,33 @@ function buildDock() {
   // when leaving the box (and keep the keys in the box meanwhile, away from the shortcuts).
   let gotoWas = '';
   const goTo = (box) => {
-    if (box.value === gotoWas) return;
+    // (Not after the timeline was left: the box loses the focus a moment later.)
+    if (!S.on || box.value === gotoWas) return;
     gotoWas = box.value;
     const when = new Date(box.value).getTime();
     if (!(when > 0)) return;
-    seek(when, true);
-    note(t('livetl.went_to', 'Went to {time}', { time: clockPos(new Date(when)) }));
+    seek(when, true);   // (the clock beside it shows where: no note)
   };
   $('tlGoto').onfocus = (e) => { gotoWas = e.target.value; };
   $('tlGoto').onkeydown = (e) => {
     e.stopPropagation();
-    if (e.key === 'Enter') { e.preventDefault(); goTo(e.target); e.target.blur(); }
-    else if (e.key === 'Escape') { e.preventDefault(); e.target.value = gotoWas; e.target.blur(); }
+    // (Back on the clock it came from, so the keyboard keeps its place.)
+    if (e.key === 'Enter') { e.preventDefault(); goTo(e.target); e.target.blur(); $('tlClock').focus(); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.target.value = gotoWas; e.target.blur(); $('tlClock').focus(); }
   };
-  $('tlGoto').onblur = (e) => goTo(e.target);
+  $('tlClock').onclick = () => {
+    const box = $('tlGoto');
+    box.value = toLocalSec(S.playhead);
+    $('tlClock').hidden = true; box.hidden = false;
+    // (The clock keeps the box's width from now on, so closing it moves nothing: a press on
+    // the calendar or a day arrow beside it, which closes it, stays on that button.)
+    const w = box.offsetWidth;
+    if (w) $('tlDay').style.setProperty('--tlgoto-w', w + 'px');
+    box.focus();
+  };
+  // (Measured again at the next opening after the window changes size: a turned tablet.)
+  window.addEventListener('resize', () => $('tlDay').style.removeProperty('--tlgoto-w'));
+  $('tlGoto').onblur = (e) => { goTo(e.target); gotoShut(); };
   // A date picked in the browser's own picker (where it still shows one) goes at once.
   $('tlGoto').oninput = (e) => { if (document.activeElement !== e.target) goTo(e.target); };
   $('tlCal').onclick = (e) => {
@@ -2640,7 +2848,6 @@ function buildDock() {
         const p = new Date(S.playhead);
         const when = new Date(y, m, d, p.getHours(), p.getMinutes(), p.getSeconds()).getTime();
         seek(Math.min(when, Date.now()), true);
-        note(t('livetl.went_to', 'Went to {time}', { time: clockPos(new Date(Math.min(when, Date.now()))) }));
       },
     });
   };
@@ -2649,20 +2856,10 @@ function buildDock() {
   $('tlLive').onclick = () => jumpLive();
   $('tlClose').onclick = () => leave();
   $('tlFs').onclick = () => { if (tvOn()) exitTv(); else enterTv(); };
-  $('tlMore').onclick = () => setMore(!$('tlDock').classList.contains('more'));
   initPointer();
   initMarkers();
   new ResizeObserver(() => draw()).observe($('tlArea'));
   updateControls();
-}
-
-// Tablets: the second row (zoom, alert types, go to, In / Out) opens above the
-// one-row dock from its More button.
-function setMore(on) {
-  const d = $('tlDock');
-  d.classList.toggle('more', on);
-  $('tlMore').setAttribute('aria-expanded', String(on));
-  wake();
 }
 
 // "Timeline controls: Auto-hide" (account menu, per device): the dock floats over
@@ -2678,7 +2875,7 @@ function wake() {
   idleTimer = setTimeout(() => {
     const d = $('tlDock');
     if (!S.on || !autoHide() || !S.playing) return;
-    const busy = d.classList.contains('more') || S.scrubbing || d.querySelector(':focus-visible, select:focus') ||
+    const busy = S.scrubbing || d.querySelector(':focus-visible, select:focus') ||
       (document.documentElement.dataset.touch !== '1' && d.matches(':hover')) || (popEl && !popEl.hidden);
     if (busy) { wake(); return; }
     document.body.classList.add('tlidle');
@@ -2696,12 +2893,6 @@ function initAutoHide() {
   };
   for (const t of ['pointerdown', 'pointermove', 'keydown', 'wheel']) document.addEventListener(t, poke, { capture: true, passive: true });
   document.addEventListener('click', (ev) => { if (swallow) { swallow = false; ev.stopPropagation(); ev.preventDefault(); } }, true);
-  document.addEventListener('pointerdown', (ev) => {
-    const d = $('tlDock');
-    // (A tap beside the open More row only closes it.)
-    const inside = ev.composedPath().some(el => el === d || (el instanceof Element && el.matches('.tlpop, .tltip, .cal')));
-    if (d && d.classList.contains('more') && !inside) { setMore(false); swallowClick(); }
-  }, true);
   window.addEventListener('ambs-tlctl', wake);
 }
 
@@ -2738,17 +2929,20 @@ function soloBack() {
 const hook = {
   mount: mountPlayer,
   tileClick(id, ev) {
-    if (S.solo === null) { setSolo(id); return; }
+    // (Playing fast, a click on a camera also drops to normal speed: see clickSlow.)
+    if (S.solo === null) { const fast = isFast(); setSolo(id); if (fast) clickSlow(); return; }
     // Solo: a click on the black around the video (or beside the tile) goes
     // back to where the camera was opened from.
     if (ev && ev.target && ev.target.id === 'camGrid') { soloBack(); return; }
     const v = ev && document.querySelector('#camGrid .tlp video:not([hidden])');
-    if (!v || !v.videoWidth) return;
+    // (Very fast playback shows still pictures, not the video: a click is on them.)
+    if (!v || !v.videoWidth) { if (clickSlow() && ev) slowedBy.add(ev); return; }
     const r = v.getBoundingClientRect();
     const sc = Math.min(r.width / v.videoWidth, r.height / v.videoHeight);
     const w = v.videoWidth * sc, h = v.videoHeight * sc;
     const x = ev.clientX - (r.left + (r.width - w) / 2), y = ev.clientY - (r.top + (r.height - h) / 2);
     if (x < 0 || y < 0 || x > w || y > h) soloBack();
+    else if (clickSlow()) slowedBy.add(ev);
   },
   sound: setSound,
   solo: setSolo,
@@ -2828,11 +3022,11 @@ export async function enter(opts) {
 }
 
 export function exit() {
+  gotoShut();
   dropTrackAsks();
   closeCalendar(false);
   document.body.classList.remove('tlpeek');
   document.body.classList.remove('tlidle'); clearTimeout(idleTimer);
-  if (S.inited) setMore(false);
   hidePreview();
   for (const st of strips.values()) if (st.img) URL.revokeObjectURL(st.img.src);
   strips.clear();
@@ -2959,6 +3153,7 @@ export function timelineKey(ev) {
   if (lk === 'b' && !ev.shiftKey && can('events')) { Bm.addAtPlayhead(!$('tlHead').hidden ? $('tlHead') : $('tlBm')); return true; }
   if (lk === 't') { leave(); return true; }
   if (k === 'End') { jumpLive(); return true; }
+  if (k === 'PageUp' || k === 'PageDown') { dayStep(k === 'PageUp' ? -1 : 1); return true; }
   if (k === 'ArrowLeft' || k === 'ArrowRight') {
     const dir = k === 'ArrowLeft' ? -1 : 1;
     // Paused: Shift steps one frame (about 1/15 s: the video is seeked by time,
@@ -3020,6 +3215,8 @@ export function initLiveTimeline() {
     if (!S.on || S.solo === null || !sideways.matches || autoHide()) return;
     const path = ev.composedPath();
     if (!path.some(el => el instanceof Element && el.matches('.grid[data-per="solo"] .tile')) || path.some(el => el instanceof Element && el.matches('button, a, input, select, label'))) return;
+    // (A tap that slowed fast playback down does only that.)
+    if (slowedBy.has(ev)) return;
     document.body.classList.toggle('tlpeek');
   });
   sideways.addEventListener('change', () => document.body.classList.remove('tlpeek'));

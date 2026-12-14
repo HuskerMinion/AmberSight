@@ -14090,6 +14090,10 @@
 "[Àlréàdý lîvé ·]",
 "da9025df"
 ],
+"livetl.already_today": [
+"[Àlréàdý tödàý ·]",
+"1682e8ee"
+],
 "livetl.and_more": [
 "[àñd {more} möré ··]",
 "2c8e064e"
@@ -14194,6 +14198,46 @@
 "[Çöûld ñöt löàd, trýîñg àgàîñ ···]",
 "a051bb96"
 ],
+"livetl.day_next": [
+"[Ñéxt dàý ·]",
+"70a884e2"
+],
+"livetl.day_next_tip": [
+"[Thé šàmé tîmé thé dàý àftér  PgDñ ····]",
+"de0f382f"
+],
+"livetl.day_prev": [
+"[Prévîöûš dàý ·]",
+"dfd421a2"
+],
+"livetl.day_prev_tip": [
+"[Thé šàmé tîmé thé dàý béföré  PgÛp ····]",
+"d4dd63f5"
+],
+"livetl.dets": [
+"[Détéçtîöñ pîçtûréš ··]",
+"c41a3a1f"
+],
+"livetl.dets_label": [
+"[Détéçtîöñš îñ vîéw: çlîçk one tö plàý ît àt ñörmàl špééd ·······]",
+"ca1a3d3e"
+],
+"livetl.dets_none": [
+"[Ñö détéçtîöñš îñ thîš štrétçh ···]",
+"dbc09022"
+],
+"livetl.dets_tile": [
+"[{camera}, {time}: {what}, plàý àt ñörmàl špééd ······]",
+"ebc5d7ae"
+],
+"livetl.dets_tile_n": [
+"[{camera}, {time}: {n} {n, plural, one {détéçtîöñ} other {détéçtîöñš}}, plàý àt ñörmàl špééd ············]",
+"68fc8ab5"
+],
+"livetl.dets_tip": [
+"[Šhöw thé détéçtîöñš îñ vîéw àš pîçtûréš àbövé thé çöñtrölš ·······]",
+"78236756"
+],
 "livetl.drag_end": [
 "[Dràg tö mövé thé éñd ··]",
 "8dc0972b"
@@ -14225,10 +14269,6 @@
 "livetl.fs_tip": [
 "[Fûll šçrééñ, wîth théšé çöñtrölš  F ····]",
 "c1d0c8c7"
-],
-"livetl.goto": [
-"[Gö tö ·]",
-"b74eb9b0"
 ],
 "livetl.goto_label": [
 "[Gö tö dàté àñd tîmé ··]",
@@ -14361,14 +14401,6 @@
 "livetl.month_sep": [
 "[Šép ·]",
 "2cb1a4ef"
-],
-"livetl.more": [
-"[Möré tîmélîñé çöñtrölš ··]",
-"239636f3"
-],
-"livetl.more_tip": [
-"[Möré: zööm, àlért týpéš, gö tö à dàté, màrk à ràñgé ······]",
-"6a84bb6f"
 ],
 "livetl.more_zoom": [
 "[àñd {n} möré (zööm îñ) ··]",
@@ -14546,6 +14578,14 @@
 "[{name}: öñ {from} tö {to} ···]",
 "cf6926c1"
 ],
+"livetl.slowed_back": [
+"[{speed} tö 1x, fröm {s} š éàrlîér ····]",
+"2d5bb2da"
+],
+"livetl.slowed_on": [
+"[{speed} tö 1x, fröm {s} š làtér ····]",
+"e28f7ee4"
+],
 "livetl.sound_limit": [
 "[Ñö šöûñd àbövé {max}x ör bàçkwàrdš ····]",
 "1d3a96bf"
@@ -14565,10 +14605,6 @@
 "livetl.unrecognized": [
 "[ûñréçögñîzéd ·]",
 "326d160e"
-],
-"livetl.went_to": [
-"[Wéñt tö {time} ·]",
-"ef46ff17"
 ],
 "livetl.zoom_in": [
 "[Zööm îñ ·]",
@@ -17085,6 +17121,10 @@
 "shortcuts.prev_next_camera": [
 "[Prévîöûš / ñéxt çàmérà ··]",
 "07c67a59"
+],
+"shortcuts.prev_next_day": [
+"[Thé šàmé tîmé thé dàý béföré / àftér ····]",
+"04fde702"
 ],
 "shortcuts.record_clip": [
 "[Réçörd à 20 š çlîp ñöw ··]",

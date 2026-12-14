@@ -74,9 +74,9 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color])
   .dk-ibtn, .dk-handle, .sm-btn, .spk, .spkbtn, .toast .tx, .toast .tact, .cs-x, .dlg .bar button, .chipx { min-width: 44px; min-height: 44px; }
   .spk { height: 44px; border-radius: 22px; } .spkbtn { width: 44px; height: 44px; }
   td button, td a.btn, .tlpr, .hwtoc a, .lycam button, .lycam label { min-height: 44px; }
-  .tlstep, .tlplay, .tlchip, .tlmk, .tlkind, .tlexp, .tlgoto input, .tlright .btn, .tlspdsel select { min-height: 44px; }
+  .tlstep, .tlplay, .tlchip, .tlmk, .tlkind, .tlexp, #tlGoto, .tlright .btn, .tlspdsel select { min-height: 44px; }
   .tlkind { min-width: 44px; } .tlexp { height: 44px; border-radius: 22px; }
-  .tlbar .btn, .tlbar .tlstep, .tlbar2 .btn, .tlbar .tlplay, .tlbar2 .tlgoto input { min-height: 44px; }
+  .tlbar .btn, .tlbar .tlstep, .tlbar2 .btn, .tlbar .tlplay, .tlbar #tlGoto { min-height: 44px; }
   /* A marker on the timeline strip is a small icon with a 44 px hit area around it. */
   .tlm::after { inset: -11px; }
   .tlrh { min-width: 44px; }

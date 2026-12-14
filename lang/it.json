@@ -14090,6 +14090,10 @@
 "Già live",
 "da9025df"
 ],
+"livetl.already_today": [
+"Già su oggi",
+"1682e8ee"
+],
 "livetl.and_more": [
 "e altri {more}",
 "2c8e064e"
@@ -14194,6 +14198,46 @@
 "Impossibile caricare, nuovo tentativo",
 "a051bb96"
 ],
+"livetl.day_next": [
+"Giorno successivo",
+"70a884e2"
+],
+"livetl.day_next_tip": [
+"Stessa ora del giorno dopo  PgDn",
+"de0f382f"
+],
+"livetl.day_prev": [
+"Giorno precedente",
+"dfd421a2"
+],
+"livetl.day_prev_tip": [
+"Stessa ora del giorno prima  PgUp",
+"d4dd63f5"
+],
+"livetl.dets": [
+"Immagini rilevamenti",
+"c41a3a1f"
+],
+"livetl.dets_label": [
+"Rilevamenti visibili: clicca su uno per riprodurlo a velocità normale",
+"ca1a3d3e"
+],
+"livetl.dets_none": [
+"Nessun rilevamento in questo tratto",
+"dbc09022"
+],
+"livetl.dets_tile": [
+"{camera}, {time}: {what}, riproduci a velocità normale",
+"ebc5d7ae"
+],
+"livetl.dets_tile_n": [
+"{camera}, {time}: {n} {n, plural, one {rilevamento} other {rilevamenti}}, riproduci a velocità normale",
+"68fc8ab5"
+],
+"livetl.dets_tip": [
+"Mostra i rilevamenti visibili come immagini sopra i controlli",
+"78236756"
+],
 "livetl.drag_end": [
 "Trascina per spostare la fine",
 "8dc0972b"
@@ -14225,10 +14269,6 @@
 "livetl.fs_tip": [
 "Schermo intero, con questi controlli  F",
 "c1d0c8c7"
-],
-"livetl.goto": [
-"Vai a",
-"b74eb9b0"
 ],
 "livetl.goto_label": [
 "Vai a una data e un’ora",
@@ -14361,14 +14401,6 @@
 "livetl.month_sep": [
 "Set",
 "2cb1a4ef"
-],
-"livetl.more": [
-"Altri controlli della timeline",
-"239636f3"
-],
-"livetl.more_tip": [
-"Altro: zoom, tipi di avviso, vai a una data, segna un intervallo",
-"6a84bb6f"
 ],
 "livetl.more_zoom": [
 "e altri {n} (ingrandisci)",
@@ -14546,6 +14578,14 @@
 "{name}: da {from} a {to}",
 "cf6926c1"
 ],
+"livetl.slowed_back": [
+"{speed} a 1x, da {s} s prima",
+"2d5bb2da"
+],
+"livetl.slowed_on": [
+"{speed} a 1x, da {s} s dopo",
+"e28f7ee4"
+],
 "livetl.sound_limit": [
 "Nessun audio oltre {max}x o all’indietro",
 "1d3a96bf"
@@ -14565,10 +14605,6 @@
 "livetl.unrecognized": [
 "non riconosciuto",
 "326d160e"
-],
-"livetl.went_to": [
-"Spostato alle {time}",
-"ef46ff17"
 ],
 "livetl.zoom_in": [
 "Ingrandisci",
@@ -17085,6 +17121,10 @@
 "shortcuts.prev_next_camera": [
 "Telecamera precedente/successiva",
 "07c67a59"
+],
+"shortcuts.prev_next_day": [
+"Stessa ora del giorno prima / dopo",
+"04fde702"
 ],
 "shortcuts.record_clip": [
 "Registra ora una clip di 20 secondi",

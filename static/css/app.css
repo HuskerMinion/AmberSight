@@ -1392,7 +1392,7 @@ button.lp-card:disabled { cursor: default; opacity: 1; }
 
 /* What the AI saw, over timeline video (livetl.js drawBoxes). */
 .tlp canvas.tlboxes { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
-#tlBoxes.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+#tlBoxes.on, #tlDetsBtn.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 
 /* Toggle switch: <label class="sw"><input type="checkbox" role="switch"><span class="sw-track"></span><span class="sw-text">...</span></label> */
 .sw, .dlg label.sw { display: flex; align-items: center; gap: var(--s3); margin: 0; padding: var(--s2) 0; cursor: pointer; color: var(--text); font-size: var(--fs); }
@@ -1572,23 +1572,6 @@ html[data-device="tablet"] .lbtools .btn { padding: 6px 11px; }
 html[data-device="tablet"] .lbtop { flex-wrap: nowrap; }
 html[data-device="tablet"] .fullname { max-width: 34vw; }
 @media (max-width: 700px) { html[data-device="tablet"] .lbclose > span { display: none; } }
-/* Timeline: two rows at most. Play controls, speed, clock and close on the first; the
-   range chips, go-to, alert filters and in/out on the second, which scrolls sideways
-   when it does not fit (pinch zooms the strip, so the zoom buttons step aside). */
-html[data-device="tablet"] .tlbar { flex-wrap: nowrap; gap: var(--s2); overflow-x: auto; scrollbar-width: none; }
-html[data-device="tablet"] .tlbar::-webkit-scrollbar { display: none; }
-html[data-device="tablet"] .tlbar > *, html[data-device="tablet"] .tlbar .tlgrp { flex: none; }
-html[data-device="tablet"] .tlstep > span, html[data-device="tablet"] #tlBack > span { display: none; }
-html[data-device="tablet"] .tlstep { min-width: 48px; justify-content: center; padding: 6px 12px; }
-html[data-device="tablet"] .tlbar .tlclk { order: 0; flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-html[data-device="tablet"] .tlbar .tlright { order: 0; margin-left: auto; }
-html[data-device="tablet"] .tlbar2 .tlright { margin-left: 0; }
-html[data-device="tablet"] .tlgoto { order: 0; flex: none; }
-html[data-device="tablet"] .tlgoto span { display: none; }
-html[data-device="tablet"] .tlgoto input { width: auto; }
-html[data-device="tablet"][data-touch="1"] #tlZoomIn, html[data-device="tablet"][data-touch="1"] #tlZoomOut { display: none; }
-html[data-device="tablet"] .tlkinds { margin-right: 2px; padding-right: 6px; }
-html[data-device="tablet"] .tlkind { width: 40px; }
 
 /* View style names: hidden where tooltips work; on a touch screen the chosen
    style is named (all four on a wide one), and a tap says what it does. */
@@ -1598,29 +1581,20 @@ html[data-touch="1"] .vstyle button.on > span { display: inline; margin-left: 6p
 
 /* ======================================================================
    Timeline on a tablet: playback mode (2026-11-04, option A). The page
-   header, banner and view bar step aside (the dock has Close), the dock is
-   one row of buttons over a shorter strip along the bottom edge, and the
-   second row (zoom, alert types, go to, In / Out) opens from More.
+   header, banner and view bar step aside (the dock has Close), and the dock
+   is pinned along the bottom edge over a shorter strip. Its two rows of
+   controls are the same as on a computer (2026-12-14: no More row).
    ====================================================================== */
-.tldock .tlmore { display: none; }
-html[data-device="tablet"] .tldock .tlmore { display: inline-flex; }
-html[data-device="tablet"] .tldock.more #tlMore { background: var(--surface2); border-color: var(--text); }
+html[data-device="tablet"][data-touch="1"] #tlZoomIn, html[data-device="tablet"][data-touch="1"] #tlZoomOut { display: none; }   /* (pinch zooms the strip) */
+html[data-device="tablet"] #tlBmList > span { display: none; }
 html[data-device="tablet"] body[data-tab="live"]:has(#tlDock:not([hidden])) header,
 html[data-device="tablet"] body[data-tab="live"]:has(#tlDock:not([hidden])) .livebar,
 html[data-device="tablet"] body[data-tab="live"]:has(#tlDock:not([hidden])) .gs-banner { display: none; }
 html[data-device="tablet"] .tldock { position: fixed; left: 0; right: 0; bottom: 0; margin: 0; z-index: 40; border-radius: 0; border-width: 1px 0 0; box-shadow: none;
   padding: 6px max(10px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); }
 html[data-device="tablet"] body[data-tab="live"]:has(#tlDock:not([hidden])) main { padding-top: 8px; padding-bottom: calc(var(--tl-dock-h, 120px) + 8px); }
-html[data-device="tablet"] .tldock > .tlbar:first-child { margin-bottom: 6px; }
-html[data-device="tablet"] .tlbar .btn > span { display: none; }
-html[data-device="tablet"] .tlbar .tlstep { min-width: 48px; }
 html[data-device="tablet"] .tlarea { --tl-h: 74; }
 html[data-device="tablet"] .tlmarks { height: 32px; }
-html[data-device="tablet"] .tldock .tlbar2 { display: none; }
-html[data-device="tablet"] .tldock.more .tlbar2 { display: flex; flex-wrap: wrap; overflow: visible; position: absolute; right: max(8px, env(safe-area-inset-right)); bottom: calc(100% + 6px);
-  max-width: calc(100vw - 16px); margin: 0; padding: 8px; gap: 8px; background: var(--raised); border: 1px solid var(--line2); border-radius: var(--r2); box-shadow: var(--shadow); }
-html[data-device="tablet"] .tldock.more .tlbar2 > * { flex: none; }
-html[data-device="tablet"][data-touch="1"] .tldock.more #tlZoomIn, html[data-device="tablet"][data-touch="1"] .tldock.more #tlZoomOut { display: inline-flex; }
 
 /* ======================================================================
    Timeline controls: Auto-hide (user menu, per device; option B). The dock

@@ -726,6 +726,9 @@ pub(super) fn camera_worker(handle: Arc<CameraHandle>, cfg: CameraConfig, engine
         let mut rec_died: Option<String> = None;
         // The recorder that stopped copies the stream (decodes nothing).
         let mut rec_died_copy = false;
+        // The recorder was started over by this loop's own choice (its held retry, the switch
+        // to FLAC sound), not because it stopped: the camera's stream went on.
+        let mut rec_own_restart = false;
         let mut meter = super::ffpath::SegMeter::default();
 
         // The main stream recorded by its own ffmpeg while motion decodes
@@ -1034,6 +1037,7 @@ pub(super) fn camera_worker(handle: Arc<CameraHandle>, cfg: CameraConfig, engine
                                     let step = if w.copy && cfg.audio && !audio_flac && copy_codec_refused(&text) {
                                         info!("camera '{}': its sound cannot be copied into the recording ({}); recording it as FLAC", cfg.name, tail_summary(&text).unwrap_or_default());
                                         audio_flac = true;
+                                        rec_own_restart = true;
                                         RecExit::Restart
                                     } else {
                                         rec_exit_step(&text, started.elapsed(), &mut rec_quick)
@@ -1077,6 +1081,7 @@ pub(super) fn camera_worker(handle: Arc<CameraHandle>, cfg: CameraConfig, engine
                                 // recorder's retry waits for the event's end).
                                 rec_died = Some(text.clone());
                                 rec_died_copy = w.copy;
+                                rec_own_restart = true;
                             } else if w.due_renewal() {
                                 // Dead from a folder problem and the stream
                                 // goes on: keep the finding alive (no restart
@@ -1335,6 +1340,33 @@ pub(super) fn camera_worker(handle: Arc<CameraHandle>, cfg: CameraConfig, engine
         if back_to_sub && active {
             continue;
         }
+        // A stream that was sending pictures and stopped by itself (not the planned
+        // ends above, and not the recorder's encoder failing, which starts it again).
+        let enc_blamed = rec_label.is_some()
+            && (if single { Some(main_text.clone()) } else { rec_died.clone().filter(|_| !rec_died_copy) }).is_some_and(|t| super::ffpath::hw_encode_blamed(&t));
+        // Nor hardware decoding failing (the same test as the fallback below), nor a
+        // session this loop ended to start the recorder over while the stream
+        // went on: its held retry, the switch to FLAC sound. A recorder that stopped by
+        // itself or stalled does count: that is most often the camera's main stream).
+        let rec_hw = !single && !rec_died_copy && rec_enc.is_none() && hw_args.is_some();
+        let hw_text = match &rec_died {
+            Some(t) if rec_hw => t.clone(),
+            Some(_) => String::new(),
+            None => main_text.clone(),
+        };
+        let dec_blamed = (ana_hw || (rec_died.is_some() && rec_hw)) && hw_blamed(&hw_text);
+        if super::patterns::unplanned_end(&super::patterns::EndFacts {
+            enabled: active,
+            had_video: got_frames,
+            on_demand: cfg.on_demand,
+            idle_stop: false,
+            back_to_sub,
+            hw_restart,
+            clean_stop: rec_own_restart,
+            hw_encode_blamed: enc_blamed || dec_blamed,
+        }) {
+            super::patterns::record_drop(&engine, &cfg.name);
+        }
         // Nothing records the main stream all along to compare with: a
         // refusal of the sub stream (401/403/404) is its own fault (if the
         // main stream fails too, the camera says so, and the later try of
@@ -1400,13 +1432,7 @@ pub(super) fn camera_worker(handle: Arc<CameraHandle>, cfg: CameraConfig, engine
         // (its hardware decoding worked, whatever lines it printed), so only
         // that recorder's own words count, and only if it decodes on the card
         // (a separate main-stream recorder on libx264 decodes with hwaccel too).
-        let rec_hw = !single && !rec_died_copy && rec_enc.is_none() && hw_args.is_some();
-        let hw_text = match &rec_died {
-            Some(t) if rec_hw => t.clone(),
-            Some(_) => String::new(),
-            None => main_text.clone(),
-        };
-        if (ana_hw || (rec_died.is_some() && rec_hw)) && hw_blamed(&hw_text) && active {
+        if dec_blamed && active {
             let main_text = hw_text;
             let why = hw_line(&main_text).unwrap_or_else(|| "it failed".into());
             let what = hw.spec.as_deref().map(crate::hwdecode::describe).unwrap_or_default();

@@ -14090,6 +14090,10 @@
 "Schon live",
 "da9025df"
 ],
+"livetl.already_today": [
+"Bereits heute",
+"1682e8ee"
+],
 "livetl.and_more": [
 "und {more} weitere",
 "2c8e064e"
@@ -14194,6 +14198,46 @@
 "Laden fehlgeschlagen, neuer Versuch",
 "a051bb96"
 ],
+"livetl.day_next": [
+"Nächster Tag",
+"70a884e2"
+],
+"livetl.day_next_tip": [
+"Gleiche Uhrzeit am nächsten Tag  PgDn",
+"de0f382f"
+],
+"livetl.day_prev": [
+"Vorheriger Tag",
+"dfd421a2"
+],
+"livetl.day_prev_tip": [
+"Gleiche Uhrzeit am Vortag  PgUp",
+"d4dd63f5"
+],
+"livetl.dets": [
+"Erkennungsbilder",
+"c41a3a1f"
+],
+"livetl.dets_label": [
+"Erkennungen im Ausschnitt: klicke auf eine, um sie in normalem Tempo abzuspielen",
+"ca1a3d3e"
+],
+"livetl.dets_none": [
+"Keine Erkennungen in diesem Abschnitt",
+"dbc09022"
+],
+"livetl.dets_tile": [
+"{camera}, {time}: {what}, in normalem Tempo abspielen",
+"ebc5d7ae"
+],
+"livetl.dets_tile_n": [
+"{camera}, {time}: {n} {n, plural, one {Erkennung} other {Erkennungen}}, in normalem Tempo abspielen",
+"68fc8ab5"
+],
+"livetl.dets_tip": [
+"Erkennungen im Ausschnitt als Bilder über der Steuerung anzeigen",
+"78236756"
+],
 "livetl.drag_end": [
 "Ziehen, um das Ende zu verschieben",
 "8dc0972b"
@@ -14225,10 +14269,6 @@
 "livetl.fs_tip": [
 "Vollbild, mit diesen Bedienelementen  F",
 "c1d0c8c7"
-],
-"livetl.goto": [
-"Gehe zu",
-"b74eb9b0"
 ],
 "livetl.goto_label": [
 "Zu Datum und Uhrzeit gehen",
@@ -14361,14 +14401,6 @@
 "livetl.month_sep": [
 "Sep.",
 "2cb1a4ef"
-],
-"livetl.more": [
-"Weitere Zeitleisten-Steuerung",
-"239636f3"
-],
-"livetl.more_tip": [
-"Mehr: zoomen, Alarmarten, zu einem Datum gehen, einen Bereich markieren",
-"6a84bb6f"
 ],
 "livetl.more_zoom": [
 "und {n} weitere (hineinzoomen)",
@@ -14546,6 +14578,14 @@
 "{name}: am {from} bis {to}",
 "cf6926c1"
 ],
+"livetl.slowed_back": [
+"{speed} auf 1x, ab {s} s früher",
+"2d5bb2da"
+],
+"livetl.slowed_on": [
+"{speed} auf 1x, ab {s} s später",
+"e28f7ee4"
+],
 "livetl.sound_limit": [
 "Kein Ton über {max}x oder rückwärts",
 "1d3a96bf"
@@ -14565,10 +14605,6 @@
 "livetl.unrecognized": [
 "nicht erkannt",
 "326d160e"
-],
-"livetl.went_to": [
-"Gesprungen zu {time}",
-"ef46ff17"
 ],
 "livetl.zoom_in": [
 "Hineinzoomen",
@@ -17085,6 +17121,10 @@
 "shortcuts.prev_next_camera": [
 "Vorherige / nächste Kamera",
 "07c67a59"
+],
+"shortcuts.prev_next_day": [
+"Gleiche Uhrzeit am vorherigen / nächsten Tag",
+"04fde702"
 ],
 "shortcuts.record_clip": [
 "Jetzt einen 20-s-Clip aufnehmen",

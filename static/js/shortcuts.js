@@ -51,6 +51,7 @@ const KEYS = [
   [K('&larr;') + ' ' + K('&rarr;'), t('shortcuts.back_forward', 'Back / forward 10 s')],
   [K('Shift') + ' ' + K('&larr;') + K('&rarr;'), t('shortcuts.one_frame', 'One frame, when paused')],
   [K(',') + ' ' + K('.'), t('shortcuts.prev_next_alert', 'Previous / next alert')],
+  [K('PgUp') + ' ' + K('PgDn'), t('shortcuts.prev_next_day', 'The same time the day before / after')],
   [K('I') + ' ' + K('O'), t('shortcuts.mark_in_out', 'Mark in / out')],
   [K('E'), t('shortcuts.export_range', 'Export the marked range')],
   [K('B'), t('shortcuts.bookmark_note', 'Bookmark this moment, with a note'), 'events'],

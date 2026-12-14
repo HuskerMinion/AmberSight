@@ -14089,6 +14089,10 @@
 "Already live",
 "da9025df"
 ],
+"livetl.already_today": [
+"Already today",
+"1682e8ee"
+],
 "livetl.and_more": [
 "and {more} more",
 "2c8e064e"
@@ -14193,6 +14197,46 @@
 "Could not load, trying again",
 "a051bb96"
 ],
+"livetl.day_next": [
+"Next day",
+"70a884e2"
+],
+"livetl.day_next_tip": [
+"The same time the day after  PgDn",
+"de0f382f"
+],
+"livetl.day_prev": [
+"Previous day",
+"dfd421a2"
+],
+"livetl.day_prev_tip": [
+"The same time the day before  PgUp",
+"d4dd63f5"
+],
+"livetl.dets": [
+"Detection pictures",
+"c41a3a1f"
+],
+"livetl.dets_label": [
+"Detections in view: click one to play it at normal speed",
+"ca1a3d3e"
+],
+"livetl.dets_none": [
+"No detections in this stretch",
+"dbc09022"
+],
+"livetl.dets_tile": [
+"{camera}, {time}: {what}, play at normal speed",
+"ebc5d7ae"
+],
+"livetl.dets_tile_n": [
+"{camera}, {time}: {n} {n, plural, one {detection} other {detections}}, play at normal speed",
+"68fc8ab5"
+],
+"livetl.dets_tip": [
+"Show the detections in view as pictures above the controls",
+"78236756"
+],
 "livetl.drag_end": [
 "Drag to move the end",
 "8dc0972b"
@@ -14224,10 +14268,6 @@
 "livetl.fs_tip": [
 "Full screen, with these controls  F",
 "c1d0c8c7"
-],
-"livetl.goto": [
-"Go to",
-"b74eb9b0"
 ],
 "livetl.goto_label": [
 "Go to date and time",
@@ -14360,14 +14400,6 @@
 "livetl.month_sep": [
 "Sep",
 "2cb1a4ef"
-],
-"livetl.more": [
-"More timeline controls",
-"239636f3"
-],
-"livetl.more_tip": [
-"More: zoom, alert types, go to a date, mark a range",
-"6a84bb6f"
 ],
 "livetl.more_zoom": [
 "and {n} more (zoom in)",
@@ -14545,6 +14577,14 @@
 "{name}: on {from} to {to}",
 "cf6926c1"
 ],
+"livetl.slowed_back": [
+"{speed} to 1x, from {s} s earlier",
+"2d5bb2da"
+],
+"livetl.slowed_on": [
+"{speed} to 1x, from {s} s later",
+"e28f7ee4"
+],
 "livetl.sound_limit": [
 "No sound above {max}x or backwards",
 "1d3a96bf"
@@ -14564,10 +14604,6 @@
 "livetl.unrecognized": [
 "unrecognized",
 "326d160e"
-],
-"livetl.went_to": [
-"Went to {time}",
-"ef46ff17"
 ],
 "livetl.zoom_in": [
 "Zoom in",
@@ -17084,6 +17120,10 @@
 "shortcuts.prev_next_camera": [
 "Previous / next camera",
 "07c67a59"
+],
+"shortcuts.prev_next_day": [
+"The same time the day before / after",
+"04fde702"
 ],
 "shortcuts.record_clip": [
 "Record a 20 s clip now",

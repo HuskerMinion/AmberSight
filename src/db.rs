@@ -32,7 +32,7 @@ pub use plates::{PlateFilter, PlateRow};
 /// Events whose rows `smart_prune` removes in one hold of the database.
 const SMART_PRUNE_BATCH: usize = 200;
 
-const SCHEMA_VERSION: i64 = 34;
+const SCHEMA_VERSION: i64 = 35;
 
 /// Remove the sessions a pre-release build kept for demo sign-in (a `demo`
 /// column it added to `sessions`), if there are any.
@@ -1267,6 +1267,28 @@ impl Db {
                 tx.execute_batch("ALTER TABLE segments ADD COLUMN mask_rev TEXT;")?;
             }
             tx.pragma_update(None, "user_version", 34)?;
+            tx.commit()?;
+        }
+        if version < 35 {
+            // v35: where a camera's stream was lost by itself (health: drops that cluster at
+            // certain times of day) and its usual frame rate for each hour (health: a camera
+            // sending fewer frames than it usually does).
+            let tx = conn.transaction()?;
+            tx.execute_batch(
+                "CREATE TABLE IF NOT EXISTS camera_drops (
+                    camera TEXT NOT NULL,
+                    at_ms INTEGER NOT NULL
+                 );
+                 CREATE INDEX IF NOT EXISTS idx_drops_camera ON camera_drops (camera, at_ms);
+                 CREATE TABLE IF NOT EXISTS camera_fps_hours (
+                    camera TEXT NOT NULL,
+                    hour_ms INTEGER NOT NULL,
+                    fps REAL NOT NULL,
+                    minutes INTEGER NOT NULL
+                 );
+                 CREATE INDEX IF NOT EXISTS idx_fps_hours_camera ON camera_fps_hours (camera, hour_ms);",
+            )?;
+            tx.pragma_update(None, "user_version", 35)?;
             tx.commit()?;
         }
         // From when this database has been used by a version whose ffmpeg recorders all write
@@ -2793,6 +2815,8 @@ impl Db {
         tx.execute("UPDATE bookmarks SET camera = ?2 WHERE camera = ?1", params![crate::config::slug(old), crate::config::slug(new)])?;
         tx.execute("UPDATE tamper_log SET camera = ?2 WHERE camera = ?1", params![old, new])?;
         tx.execute("UPDATE camera_outages SET camera = ?2 WHERE camera = ?1", params![old, new])?;
+        tx.execute("UPDATE camera_drops SET camera = ?2 WHERE camera = ?1", params![old, new])?;
+        tx.execute("UPDATE camera_fps_hours SET camera = ?2 WHERE camera = ?1", params![old, new])?;
         tx.execute("UPDATE activity_days SET camera = ?2 WHERE camera = ?1", params![old, new])?;
         tx.execute("UPDATE activity_meta SET camera = ?2 WHERE camera = ?1", params![old, new])?;
         // What filling holes from the camera's card tried (`{slug}|{from_ms}`) and its recording mode (`{slug}`).
@@ -5408,6 +5432,62 @@ mod tests {
         // (Unused since 0.11.2, kept so the schema stays as it was.)
         let has: i64 = db.lock().query_row("SELECT COUNT(*) FROM pragma_table_info('segments') WHERE name = 'mask_rev'", [], |r| r.get(0)).unwrap();
         assert_eq!(has, 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_version_34_database_gains_the_drop_and_frame_rate_tables() {
+        let dir = std::env::temp_dir().join(format!("ambersight-patterns-mig-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("t.db");
+        {
+            let db = Db::open(&p).unwrap();
+            db.lock().execute_batch("DROP TABLE camera_drops; DROP TABLE camera_fps_hours; PRAGMA user_version = 34;").unwrap();
+        }
+        let db = Db::open(&p).unwrap();
+        let v: i64 = db.lock().query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
+        assert_eq!(v, SCHEMA_VERSION);
+        db.drop_add("Garage", 1_000).unwrap();
+        db.fps_hour_add("Garage", 3_600_000, 14.5, 58).unwrap();
+        assert_eq!(db.drops_since_ms("Garage", 0).unwrap(), vec![1_000]);
+        assert_eq!(db.fps_hours_since("Garage", 0).unwrap(), vec![(3_600_000, 14.5)]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn renaming_a_camera_moves_its_drops_and_frame_rates() {
+        let dir = std::env::temp_dir().join(format!("ambersight-patterns-rename-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = Db::open(&dir.join("t.db")).unwrap();
+        db.drop_add("Garage", 1_000).unwrap();
+        db.fps_hour_add("Garage", 3_600_000, 14.5, 58).unwrap();
+        db.rename_camera("Garage", "Side Yard").unwrap();
+        assert!(db.drops_since_ms("Garage", 0).unwrap().is_empty());
+        assert_eq!(db.drops_since_ms("Side Yard", 0).unwrap(), vec![1_000]);
+        assert_eq!(db.fps_hours_since("Side Yard", 0).unwrap().len(), 1);
+        assert!(db.fps_hours_since("Garage", 0).unwrap().is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn pruning_drops_old_rows_and_removed_cameras() {
+        let dir = std::env::temp_dir().join(format!("ambersight-patterns-prune-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = Db::open(&dir.join("t.db")).unwrap();
+        for (cam, at) in [("Garage", 1_000), ("Garage", 9_000_000), ("Attic", 9_000_000)] {
+            db.drop_add(cam, at).unwrap();
+            db.fps_hour_add(cam, at, 14.5, 58).unwrap();
+        }
+        let keep = vec!["Garage".to_string()];
+        assert_eq!(db.drops_prune(5_000, &keep).unwrap(), 2);
+        assert_eq!(db.fps_hours_prune(5_000, &keep).unwrap(), 2);
+        assert_eq!(db.drops_since_ms("Garage", 0).unwrap(), vec![9_000_000]);
+        assert!(db.drops_since_ms("Attic", 0).unwrap().is_empty());
+        assert_eq!(db.fps_hours_since("Garage", 0).unwrap(), vec![(9_000_000, 14.5)]);
+        assert!(db.fps_hours_since("Attic", 0).unwrap().is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

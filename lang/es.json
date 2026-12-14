@@ -14090,6 +14090,10 @@
 "Ya está en directo",
 "da9025df"
 ],
+"livetl.already_today": [
+"Ya es hoy",
+"1682e8ee"
+],
 "livetl.and_more": [
 "y {more} más",
 "2c8e064e"
@@ -14194,6 +14198,46 @@
 "No se pudo cargar, reintentando",
 "a051bb96"
 ],
+"livetl.day_next": [
+"Día siguiente",
+"70a884e2"
+],
+"livetl.day_next_tip": [
+"Misma hora del día siguiente  PgDn",
+"de0f382f"
+],
+"livetl.day_prev": [
+"Día anterior",
+"dfd421a2"
+],
+"livetl.day_prev_tip": [
+"Misma hora del día anterior  PgUp",
+"d4dd63f5"
+],
+"livetl.dets": [
+"Imágenes de detección",
+"c41a3a1f"
+],
+"livetl.dets_label": [
+"Detecciones visibles: haz clic en una para reproducirla a velocidad normal",
+"ca1a3d3e"
+],
+"livetl.dets_none": [
+"Sin detecciones en este tramo",
+"dbc09022"
+],
+"livetl.dets_tile": [
+"{camera}, {time}: {what}, reproducir a velocidad normal",
+"ebc5d7ae"
+],
+"livetl.dets_tile_n": [
+"{camera}, {time}: {n} {n, plural, one {detección} other {detecciones}}, reproducir a velocidad normal",
+"68fc8ab5"
+],
+"livetl.dets_tip": [
+"Mostrar las detecciones visibles como imágenes sobre los controles",
+"78236756"
+],
 "livetl.drag_end": [
 "Arrastra para mover el final",
 "8dc0972b"
@@ -14225,10 +14269,6 @@
 "livetl.fs_tip": [
 "Pantalla completa, con estos controles  F",
 "c1d0c8c7"
-],
-"livetl.goto": [
-"Ir a",
-"b74eb9b0"
 ],
 "livetl.goto_label": [
 "Ir a fecha y hora",
@@ -14361,14 +14401,6 @@
 "livetl.month_sep": [
 "sep",
 "2cb1a4ef"
-],
-"livetl.more": [
-"Más controles de la línea de tiempo",
-"239636f3"
-],
-"livetl.more_tip": [
-"Más: zoom, tipos de alerta, ir a una fecha, marcar un intervalo",
-"6a84bb6f"
 ],
 "livetl.more_zoom": [
 "y {n} más (acerca el zoom)",
@@ -14546,6 +14578,14 @@
 "{name}: del {from} al {to}",
 "cf6926c1"
 ],
+"livetl.slowed_back": [
+"{speed} a 1x, desde {s} s antes",
+"2d5bb2da"
+],
+"livetl.slowed_on": [
+"{speed} a 1x, desde {s} s después",
+"e28f7ee4"
+],
 "livetl.sound_limit": [
 "Sin sonido por encima de {max}x ni hacia atrás",
 "1d3a96bf"
@@ -14565,10 +14605,6 @@
 "livetl.unrecognized": [
 "no reconocido",
 "326d160e"
-],
-"livetl.went_to": [
-"Se fue a {time}",
-"ef46ff17"
 ],
 "livetl.zoom_in": [
 "Acercar",
@@ -17085,6 +17121,10 @@
 "shortcuts.prev_next_camera": [
 "Cámara anterior / siguiente",
 "07c67a59"
+],
+"shortcuts.prev_next_day": [
+"Misma hora del día anterior / siguiente",
+"04fde702"
 ],
 "shortcuts.record_clip": [
 "Grabar ahora un clip de 20 s",

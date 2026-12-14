@@ -35,6 +35,7 @@ pub mod presence;
 pub mod inactivity;
 pub mod tamper;
 pub mod digest;
+pub mod patterns;
 pub mod noisy;
 pub mod strangers;
 pub mod unusual;
@@ -619,6 +620,10 @@ impl Engine {
         {
             let eng = engine.clone();
             thread::spawn(move || digest::outage_loop(eng));
+        }
+        {
+            let eng = engine.clone();
+            thread::spawn(move || patterns::drops_loop(eng));
         }
         {
             let eng = engine.clone();

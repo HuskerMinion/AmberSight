@@ -22,6 +22,7 @@ impl Engine {
         // Camera notes with a button that opens the camera's settings: (text, camera id, fix kind).
         let mut cam_notes: Vec<(String, usize, &'static str)> = Vec::new();
         let handles: Vec<Arc<CameraHandle>> = self.cameras.read().unwrap().iter().flatten().cloned().collect();
+        let cam_ids: std::collections::HashMap<String, usize> = handles.iter().map(|h| (h.running.read().unwrap().name.clone(), h.id)).collect();
         for h in handles {
             let enabled = h.active.load(Ordering::Relaxed);
             let run = h.running.read().unwrap().clone();
@@ -146,8 +147,17 @@ impl Engine {
                     Said::NoteWithFix => cam_notes.push((full, h.id, "settings")),
                 }
             }
+            // Fewer frames than this camera usually sends at this hour: a warning, no notification.
+            if enabled && st.online && !st.sleeping {
+                if let Some((now_fps, usual)) = super::patterns::fps_low(&run.name) {
+                    shorts.push(format!("{} is sending fewer frames", run.name));
+                    warnings.push(super::patterns::fps_text(&run.name, now_fps, usual, run.fps));
+                }
+            }
             cams.push(serde_json::json!({
                 "name": run.name,
+                // (As the docs say: null while the camera is off, asleep, on demand or offline.)
+                "fps_usual": (enabled && st.online && !st.sleeping && !run.on_demand).then(|| super::patterns::fps_usual(&run.name)).flatten().map(|u| (u * 10.0).round() / 10.0),
                 "decode": dec.json(),
                 "ffmpeg_why": super::ffpath::why_ffmpeg_now(&run, st.ingest),
                 "ffmpeg": procs,
@@ -277,8 +287,19 @@ impl Engine {
             note_fixes.push(serde_json::json!({ "note": notes.len(), "camera": cam, "kind": kind }));
             notes.push(text);
         }
+        // Stream losses that cluster at certain times of day (read from the hourly check).
+        // (Only cameras that still exist: a removed one's history must not name it, or take
+        // the shared note of an overlapping camera under its name.)
+        let patterns: Vec<_> = super::patterns::drop_patterns().into_iter().filter(|p| cam_ids.contains_key(&p.camera)).collect();
+        for (name, text) in super::patterns::drop_notes(&patterns) {
+            if let Some(id) = cam_ids.get(&name) {
+                note_fixes.push(serde_json::json!({ "note": notes.len(), "camera": id, "kind": "settings" }));
+                notes.push(text);
+            }
+        }
         notes.extend(crate::ffmpeg_bin::old_note());
-        serde_json::json!({ "ok": warnings.is_empty(), "warnings": warnings, "short": shorts, "fixes": fixes, "problems": problems, "notes": notes, "note_fixes": note_fixes, "cameras": cams, "disks": disks, "new_cameras": new_cameras })
+        let drop_patterns: Vec<serde_json::Value> = patterns.iter().map(|p| p.json()).collect();
+        serde_json::json!({ "ok": warnings.is_empty(), "drop_patterns": drop_patterns, "warnings": warnings, "short": shorts, "fixes": fixes, "problems": problems, "notes": notes, "note_fixes": note_fixes, "cameras": cams, "disks": disks, "new_cameras": new_cameras })
     }
 }
 

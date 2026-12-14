@@ -784,6 +784,20 @@ pub(super) fn native_worker(handle: Arc<CameraHandle>, cfg: CameraConfig, engine
                 st.offline_since = None;
             }
         }
+        // A stream that was sending pictures and stopped by itself (not one of the
+        // planned ends: sleep, back to the sub stream, the retry of the primary way).
+        if super::patterns::unplanned_end(&super::patterns::EndFacts {
+            enabled: handle.active.load(Ordering::Relaxed),
+            had_video: got_video,
+            on_demand: cfg.on_demand,
+            idle_stop,
+            back_to_sub: false,
+            hw_restart: false,
+            clean_stop: clean_stop.load(Ordering::Relaxed) && end.error.is_none(),
+            hw_encode_blamed: false,
+        }) {
+            super::patterns::record_drop(&engine, &cfg.name);
+        }
         if !handle.active.load(Ordering::Relaxed) || idle_stop {
             continue; // disabled, replaced, or gone back to sleep
         }

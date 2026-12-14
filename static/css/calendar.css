@@ -28,8 +28,8 @@
 .calnow { margin-left: auto; min-height: 36px; padding: 0 12px; border-radius: var(--r1); border: 1px solid var(--field-line); background: var(--surface2); color: var(--text); font: inherit; cursor: pointer; }
 .calnow:hover { border-color: var(--muted); background: var(--surface); }
 .cal[aria-busy="true"] .caltitle::after { content: ""; display: inline-block; width: 6px; height: 6px; margin-left: 6px; border-radius: 50%; background: var(--accent); opacity: .7; }
-/* The Go to row: the calendar button sits at the end of the date field. */
-.tlgoto #tlCal { flex: none; }
+/* The calendar button sits beside the clock (which is also the Go to box). */
+#tlCal { flex: none; }
 @media (prefers-reduced-motion: no-preference) { .calday { transition: background .12s, border-color .12s; } }
 
 /* One calendar: the timeline's own button, not the browser's picker icon as well
