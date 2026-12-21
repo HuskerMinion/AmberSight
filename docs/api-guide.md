@@ -2845,6 +2845,7 @@ and its `url` is `/#digest?id=7`, the web app's page for the full summary; its `
 | `<prefix>/<cam>/event` | Event JSON (same fields as `/api/events`) | no |
 | `<prefix>/<cam>/objects` | Comma-separated labels of the last event | yes |
 | `<prefix>/<cam>/snapshot` | JPEG thumbnail of the last event | yes |
+| `<prefix>/<cam>/snapshot/info` | What that thumbnail shows, as JSON: `taken` (the event's start, local time with its offset), `event_end`, `objects`, `camera`, `event_id`. Home Assistant shows `taken` as the camera's **Snapshot taken** timestamp sensor, with the rest as its attributes (the Snapshot image entity's own time is when Home Assistant received the picture, again after every restart or reconnect) | yes |
 | `<prefix>/<cam>/motion`, `/online` | `ON` / `OFF` | yes |
 | `<prefix>/<cam>/enabled` | `ON` / `OFF` (`OFF`: the camera is switched off, see `enabled/set`) | yes |
 | `<prefix>/<cam>/person`, `/vehicle`, `/animal` | `ON` / `OFF` (what the camera itself reports) | yes |

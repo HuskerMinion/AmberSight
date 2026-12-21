@@ -26,6 +26,7 @@ const MAX_VIEW = 7 * 86400000;   // furthest zoom
 const LEAD = 2000;               // land this long before an alert
 const STEP_AGAIN_MS = 10000;     // a step again this soon goes on from the alert just landed on (as the app)
 const CLUSTER_PX = 34;
+const zoomViews = new Map();     // camera id -> its zoom {s, fx, fy}, while the timeline is open (grid and one camera)
 
 const S = {
   on: false, inited: false,
@@ -867,12 +868,37 @@ function mountPlayer(frame, cam) {
     cam, el, ot, tm: pills.querySelector('.pbr'), msg: el.querySelector('.tlnone'), cv: el.querySelector('.tlstrip'), cvKey: '', cur: 0, failUntil: 0, shownIdx: -1,
     slots: [...vids].map(v => ({ v, start: 0, end: 0, ready: false, loading: false, since: 0, gen: 0, k: 1, ct: null, ctAt: 0, ctSeen: 0 })),
   };
-  // Scroll to zoom, drag to pan, double-click: as in the full view, when
-  // one camera is shown (in the grid the wheel scrolls the page).
-  createZoom(el, { box: true, on: () => S.solo !== null });
+  // Scroll to zoom, drag to pan: as in the full view. One camera shown:
+  // double-click and touch pinch too. In the grid (the tiles of a group), the
+  // wheel over a tile zooms that camera, as on Live tiles: out at 1x the wheel
+  // down scrolls the page, a click still opens the camera (zoomed the same),
+  // a drag of a zoomed picture is not a click, and touch keeps tap-to-open.
+  // Each camera keeps its zoom until the timeline closes.
+  const solo = S.solo !== null, key = String(cam.id);
+  let panAt = -Infinity;
+  const z = createZoom(el, solo ? {
+    box: true, initial: zoomViews.get(key), onChange: (v) => { if (v) zoomViews.set(key, v); else zoomViews.delete(key); },
+  } : {
+    box: true, scrollAt1: true, dblclick: false, touch: false,
+    initial: zoomViews.get(key), onChange: (v) => { if (v) zoomViews.set(key, v); else zoomViews.delete(key); },
+    onPan: () => { panAt = performance.now(); },
+    badgeTitle: t('live.zoom_badge', 'Zoomed in: click to reset, or scroll out'),
+  });
+  // (A kept zoom waits for a picture with a size: put it on as each video loads.)
+  for (const ev of ['loadeddata', 'resize']) el.addEventListener(ev, () => z.refresh(), true);
+  // The click that ends a pan opens nothing, also when the button comes up off the picture (the
+  // click then goes to a parent of it); the zoom badge still takes its click.
+  const panClick = (ev) => {
+    const tg = ev.target;
+    if (performance.now() - panAt >= 400 || !(tg instanceof Node) || !(tg.contains(el) || el.contains(tg))) return;
+    if (tg instanceof Element && tg.closest('.zoombadge')) return;
+    panAt = -Infinity;
+    ev.stopPropagation(); ev.preventDefault();
+  };
+  if (!solo) window.addEventListener('click', panClick, true);
   players.add(p);
   tickPlayer(p);
-  return { el, stop() { pills.remove(); if (ot) ot.remove(); players.delete(p); stopLive(p); stopPic(p); if (p.bx) p.bx.remove(); if (p.cam) { const cam = p.cam.name; setTimeout(() => { if (![...players].some(o => o.cam && o.cam.name === cam)) dropTrackAsks(cam); }, 0); } p.slots.forEach(resetSlot); } };
+  return { el, stop() { z.destroy(); window.removeEventListener('click', panClick, true); pills.remove(); if (ot) ot.remove(); players.delete(p); stopLive(p); stopPic(p); if (p.bx) p.bx.remove(); if (p.cam) { const cam = p.cam.name; setTimeout(() => { if (![...players].some(o => o.cam && o.cam.name === cam)) dropTrackAsks(cam); }, 0); } p.slots.forEach(resetSlot); } };
 }
 
 // q: 'low' = the sub stream where it was recorded (starts fast), 'full' =
@@ -3045,7 +3071,7 @@ export function exit() {
   $('tlToggle').setAttribute('aria-pressed', 'false');
   // Closed in full screen: stays there, live, on the camera it was showing.
   setOneQuiet(S.solo);
-  S.solo = null; S.shown = [];
+  S.solo = null; S.shown = []; zoomViews.clear();
   Live.setTimelineHook(null);
   overlaysChanged();
 }

@@ -1,5 +1,5 @@
 // events.js - Events tab: a list beside a player (split view). Filters are chips kept in the URL
-// hash (#events?cam=..&obj=..&range=..), the list pages in as you scroll, rows can be ticked for
+// hash (#events?cam=..&obj=..&range=..), the list pages in as you scroll, rows can be checked for
 // bulk actions, and the keyboard moves through the events.
 
 import { t } from './i18n.js';
@@ -269,7 +269,36 @@ export async function refreshEvents() {
   const page = await fetchPage(0);
   if (g !== gen) return;
   noteNew(page);
-  if (absorb(page)) { sortItems(); render(); }
+  if (absorb(page)) { sortItems(); trimOld(); render(); }
+}
+
+// A page left open for days (Live on a wall screen) keeps polling: without a limit every new
+// event stayed in the list, with its row and picture, until the tab ran out of memory. Past
+// KEEP events the oldest go (they come back with Load more); not while rows past the KEEP-th are
+// on screen (someone reading older events), and never the open or checked ones. KEEP stays well above a page (60): the
+// poll fetches the newest page and would bring back any of it. The new-event marks keep the last SEEN_MAX.
+const KEEP = 300, SEEN_MAX = 2000;
+function trimOld() {
+  for (const id of seen) { if (seen.size <= SEEN_MAX) break; seen.delete(id); }
+  // Not while a page is on its way: it would carry on from the old end and skip what was trimmed.
+  if (items.length <= KEEP || loading) return;
+  const scr = $('evList'), edge = items[KEEP - 1];
+  const el = edge && (V === 'grid' ? tileEls : rowEls).get(edge.id);
+  if (scr && scr.offsetParent !== null && el && el.isConnected && el.getBoundingClientRect().top < scr.getBoundingClientRect().bottom) return;
+  const kept = [];
+  let n = 0;
+  for (const e of items) {
+    if (n < KEEP || e.id === selId || checks.has(e.id)) { kept.push(e); n++; continue; }
+    byId.delete(e.id); rawIds.delete(e.id);
+  }
+  if (kept.length === items.length) return;
+  items = kept;
+  // Load more starts after the oldest event still listed. What it counts as already here is
+  // only the KEEP newest: a filtered-out event or a kept older (checked) one left in rawIds could
+  // make a whole page look old and end Load more (absorb still never lists an event twice).
+  const top = kept.slice(0, KEEP), last = top[top.length - 1];
+  rawIds.clear(); for (const e of top) rawIds.add(e.id);
+  if (last) { rawOldest = last.start; rawMore = true; }
 }
 
 // ---------- rendering ----------

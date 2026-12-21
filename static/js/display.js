@@ -17,7 +17,7 @@
 
 import { t } from './i18n.js';
 import { api, bus, esc, sleep, setTheme, themeMode } from './core.js';
-import { startLive, startJpeg } from './player.js';
+import { startLive, startJpeg, jpegCanvas } from './player.js';
 import { initWake, wakeSupported, keepAwake } from './wake.js';
 import { cleanSettings, chooseCams, fitGrid, inWindow, updateActivity, bigNow, shiftAt } from './display_kit.js';
 
@@ -318,8 +318,7 @@ function mountPlayer(frame, c, q, setMedia) {
   };
   let fails = 0;
   const jpeg = () => {
-    const img = document.createElement('img');
-    img.className = 'dsp-media'; img.alt = c.name;
+    const img = jpegCanvas(c.name, 'dsp-media');
     frame.appendChild(img);
     setMedia(img);
     holder.player = startJpeg(img, c.id);

@@ -404,6 +404,21 @@ pub fn objects_payload(ev: &Event) -> String {
     ev.objects.iter().map(|o| o.replace(',', " ")).collect::<Vec<_>>().join(",")
 }
 
+/// What the retained snapshot shows, for Home Assistant's "Snapshot taken"
+/// sensor: Home Assistant's own time on the image entity is when it received
+/// the picture (again at every restart or reconnect), not when it was taken.
+pub fn snapshot_info_payload(ev: &Event) -> String {
+    let at = |t: i64| chrono::DateTime::from_timestamp(t, 0).map(|d| d.with_timezone(&chrono::Local).to_rfc3339_opts(chrono::SecondsFormat::Secs, false));
+    json!({
+        "taken": at(ev.start),
+        "event_end": at(ev.end),
+        "objects": ev.objects,
+        "camera": ev.camera,
+        "event_id": ev.id,
+    })
+    .to_string()
+}
+
 pub fn event_payload(ev: &Event) -> String {
     serde_json::to_string(&ev.clone().public()).unwrap_or_else(|_| "{}".into())
 }
@@ -724,6 +739,20 @@ pub fn discovery_messages(prefix: &str, cameras: &[DiscoCam], profiles: &[String
             "availability_topic": avail,
             "device": dev,
         }));
+        // When the snapshot was taken: Home Assistant's own time on the image is when it
+        // received it (again after every restart or reconnect). A sensor of its own, so the
+        // image entity still changes once per event (automations triggered on it run once).
+        add("sensor", &format!("{cam}_snapshot_taken"), json!({
+            "name": "Snapshot taken",
+            "unique_id": format!("{prefix}_{cam}_snapshot_taken"),
+            "state_topic": camera_topic(prefix, cam, "snapshot/info"),
+            "value_template": "{{ value_json.taken }}",
+            "json_attributes_topic": camera_topic(prefix, cam, "snapshot/info"),
+            "device_class": "timestamp",
+            "icon": "mdi:camera-timer",
+            "availability_topic": avail,
+            "device": dev,
+        }));
     }
     out.extend(out_removals);
     out
@@ -795,6 +824,7 @@ impl MqttHandle {
         let cam = slug(&ev.camera);
         // Snapshot first so subscribers holding the event can already fetch it.
         if let Some(jpeg) = snapshot {
+            self.put(camera_topic(&self.prefix, &cam, "snapshot/info"), snapshot_info_payload(ev), true);
             self.put(camera_topic(&self.prefix, &cam, "snapshot"), jpeg, true);
         }
         self.put(camera_topic(&self.prefix, &cam, "objects"), objects_payload(ev), true);
@@ -1206,6 +1236,16 @@ mod tests {
     }
 
     #[test]
+    fn snapshot_info_says_when_the_picture_was_taken() {
+        let v: serde_json::Value = serde_json::from_str(&snapshot_info_payload(&ev())).unwrap();
+        let taken = chrono::DateTime::parse_from_rfc3339(v["taken"].as_str().unwrap()).unwrap();
+        assert_eq!(taken.timestamp(), 100);
+        assert_eq!(chrono::DateTime::parse_from_rfc3339(v["event_end"].as_str().unwrap()).unwrap().timestamp(), 120);
+        assert_eq!(v["objects"], json!(["person", "car"]));
+        assert_eq!((v["camera"].as_str(), v["event_id"].as_str()), (Some("Front Door"), Some("e1")));
+    }
+
+    #[test]
     fn broker_parsing() {
         let b = parse_broker("mqtt://us%40er:p%3Aw@10.0.0.5:1884").unwrap();
         assert_eq!(b, Broker { host: "10.0.0.5".into(), port: 1884, user: Some("us@er".into()), password: Some("p:w".into()), tls: false });
@@ -1467,9 +1507,9 @@ mod tests {
     fn discovery_json() {
         let profiles = vec!["Home".to_string(), "Away".to_string()];
         let msgs = discovery_messages("ambersight", &[DiscoCam { switch: true, ..cam("front_door", "Front Door", false) }], &profiles, true);
-        // shield, profile, active profile, problem + motion, 3 objects, online, enabled, record clip, snapshot
+        // shield, profile, active profile, problem + motion, 3 objects, online, enabled, record clip, snapshot, snapshot taken
         // (+2: the empty light and siren configs of a camera with neither.)
-        assert_eq!(msgs.len(), 4 + 8 + 2);
+        assert_eq!(msgs.len(), 4 + 9 + 2);
         let v = find(&msgs, "homeassistant/switch/ambersight_front_door_enabled/config");
         assert_eq!(v["name"], "Switched on");
         assert_eq!(v["command_topic"], "ambersight/front_door/enabled/set");
@@ -1504,6 +1544,11 @@ mod tests {
         assert_eq!(v["payload_press"], "20");
         let v = find(&msgs, "homeassistant/image/ambersight_front_door_snapshot/config");
         assert_eq!(v["image_topic"], "ambersight/front_door/snapshot");
+        assert!(v.get("json_attributes_topic").is_none(), "the image entity changes once per event");
+        let v = find(&msgs, "homeassistant/sensor/ambersight_front_door_snapshot_taken/config");
+        assert_eq!(v["state_topic"], "ambersight/front_door/snapshot/info");
+        assert_eq!(v["device_class"], "timestamp");
+        assert_eq!(v["value_template"], "{{ value_json.taken }}");
         let v = find(&msgs, "homeassistant/switch/ambersight_shield/config");
         assert_eq!(v["command_topic"], "ambersight/shield/set");
         let v = find(&msgs, "homeassistant/select/ambersight_profile/config");
@@ -1554,7 +1599,7 @@ mod tests {
         assert_eq!(v["command_topic"], "p/yard/wake");
         assert_eq!(v["payload_press"], "PRESS");
         assert_eq!(v["availability_topic"], "p/status");
-        assert_eq!(msgs.len(), 11 + 2);
+        assert_eq!(msgs.len(), 12 + 2);
     }
 
     #[test]

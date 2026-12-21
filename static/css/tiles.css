@@ -29,7 +29,7 @@
 .grid:not(.fill):not(.tlmode) .tile { display: flex; flex-direction: column; }
 .grid:not(.fill):not(.tlmode) .frame { flex: 1 1 auto; aspect-ratio: var(--arc, 1.7778); }
 .grid:not(.tlmode) .frame { container-type: inline-size; }
-.grid:not(.tlmode) .frame > video.livevid, .grid:not(.tlmode) .frame > img.livevid, .grid:not(.tlmode) .frame > .tileph {
+.grid:not(.tlmode) .frame > video.livevid, .grid:not(.tlmode) .frame > img.livevid, .grid:not(.tlmode) .frame > canvas.livevid, .grid:not(.tlmode) .frame > .tileph {
   position: absolute; inset: 0; width: 100%; height: 100%; aspect-ratio: auto; object-fit: contain; }
 .tileph.lastpic { background: #000; }
 .tileph .lastcv { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
@@ -127,7 +127,7 @@ body:not([data-hud="detailed"]) #lightContent[data-edge]:has(.pbr[hidden]) .ovlt
 :is(.frame, #lightContent)[data-edge="recon"]::after { box-shadow: none; }
 
 /* ---- dropped stream: last picture stays, dimmed, with a cover ---- */
-.frame > video.livevid, .frame > img.livevid, #fullVid, #fullImg { transition: filter .5s ease; }
+.frame > video.livevid, .frame > img.livevid, .frame > canvas.livevid, #fullVid, #fullImg { transition: filter .5s ease; }
 :is(.frame, #lightContent)[data-edge="recon"] :is(video, img.livevid, #fullImg, canvas),
 :is(.frame, #lightContent)[data-edge="offline"] :is(video, img.livevid, #fullImg, canvas) { filter: grayscale(1) brightness(.5); }
 .cover { position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-align: center;

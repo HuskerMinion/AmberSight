@@ -98,6 +98,8 @@
 /* The time of the picture sits bottom center: the corners are where a camera puts its own clock. */
 .tlpills .pbot { justify-content: center; }
 .tlpills .pbr { margin: 0 auto; display: inline-flex; }
+/* The zoom level (click: back to 1x) top right, clear of the name and the clock. */
+.tlp > .zoombadge { left: auto; right: 8px; z-index: 5; }
 
 /* ---- day before / after, either side of the clock ---- */
 .tldaybtn { flex: none; }

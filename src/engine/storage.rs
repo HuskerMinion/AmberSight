@@ -3189,10 +3189,17 @@ pub(crate) fn dir_write_denied(dir: &Path) -> bool {
 /// does not follow a link, and a name taken (or briefly pending delete) is
 /// retried under another, never read as "denied".
 pub(crate) fn write_denied(dir: &Path) -> bool {
+    write_probe(dir) == Some(true)
+}
+
+/// [`write_denied`] saying also when it could not tell: Some(false) a file was
+/// made (and removed), Some(true) refused, None for anything else (the folder
+/// is gone, names kept being taken, or another error such as a failing disk).
+fn write_probe(dir: &Path) -> Option<bool> {
     use std::sync::atomic::{AtomicU64, Ordering};
     static N: AtomicU64 = AtomicU64::new(0);
     if !dir.is_dir() {
-        return false;
+        return None;
     }
     for _ in 0..4 {
         let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0);
@@ -3208,13 +3215,13 @@ pub(crate) fn write_denied(dir: &Path) -> bool {
             Ok(f) => {
                 drop(f);
                 let _ = std::fs::remove_file(&probe);
-                return false;
+                return Some(false);
             }
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
-            Err(e) => return is_write_denied(&e),
+            Err(e) => return is_write_denied(&e).then_some(true),
         }
     }
-    false
+    None
 }
 
 /// How long an answer about a folder is kept.
@@ -3226,18 +3233,82 @@ const PROBE_KEEP: std::time::Duration = std::time::Duration::from_secs(600);
 static PROBED: Mutex<Option<HashMap<PathBuf, (std::time::Instant, bool, bool)>>> = Mutex::new(None);
 /// (when asked, denied, on a read-only file system): the last answer for a folder.
 
-/// `dir_write_denied`, remembered for [`PROBE_KEEP`] (a recorder's finding
+/// The cheap question of [`SYSTEM_PROBES`], remembered for [`PROBE_KEEP`] (a recorder's finding
 /// replaces the entry at once). The lock is not held while asking, so a hung
 /// network mount cannot hold up every caller.
 fn denied_cached(dir: &Path) -> bool {
-    if let Some((t, d, _)) = PROBED.lock().unwrap().as_ref().and_then(|m| m.get(dir)) {
-        if t.elapsed() < PROBE_KEEP {
-            return *d;
+    // (The count is read under the same lock as the lookup: a refusal noted after it is seen
+    // when the answer is stored, one noted before it is what the lookup finds.)
+    let gen = {
+        let g = PROBED.lock().unwrap();
+        if let Some((t, d, _)) = g.as_ref().and_then(|m| m.get(dir)) {
+            if t.elapsed() < PROBE_KEEP {
+                return *d;
+            }
+        }
+        REFUSALS.load(std::sync::atomic::Ordering::SeqCst)
+    };
+    let d = (SYSTEM_PROBES.cheap)(dir);
+    let ro = d && dir_read_only(dir);
+    let mut probed = PROBED.lock().unwrap();
+    // (A recorder's refusal noted meanwhile stands: the cheap check may be a slow real write now.)
+    if REFUSALS.load(std::sync::atomic::Ordering::SeqCst) == gen {
+        probed.get_or_insert_with(HashMap::new).insert(dir.to_path_buf(), (std::time::Instant::now(), d, ro));
+    }
+    d
+}
+
+/// Folders whose cheap "no" a real write proved wrong, and when. Some network
+/// mounts (smbfs on macOS) answer access() from mode bits the server does not
+/// enforce, so a folder that takes writes looks refused.
+static CHEAP_WRONG: Mutex<Option<HashMap<PathBuf, std::time::Instant>>> = Mutex::new(None);
+/// How long such a folder is believed without another probe file.
+#[cfg(unix)]
+const CHEAP_WRONG_KEEP: std::time::Duration = std::time::Duration::from_secs(600);
+
+/// The cheap question, with its "no" checked by a real write: a "yes" costs
+/// nothing, a "no" is only believed when a real write is refused too. A write
+/// that worked is remembered for [`CHEAP_WRONG_KEEP`].
+/// Only a file really made counts against the cheap "no"; a probe that could
+/// not tell leaves it standing. A refusal a recorder reports while the probe
+/// runs wins over it (the probe's answer is not remembered then). (Unix only:
+/// elsewhere the cheap question is already a real write.)
+#[cfg(unix)]
+fn denied_confirmed(cheap: fn(&Path) -> bool, real: fn(&Path) -> Option<bool>, dir: &Path) -> bool {
+    if !cheap(dir) {
+        return false;
+    }
+    if CHEAP_WRONG.lock().unwrap().as_ref().and_then(|m| m.get(dir)).is_some_and(|t| t.elapsed() < CHEAP_WRONG_KEEP) {
+        return false;
+    }
+    let gen = REFUSALS.load(std::sync::atomic::Ordering::SeqCst);
+    let answer = real(dir);
+    let mut g = CHEAP_WRONG.lock().unwrap();
+    let m = g.get_or_insert_with(HashMap::new);
+    match answer {
+        Some(false) if REFUSALS.load(std::sync::atomic::Ordering::SeqCst) == gen => {
+            m.insert(dir.to_path_buf(), std::time::Instant::now());
+            false
+        }
+        Some(false) => false,
+        _ => {
+            m.remove(dir);
+            true
         }
     }
-    let d = dir_write_denied(dir);
-    PROBED.lock().unwrap().get_or_insert_with(HashMap::new).insert(dir.to_path_buf(), (std::time::Instant::now(), d, d && dir_read_only(dir)));
-    d
+}
+
+/// Counts the refusals recorders report (see [`note_unwritable`]).
+static REFUSALS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+#[cfg(unix)]
+fn system_cheap(dir: &Path) -> bool {
+    denied_confirmed(dir_write_denied, write_probe, dir)
+}
+/// Elsewhere the cheap question is already a real write.
+#[cfg(not(unix))]
+fn system_cheap(dir: &Path) -> bool {
+    dir_write_denied(dir)
 }
 
 /// The two questions, so tests can stand in for a file system that lies.
@@ -3245,7 +3316,7 @@ pub(crate) struct Probes {
     pub cheap: fn(&Path) -> bool,
     pub real: fn(&Path) -> bool,
 }
-pub(crate) const SYSTEM_PROBES: Probes = Probes { cheap: dir_write_denied, real: write_denied };
+pub(crate) const SYSTEM_PROBES: Probes = Probes { cheap: system_cheap, real: write_denied };
 
 pub(crate) enum Verdict {
     /// This path refuses writes.
@@ -3282,8 +3353,17 @@ pub(crate) fn find_denied(pr: &Probes, seg_dir: &Path, real: bool) -> Verdict {
 /// write into the same path works.
 pub(crate) fn note_unwritable(name: &str, dir: &Path, keep_secs: i64) {
     UNWRITABLE.lock().unwrap().get_or_insert_with(HashMap::new).insert((name.to_string(), dir.to_path_buf()), (Utc::now().timestamp(), keep_secs.max(30)));
-    // What was asked of the system before is out of date.
-    PROBED.lock().unwrap().get_or_insert_with(HashMap::new).insert(dir.to_path_buf(), (std::time::Instant::now(), true, dir_read_only(dir)));
+    // What was asked of the system before is out of date. The count goes up under both locks
+    // (always taken in this order), so a probe running now cannot put its "writable" back after
+    // this, neither as the cached answer nor as "the cheap check was wrong".
+    let ro = dir_read_only(dir);
+    let mut probed = PROBED.lock().unwrap();
+    let mut wrong = CHEAP_WRONG.lock().unwrap();
+    REFUSALS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    probed.get_or_insert_with(HashMap::new).insert(dir.to_path_buf(), (std::time::Instant::now(), true, ro));
+    if let Some(m) = wrong.as_mut() {
+        m.remove(dir);
+    }
 }
 
 /// A real write into `dir` of folder `name` worked: drop that finding (and
@@ -3531,6 +3611,44 @@ mod writable_tests {
             std::fs::set_permissions(x, std::fs::Permissions::from_mode(0o755)).unwrap();
             std::fs::remove_dir_all(x).unwrap();
         }
+    }
+
+    #[test]
+    fn a_cheap_no_is_believed_only_when_a_real_write_is_refused_too() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static REAL: AtomicUsize = AtomicUsize::new(0);
+        let d = tmp("wsmb");
+        // access() says no, the share takes writes (smbfs on macOS).
+        let smb = |p: &Path| denied_confirmed(|_| true, |_| { REAL.fetch_add(1, Ordering::Relaxed); Some(false) }, p);
+        assert!(!smb(&d));
+        assert_eq!(REAL.load(Ordering::Relaxed), 1);
+        // Believed for a while without another probe file.
+        assert!(!smb(&d));
+        assert_eq!(REAL.load(Ordering::Relaxed), 1);
+        // A recorder's refusal ends that: the next "no" is asked again.
+        note_unwritable("wsmb", &d, 30);
+        assert!(!smb(&d));
+        assert_eq!(REAL.load(Ordering::Relaxed), 2);
+        // Both say no (after a refusal): denied, nothing remembered as writable.
+        note_unwritable("wsmb", &d, 30);
+        assert!(denied_confirmed(|_| true, |_| Some(true), &d));
+        assert!(CHEAP_WRONG.lock().unwrap().as_ref().unwrap().get(&d).is_none());
+        // A probe that cannot tell (a failing disk, the folder gone) leaves the "no" standing.
+        assert!(denied_confirmed(|_| true, |_| None, &d));
+        assert!(CHEAP_WRONG.lock().unwrap().as_ref().unwrap().get(&d).is_none());
+        // A refusal reported while the probe runs: its "writable" is not remembered.
+        fn racing(p: &Path) -> Option<bool> {
+            note_unwritable("wsmb", p, 30);
+            Some(false)
+        }
+        assert!(!denied_confirmed(|_| true, racing, &d));
+        assert!(CHEAP_WRONG.lock().unwrap().as_ref().unwrap().get(&d).is_none());
+        // A cheap yes asks nothing more.
+        assert!(!denied_confirmed(|_| false, |_| panic!("no real write for a yes"), &d));
+        assert_eq!(write_probe(&d), Some(false));
+        assert_eq!(write_probe(&d.join("gone")), None);
+        note_writable("wsmb", &d);
+        std::fs::remove_dir_all(&d).unwrap();
     }
 
     #[test]

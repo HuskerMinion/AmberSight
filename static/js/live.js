@@ -15,7 +15,7 @@ import { controlsButton, mayControls, lightOn, togglePop, closePop } from './con
 import { plan, BIG, STYLES } from './viewfit.js';
 import { mark } from './diag.js';
 import { isPhone, device } from './device.js';
-import { startLive, startJpeg, markFirstFrame } from './player.js';
+import { startLive, startJpeg, jpegCanvas, markFirstFrame } from './player.js';
 import { fitRect } from './fit.js';
 export { startLive, startJpeg, noSound, liveStream, playableStream } from './player.js';
 import { openCameraDialog, setCameraEnabled, pauseAlertsDlg, resumeAlerts, pausedText, rebootDlg, canReboot, setCameraSwitch, switchOffDlg } from './cameras.js';
@@ -621,7 +621,7 @@ function wantedMode(t, c) {
 // The picture a live tile showed last, kept when the stream drops.
 function grabLast(t) {
   const m = t.media;
-  if (!m || (m.tagName !== 'VIDEO' && m.tagName !== 'IMG')) return;
+  if (!m || (m.tagName !== 'VIDEO' && m.tagName !== 'IMG' && m.tagName !== 'CANVAS')) return;
   const w = m.videoWidth || m.naturalWidth, h = m.videoHeight || m.naturalHeight;
   if (!w || !h || (m.tagName === 'VIDEO' && m.readyState < 2)) return;
   try {
@@ -658,8 +658,7 @@ function placeTileMedia(tl, c) {
   // Another server's camera always comes as its video sub stream (far less
   // data over the link than JPEG pictures; see Light/Smooth).
   if (mode === 'live' && !smoothGrid() && !tl.big && !c.remote) {
-    const img = document.createElement('img');
-    img.className = 'livevid'; img.alt = c.name;
+    const img = jpegCanvas(c.name, 'livevid');
     frame.insertBefore(img, frame.firstChild);
     tl.media = img;
     tl.player = startJpeg(img, c.id);
@@ -676,8 +675,7 @@ function placeTileMedia(tl, c) {
     tl.player = startLive(video, c.id, tl.big && !c.remote ? bigQ() : 'sub', () => {
       if (tl.spk) tl.spk.reset();
       video.remove();
-      const img = document.createElement('img');
-      img.className = 'livevid'; img.alt = c.name;
+      const img = jpegCanvas(c.name, 'livevid');
       frame.insertBefore(img, frame.firstChild);
       tl.media = img;
       tl.player = startJpeg(img, c.id);
@@ -1306,7 +1304,7 @@ function fitPic(frame, pic) {
 // The picture's part of the frame in its own layout (no CSS transforms),
 // relative to the frame.
 function layoutPictureRect(frame) {
-  const m = frame.querySelector('video, img');
+  const m = frame.querySelector('video, img, canvas.livevid');
   if (!m || m.offsetParent !== frame) {
     const f = frame.getBoundingClientRect(), r = pictureRect(frame);
     return { left: r.left - f.left, top: r.top - f.top, width: r.width, height: r.height };
@@ -1333,7 +1331,7 @@ const picObserver = new ResizeObserver(entries => {
 // The part of an element that shows the picture (cameras that are not 16:9 are letterboxed).
 // On screen, so zoom included (right for aiming at what is shown).
 function pictureRect(host) {
-  const m = host.querySelector('video, img');
+  const m = host.querySelector('video, img, canvas.livevid');
   return letterbox(m, (m || host).getBoundingClientRect());
 }
 

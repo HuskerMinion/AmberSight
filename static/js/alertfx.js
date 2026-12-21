@@ -5,7 +5,7 @@
 
 import { t, currentLang } from './i18n.js';
 import { objName } from './core.js';
-import { startLive, startJpeg } from './player.js';
+import { startLive, startJpeg, jpegCanvas } from './player.js';
 
 const SOUND_KEY = 'ambs.alertSound', POPUP_KEY = 'ambs.alertPopupCams', LAST_KEY = 'ambs.alertLastId';
 const flag = (k) => { try { return localStorage.getItem(k) === '1'; } catch (e) { return false; } };
@@ -120,7 +120,7 @@ function showPop(cam) {
   x.onclick = (e) => { e.stopPropagation(); closePop(p); };
   el.onclick = () => closePop(p, true);
   const frame = el.querySelector('.alertpop-v');
-  const jpeg = () => { const img = document.createElement('img'); img.alt = cam.name; frame.appendChild(img); p.player = startJpeg(img, cam.id); };
+  const jpeg = () => { const img = jpegCanvas(cam.name); frame.appendChild(img); p.player = startJpeg(img, cam.id); };
   if (typeof MediaSource === 'undefined' && !window.ManagedMediaSource) jpeg();
   else {
     const v = document.createElement('video');

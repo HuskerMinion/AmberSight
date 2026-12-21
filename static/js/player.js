@@ -283,6 +283,34 @@ export function startLive(video, camId, q, onFallback) {
 // The server pushes each camera's latest motion-analysis frame (about 5-6 fps,
 // already decoded for motion detection), so a grid of many cameras stays light
 // for the browser and costs the server nothing extra. Reconnects by itself.
+//
+// The frames are drawn on a canvas (jpegCanvas). An <img> given a new blob: address for
+// every frame keeps each frame in the browser's image cache after the address is revoked:
+// a Live page of 16 cameras (about 75 frames a second) grew its tab by about 13 MB a minute
+// until Edge closed it as out of memory after a day or two. Decoded with createImageBitmap
+// and drawn, a frame leaves nothing behind. An <img> still works (the old way).
+//
+// A canvas for startJpeg, standing in for an <img>: it reads as a picture to screen readers,
+// and naturalWidth/naturalHeight give the frame's size (0 before the first frame), so code
+// sizing a tile by its picture treats both the same.
+export function jpegCanvas(name, className) {
+  const cv = document.createElement('canvas');
+  if (className) cv.className = className;
+  cv.width = 0; cv.height = 0;
+  cv.setAttribute('role', 'img');
+  if (name) cv.setAttribute('aria-label', name);
+  let drawn = false;
+  Object.defineProperty(cv, 'naturalWidth', { get: () => (drawn ? cv.width : 0) });
+  Object.defineProperty(cv, 'naturalHeight', { get: () => (drawn ? cv.height : 0) });
+  // The first picture, and a picture of another size, says so as an <img> would
+  // ('load'): tiles fit their shape, zones and zoom to it (capture listeners).
+  cv._drawn = (resized) => {
+    const first = !drawn;
+    drawn = true;
+    if (first || resized) cv.dispatchEvent(new Event('load'));
+  };
+  return cv;
+}
 export function startJpeg(img, camId) {
   // Each frame is decoded off screen and only then shown: setting a frame still
   // being decoded straight on the picture blanks it on slower browsers (a TV
@@ -293,28 +321,65 @@ export function startJpeg(img, camId) {
   // A frame whose decode neither ends nor fails in this long is given up (a browser
   // that never settles it must not stop the picture for good).
   const DECODE_MAX_MS = 3000;
+  const onCanvas = img.tagName === 'CANVAS' && typeof createImageBitmap === 'function';
+  const after = () => {
+    clearTimeout(st.guard); st.guard = 0;
+    st.busy = false;
+    if (st.stopped || !st.next) return;
+    const b = st.next; st.next = null; show(b);
+  };
+  const late = () => new Promise((res, rej) => { st.guard = setTimeout(() => rej(new Error('decode timeout')), DECODE_MAX_MS); });
+  const showCanvas = (blob) => {
+    st.busy = true;
+    const dec = createImageBitmap(blob);
+    Promise.race([dec, late()]).then((bm) => {
+      if (st.stopped) { bm.close(); return; }
+      const resized = img.width !== bm.width || img.height !== bm.height;
+      try {
+        const ctx = img.getContext('2d');
+        if (!ctx) return;
+        if (img.width !== bm.width) img.width = bm.width;
+        if (img.height !== bm.height) img.height = bm.height;
+        ctx.drawImage(bm, 0, 0);
+      } finally { bm.close(); }
+      if (img._drawn) img._drawn(resized);
+      markFirstFrame(); camStep(camId, 'jpeg');
+    }, () => { dec.then((bm) => bm.close(), () => {}); }).finally(after);
+  };
   const show = (blob) => {
+    if (onCanvas) { showCanvas(blob); return; }
     st.busy = true;
     const url = URL.createObjectURL(blob);
     st.decoding = url;
     let pre = new Image();
     const ready = new Promise((res, rej) => { pre.onload = res; pre.onerror = rej; });
-    const late = new Promise((res, rej) => { st.guard = setTimeout(() => rej(new Error('decode timeout')), DECODE_MAX_MS); });
     pre.src = url;
-    Promise.race([pre.decode ? pre.decode().catch(() => ready) : ready, late]).then(() => {
+    Promise.race([pre.decode ? pre.decode().catch(() => ready) : ready, late()]).then(() => {
       if (st.stopped) return;
-      img.src = url;
-      if (st.url) URL.revokeObjectURL(st.url);
-      st.url = url;
+      if (img.tagName === 'CANVAS') {
+        // (A canvas on a browser without createImageBitmap: the decoded copy is drawn.)
+        const w = pre.naturalWidth, h = pre.naturalHeight;
+        try {
+          const ctx = w && h ? img.getContext('2d') : null;
+          if (ctx) {
+            const resized = img.width !== w || img.height !== h;
+            if (img.width !== w) img.width = w;
+            if (img.height !== h) img.height = h;
+            ctx.drawImage(pre, 0, 0);
+            if (img._drawn) img._drawn(resized);
+          }
+        } finally { URL.revokeObjectURL(url); }
+      } else {
+        img.src = url;
+        if (st.url) URL.revokeObjectURL(st.url);
+        st.url = url;
+      }
       markFirstFrame(); camStep(camId, 'jpeg');
     }, () => { URL.revokeObjectURL(url); }).finally(() => {
-      clearTimeout(st.guard); st.guard = 0;
       if (st.decoding === url) st.decoding = null;
       // (The off-screen copy is not needed any more: let it be freed.)
       pre.onload = pre.onerror = null; pre.removeAttribute('src'); pre = null;
-      st.busy = false;
-      if (st.stopped || !st.next) return;
-      const b = st.next; st.next = null; show(b);
+      after();
     });
   };
   const open = () => {
