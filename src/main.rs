@@ -1,6 +1,7 @@
 mod ai;
 mod alerts_ws;
 mod ai_card;
+mod tailnet;
 mod tls;
 mod dualserve;
 mod users_http;

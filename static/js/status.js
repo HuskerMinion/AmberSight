@@ -14,6 +14,10 @@ export async function refreshStatus() {
   try {
     const s = await api('/api/status');
     if (s.name) state.serverName = s.name;
+    if (s.version) {
+      const v = $('logoVer'), txt = 'v' + s.version;
+      if (v && v.textContent !== txt) { v.textContent = txt; v.hidden = false; }
+    }
     // Recordings: what the index holds in every folder (storage.bytes is the
     // data folder only: event clips, the database and what is recorded there).
     const st = s.storage || {};

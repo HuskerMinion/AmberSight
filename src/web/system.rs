@@ -293,10 +293,22 @@ pub(super) async fn hwdecode_status(State(engine): State<Arc<Engine>>) -> Json<s
     Json(v)
 }
 
-pub(super) async fn status(State(engine): State<Arc<Engine>>, axum::Extension(admin): axum::Extension<IsAdmin>) -> Json<serde_json::Value> {
+pub(super) async fn status(
+    State(engine): State<Arc<Engine>>,
+    axum::Extension(admin): axum::Extension<IsAdmin>,
+    caller: Option<axum::Extension<Caller>>,
+    headers: axum::http::HeaderMap,
+) -> Json<serde_json::Value> {
     // (Disk and database work: off the async threads.)
     let e = engine.clone();
     let mut v = tokio::task::spawn_blocking(move || status_json(&e)).await.unwrap_or_default();
+    // The public demo never shows the host's network addresses, and a wall
+    // display has no use for them.
+    let acc = accounts(&engine);
+    let display = crate::auth::session_from_headers(&headers, &acc).is_some_and(|(t, _)| crate::auth::session_is_display(t));
+    if display || caller.is_some_and(|c| crate::auth::is_demo(&acc, &c.0 .0)) {
+        v["tailnet"] = serde_json::Value::Null;
+    }
     // Folder paths are for admins.
     if !admin.0 {
         if let Some(o) = v.as_object_mut() {
@@ -321,6 +333,8 @@ fn status_json(engine: &Arc<Engine>) -> serde_json::Value {
     let total = cams.iter().filter(|s| s.is_some()).count();
     drop(cams);
     let events = engine.total_events();
+    // (A copy: the network lookups below never hold the shared config lock.)
+    let server = engine.config.lock().unwrap().server.clone();
     serde_json::json!({
         "app": "AmberSight",
         "name": crate::links::own_name(engine),
@@ -339,6 +353,8 @@ fn status_json(engine: &Arc<Engine>) -> serde_json::Value {
         "storage": storage,
         "profile": engine.active_profile(),
         "ffmpeg": crate::ffmpeg_bin::status(),
+        // The server's Tailscale address, for the app's remote access setup (null without one).
+        "tailnet": crate::tailnet::status(&server),
     })
 }
 

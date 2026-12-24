@@ -54,6 +54,8 @@ pub struct Info {
     /// Something the admin should know about the mode, e.g. the own
     /// certificate could not be loaded at start, so the private CA is used.
     pub note: Option<String>,
+    /// "files": the server certificate (DER), to tell which names it covers.
+    pub leaf_der: Vec<u8>,
 }
 
 /// The live TLS state: current rustls config (hot-swappable) and CA download data.
@@ -68,6 +70,26 @@ pub struct Runtime {
 }
 
 static RUNTIME: OnceLock<Arc<Runtime>> = OnceLock::new();
+
+/// Whether the HTTPS certificate served now covers the DNS name `name`
+/// (None: the server is not serving HTTPS).
+pub fn covers_name(name: &str) -> Option<bool> {
+    let info = current()?.info();
+    Some(if info.mode == "files" { der_names(&info.leaf_der, name) } else { info.names.iter().any(|n| n.eq_ignore_ascii_case(name)) })
+}
+
+/// Whether a certificate's DER lists `name`, or the wildcard for it, among
+/// its alternative names: each is stored as tag 0x82, its length, then the
+/// name in plain ASCII (so a subject name, tagged otherwise, does not count).
+fn der_names(der: &[u8], name: &str) -> bool {
+    let has = |n: &str| {
+        let n = n.as_bytes();
+        let short = |w: &[u8]| w[0] == 0x82 && w[1] as usize == n.len() && w[2..].eq_ignore_ascii_case(n);
+        let long = |w: &[u8]| w[0] == 0x82 && w[1] == 0x81 && w[2] as usize == n.len() && w[3..].eq_ignore_ascii_case(n);
+        if n.len() < 128 { der.windows(n.len() + 2).any(short) } else { der.windows(n.len() + 3).any(long) }
+    };
+    has(name) || name.split_once('.').is_some_and(|(_, rest)| has(&format!("*.{rest}")))
+}
 
 /// The running TLS state, if `tls = true`.
 pub fn current() -> Option<Arc<Runtime>> {
@@ -324,7 +346,8 @@ fn build(server: &crate::config::ServerConfig, data_dir: &Path) -> Result<Built>
         let cert = read_pem_file(c, "HTTPS certificate file").map_err(anyhow::Error::msg)?;
         let key = read_pem_file(k, "HTTPS key file").map_err(anyhow::Error::msg)?;
         let cfg = server_config(&cert, &key)?;
-        let info = Info { mode: "files", names: Vec::new(), expires: 0, ca_fingerprint: None, note: None };
+        let leaf_der = CertificateDer::pem_slice_iter(&cert).next().and_then(|c| c.ok()).map(|c| c.to_vec()).unwrap_or_default();
+        let info = Info { mode: "files", names: Vec::new(), expires: 0, ca_fingerprint: None, note: None, leaf_der };
         return Ok((cfg, info, None, None));
     }
     let dir = data_dir.join("tls");
@@ -341,6 +364,7 @@ fn build(server: &crate::config::ServerConfig, data_dir: &Path) -> Result<Built>
         expires: issued.expires,
         ca_fingerprint: Some(ca.fingerprint.clone()),
         note: None,
+        leaf_der: Vec::new(),
     };
     Ok((cfg, info, Some(ca.der), Some(ca.pem)))
 }
@@ -829,7 +853,7 @@ fn primary_address() -> Option<IpAddr> {
         .ok()
 }
 
-fn interface_addresses() -> Vec<IpAddr> {
+pub(crate) fn interface_addresses() -> Vec<IpAddr> {
     let mut out = os_interface_addresses();
     // The address used to reach other hosts (also covers odd setups).
     out.extend(primary_address());
@@ -1359,6 +1383,27 @@ mod tests {
         assert_eq!(t(None, "/a/b"), "https://192.168.1.9:8090/a/b");
         assert_eq!(t(Some("bad host\r\n"), "/"), "https://192.168.1.9:8090/");
         assert_eq!(redirect_target(None, "fe80::1", 1, "*"), "https://[fe80::1]:1/");
+    }
+
+    #[test]
+    fn a_certificate_names_its_hosts_or_their_wildcard() {
+        let k = KeyPair::generate().unwrap();
+        let der = |names: &[&str]| CertificateParams::new(names.iter().map(|s| s.to_string()).collect::<Vec<_>>()).unwrap().self_signed(&k).unwrap().der().to_vec();
+        let one = der(&["nvr.tail1.ts.net", "cams.example.com"]);
+        assert!(super::der_names(&one, "nvr.tail1.ts.net"));
+        assert!(super::der_names(&one, "NVR.tail1.ts.net"));
+        assert!(!super::der_names(&one, "tail1.ts.net"));
+        assert!(!super::der_names(&one, "other.tail1.ts.net"));
+        let wild = der(&["*.tail1.ts.net"]);
+        assert!(super::der_names(&wild, "nvr.tail1.ts.net"));
+        assert!(!super::der_names(&wild, "nvr.tail2.ts.net"));
+        // A long name (its length byte is a letter's code) still matches.
+        let long = format!("{}.tail1.ts.net", "a".repeat(60));
+        assert!(super::der_names(&der(&[&long]), &long.to_uppercase()));
+        // Only alternative names count, not the subject's common name.
+        let mut p = CertificateParams::new(vec!["cams.example.com".to_string()]).unwrap();
+        p.distinguished_name.push(DnType::CommonName, "nvr.tail1.ts.net");
+        assert!(!super::der_names(p.self_signed(&k).unwrap().der(), "nvr.tail1.ts.net"));
     }
 
     #[test]

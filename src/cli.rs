@@ -1362,6 +1362,7 @@ pub async fn run_server_until(config: String, shutdown: impl std::future::Future
     };
     // (Settings compares what is saved with this to tell whether a restart is needed.)
     crate::tls::record_started(&cfg.server);
+    crate::tailnet::record_listener(&cfg.server);
     if cfg.server.tls {
         let _ = rustls::crypto::ring::default_provider().install_default();
         let rt = crate::tls::init(&cfg.server, &cfg.storage.data_dir)?;

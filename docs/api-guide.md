@@ -963,9 +963,25 @@ camera's network address.
   "checking_recordings": false,
   "storage": { "…": "…" },
   "profile": { "…": "…" },
-  "ffmpeg": { "…": "…" }
+  "ffmpeg": { "…": "…" },
+  "tailnet": {
+    "name": "nvr.tail1234.ts.net",
+    "addresses": ["100.101.102.103", "fd7a:115c:a1e0::9"],
+    "urls": ["https://100.101.102.103:8090", "https://[fd7a:115c:a1e0::9]:8090"]
+  }
 }
 ```
+
+`tailnet` is the server's Tailscale address, or null when it has none. It only lists addresses
+the server listens on: with the default `bind = "0.0.0.0"` that means IPv4 only. An app can offer `urls[0]`
+as the remote address after a sign-in at home. `urls` lists the addresses the app can use, best
+first. `name` is the MagicDNS name. It goes in `urls` only when the server's HTTPS certificate
+covers it. AmberSight's own certificate always covers the tailnet addresses. It covers the name
+only when the name was in the HTTPS names before the certificate authority was made. With your
+own certificate files, the name counts when the certificate lists it or a wildcard for it.
+The server finds its addresses on its own network interfaces, and the name in the HTTPS names
+or from `tailscale status` while Tailscale is running. On Docker it only sees them with host
+networking, or a Tailscale sidecar in kernel (TUN) mode. The demo account and wall displays always get null.
 
 `checking_recordings` is true while AmberSight checks its recordings after a start (the web app
 shows a notice while it is, and playback and the timeline can be slow). `armed` is the global arm state ("shield"). `arming_until` is the epoch-seconds time an arm
@@ -3719,6 +3735,11 @@ GET  /api/playback?camera=Front%20Door&from=1762166380000&to=1762166980000
 ---
 
 ## 12. Changelog
+
+**New in 0.13.22**
+
+- `GET /api/status` has `tailnet`: the server's Tailscale name, addresses and usable URLs, or null.
+  See [`GET /api/status`](#get-apistatus).
 
 **New in 0.13.20**
 

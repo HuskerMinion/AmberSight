@@ -84,6 +84,9 @@ header {
 .logo:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .logo b { font-weight: 700; color: var(--accent); }
 .logo .mark { width: 22px; height: 22px; color: var(--accent); }
+/* The server's version under the name (signed in only: it comes with /api/status). */
+.logo .lt { display: flex; flex-direction: column; line-height: 1.15; }
+.logo .ver { font-size: calc(10.5px * var(--ts)); font-weight: 400; letter-spacing: 0; color: var(--muted); }
 nav { display: flex; gap: 2px; align-self: stretch; }
 nav button {
   background: none; border: none; border-bottom: 2px solid transparent; color: var(--muted);

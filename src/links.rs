@@ -77,19 +77,30 @@ fn take_code(code: &str) -> bool {
 
 /// This server's name for other servers.
 pub fn own_name(engine: &Engine) -> String {
-    engine.config.lock().unwrap().server.name.clone().filter(|n| !n.trim().is_empty()).unwrap_or_else(crate::capture::proto::machine_name)
+    engine.config.lock().unwrap().server.name.clone().filter(|n| !n.trim().is_empty()).unwrap_or_else(default_name)
+}
+
+/// The name used until someone renames the server: the computer's name, or
+/// "AmberSight" when that is a Docker container ID (a random hex string).
+pub fn default_name() -> String {
+    let m = crate::capture::proto::machine_name();
+    if looks_like_container_id(&m) { "AmberSight".into() } else { m }
+}
+
+fn looks_like_container_id(s: &str) -> bool {
+    (s.len() == 12 || s.len() == 64) && s.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
 /// This server's name, for places without the engine at hand (overlays).
 pub fn own_name_cached() -> String {
-    NAME.get().cloned().unwrap_or_else(crate::capture::proto::machine_name)
+    NAME.get().cloned().unwrap_or_else(default_name)
 }
 static NAME: OnceLock<String> = OnceLock::new();
 
 /// Remember the server's name at startup, before cameras start (renames show
 /// in burned-in text after a restart).
 pub fn remember_name(cfg: &crate::config::Config) {
-    let n = cfg.server.name.clone().filter(|n| !n.trim().is_empty()).unwrap_or_else(crate::capture::proto::machine_name);
+    let n = cfg.server.name.clone().filter(|n| !n.trim().is_empty()).unwrap_or_else(default_name);
     let _ = NAME.set(n);
 }
 
@@ -643,6 +654,18 @@ pub async fn signin(State(engine): State<Arc<Engine>>, req: Request) -> Response
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_docker_container_id_is_not_used_as_the_server_name() {
+        use super::looks_like_container_id as id;
+        assert!(id("3f9a1c2b7d4e"));
+        assert!(id(&"ab12".repeat(16)));
+        assert!(!id("nvr"));
+        assert!(!id("3F9A1C2B7D4E"));
+        assert!(!id("3f9a1c2b7d4"));
+        assert!(!id("home-nvr-0001"));
+        assert!(!id("deadbeefcafe-"));
+    }
+
     use super::*;
 
     #[test]

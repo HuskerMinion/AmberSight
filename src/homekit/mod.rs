@@ -184,7 +184,7 @@ impl HomekitConfig {
 /// The bridge's name: `[homekit] name`, else the server's name (as HomeKit
 /// takes it, else "AmberSight").
 pub fn bridge_name(cfg: &crate::config::Config) -> String {
-    let n = cfg.homekit.name.clone().filter(|n| !n.trim().is_empty()).or_else(|| cfg.server.name.clone().filter(|n| !n.trim().is_empty())).unwrap_or_else(crate::capture::proto::machine_name);
+    let n = cfg.homekit.name.clone().filter(|n| !n.trim().is_empty()).or_else(|| cfg.server.name.clone().filter(|n| !n.trim().is_empty())).unwrap_or_else(crate::links::default_name);
     accessories::clean_name(&n).unwrap_or_else(|| "AmberSight".into())
 }
 
