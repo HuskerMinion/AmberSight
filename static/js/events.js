@@ -556,6 +556,12 @@ function togglePlayerFs() {
 // cannot work (Firefox cannot hide that button; Chrome and Edge only gray it
 // out), and they sat over the picture apart from the bar below. Where the
 // page cannot use full screen (iPhone Safari) the browser's controls stay.
+// Where the clip is and how long it is, in the clip's own seconds, and a seek
+// there. A converted clip (see clipSrc) may have been asked for from further
+// in: the player sets these on the video (see showEvent); else the video's own.
+const clipPos = (v) => (v.clipPos ? v.clipPos() : v.currentTime);
+const clipDur = (v) => (v.clipDur ? v.clipDur() : v.duration);
+const clipSeek = (v, s) => { if (v.clipSeek) v.clipSeek(s); else v.currentTime = s; };
 const fmtPos = (s) => { s = Number.isFinite(s) ? Math.max(0, Math.floor(s)) : 0; return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 function wireOwnBar(box, v) {
   const pp = box.querySelector('.evp-pp'), snd = box.querySelector('.evp-snd'), tm = box.querySelector('.evp-time');
@@ -571,7 +577,7 @@ function wireOwnBar(box, v) {
     snd.title = txt; snd.setAttribute('aria-label', txt);
   };
   // (A clip whose length is not known yet, duration Infinity, shows only the time played.)
-  const paintTime = () => { tm.textContent = fmtPos(v.currentTime) + (Number.isFinite(v.duration) ? ' / ' + fmtPos(v.duration) : ''); };
+  const paintTime = () => { const d = clipDur(v); tm.textContent = fmtPos(clipPos(v)) + (Number.isFinite(d) ? ' / ' + fmtPos(d) : ''); };
   pp.onclick = () => { if (v.paused) { const p = v.play(); if (p && p.catch) p.catch(() => {}); } else v.pause(); };
   snd.onclick = () => { if (v.muted || v.volume === 0) { v.muted = false; if (v.volume === 0) v.volume = 1; } else v.muted = true; };
   v.addEventListener('play', paintPlay); v.addEventListener('pause', paintPlay);
@@ -709,10 +715,128 @@ function paintPlayer(e) {
     if (own) wireOwnBar(box, v);
     v.defaultPlaybackRate = safeRate(state.speed);
     const cam = camOf(e);
-    v.src = '/api/clips/' + enc(e.id) + lowQ(true);
+    // A clip whose picture this browser can't decode (H.265 in Edge without
+    // Microsoft's HEVC extension, or in Chrome on most Linux machines) is
+    // asked for converted to H.264. Some browsers fail with code 3 or 4,
+    // others play the sound with no picture (no width).
+    // A header probe comes first (it holds no encoder): a clip that is gone is
+    // said so, and a converted one gets its length from it (the converted
+    // stream says it only at its end). That stream comes a few seconds ahead
+    // of the player and can't be seeked: a seek outside what can be asks for
+    // it converted from there (off: the seconds skipped). A busy server sends
+    // the clip as it is, from 0, instead: noticed at its metadata. Converted
+    // and still no picture: asked twice more a few seconds apart (the server
+    // may be busy), then a message. Nothing is converted while Events is not
+    // on screen: it waits for the clip to be played.
+    let conv = false, off = 0, full = NaN, shown = false, tries = 0, dead = false, replay = false, pending = null, probing = false, retryTimer = 0, failed = false;
+    const onScreen = () => curVideo === v && isActive('events') && !document.hidden && !(isPhone() && !panelOpen);
+    // (With the browser's own controls, which can't play a dropped source, nothing waits for
+    // play: iPhone Safari plays H.265 anyway. It still plays by itself only on screen.)
+    const visible = () => curVideo === v && (!own || onScreen());
+    const playIf = () => { if (onScreen()) { const p = v.play(); if (p && p.catch) p.catch(() => {}); } };
+    const convUrl = () => clipSrc(e, true) + (off ? '&start=' + off * 1000 : '');
+    const load = (url) => {
+      shown = false;
+      failed = false;
+      replay = false;
+      pending = null;
+      clearTimeout(retryTimer);
+      v.src = url;
+      // (Paused, a new source sends no timeupdate: the bar and the clock move now.)
+      v.addEventListener('loadeddata', () => v.dispatchEvent(new Event('timeupdate')), { once: true });
+    };
+    const canSeek = (local) => { const r = v.seekable; for (let i = 0; i < r.length; i++) if (local >= r.start(i) && local <= r.end(i)) return true; return false; };
+    v.clipPos = () => off + v.currentTime;
+    v.clipDur = () => (dead ? NaN : Number.isFinite(full) ? full : off + v.duration);
+    v.clipSeek = (sec) => {
+      if (dead || probing || !Number.isFinite(sec)) return;
+      replay = false;
+      const d = v.clipDur();
+      sec = Math.max(0, Math.min(sec, Number.isFinite(d) ? d - 0.1 : sec));
+      if (!conv || canSeek(sec - off)) { v.currentTime = Math.max(0, sec - off); return; }
+      // (Whole seconds: a second seek near the same place finds the kept copy.)
+      off = Math.floor(sec);
+      const play = !v.paused;
+      load(convUrl());
+      if (play) playIf();
+    };
+    const giveUp = (msg) => {
+      dead = true;
+      v.pause();
+      v.removeAttribute('src');
+      v.load();
+      v.removeAttribute('poster');
+      const vid = box.querySelector('.evp-vid');
+      if (vid && !vid.querySelector('.nc')) { const n = document.createElement('span'); n.className = 'nc'; n.textContent = msg; vid.appendChild(n); }
+    };
+    // remembered: this camera's clips needed converting a moment ago; one that
+    // fits as it is (an older H.264 clip, data saver's sub stream) plays as it is.
+    // Work kept for when the clip is played (see the 'play' listener). The
+    // source goes, so that play() still sends 'play' after a failed one.
+    const later = (f) => { clearTimeout(retryTimer); pending = f; v.removeAttribute('src'); v.load(); };
+    const convert = async (remembered) => {
+      if (conv || dead) return;
+      if (!visible()) return later(() => convert(remembered));
+      conv = true;
+      probing = true;
+      let r = null;
+      try { r = await fetch(clipSrc(e, true), { headers: { Range: 'bytes=0-0' }, credentials: 'same-origin' }); } catch (x) { /* asked for below all the same */ }
+      probing = false;
+      if (curVideo !== v || dead) return;
+      if (!visible()) { conv = false; return later(() => convert(remembered)); }
+      if (r && r.status === 404) return giveUp(t('events.no_clip', 'No clip'));
+      // (Fits as it is: x-as-why is absent. A busy server's probe also says 0, with a reason.)
+      if (remembered && r && r.headers.get('x-as-transcoded') === '0' && !r.headers.get('x-as-why')) { conv = false; load(clipSrc(e, false)); playIf(); return; }
+      const ms = r ? parseInt(r.headers.get('x-as-duration-ms'), 10) : NaN;
+      if (ms > 0) full = ms / 1000;
+      else if (Number.isFinite(v.duration) && v.duration > 0) full = v.duration;
+      load(convUrl());
+      playIf();
+    };
+    const retry = () => {
+      if (curVideo !== v || shown || dead) return;
+      if (!visible()) return later(retry);
+      load(convUrl());
+      playIf();
+    };
+    // (Once per source: a load can say so twice, no width and then an error.)
+    const noPicture = () => {
+      if (curVideo !== v || shown || dead || probing || failed) return;
+      failed = true;
+      if (!conv) return convert(false);
+      // (Paused meanwhile: what came may be sound alone, from the wrong place.)
+      if (tries < 2) { tries++; v.pause(); retryTimer = setTimeout(retry, 3000); return; }
+      convCams.delete(e.camera);
+      giveUp(t('events.cannot_play', 'This browser can\'t play this clip. Save it, or try another browser.'));
+    };
+    v.addEventListener('error', () => { if (v.error && (v.error.code === 3 || v.error.code === 4)) noPicture(); });
+    v.addEventListener('loadedmetadata', () => {
+      if (!v.videoWidth) return noPicture();
+    });
+    // (A picture is shown once its first frame is decoded, not at the metadata.)
+    v.addEventListener('loadeddata', () => {
+      if (!v.videoWidth) return;
+      shown = true;
+      tries = 0;
+      // (Asked for from further in but sent whole, from the start: a busy server's clip as it
+      // is. A converted answer from off is at most full - off long; the sub recording sent
+      // instead may differ from the main clip by a few seconds.)
+      if (off > 0 && Number.isFinite(v.duration) && Number.isFinite(full) && v.duration > full - off + Math.min(1, off / 2)) { const at = Math.min(off, v.duration - 0.1); off = 0; v.currentTime = at; }
+      if (conv) convCams.set(e.camera, Date.now() + CONV_FORGET_MS);
+    });
+    v.addEventListener('durationchange', () => { if (conv && off === 0 && !Number.isFinite(full) && Number.isFinite(v.duration) && v.duration > 0) full = v.duration; });
+    // Played again after its end: a converted clip from its start (the stream
+    // can't go back, and after a seek it began further in).
+    v.addEventListener('ended', () => { replay = conv; });
+    v.addEventListener('play', () => {
+      if (pending) { const f = pending; pending = null; f(); return; }
+      if (replay) { replay = false; if (off > 0 || !canSeek(0)) v.clipSeek(0); }
+    });
+    // (A remembered camera off screen, or in a phone's panel not yet open: converted when played.)
+    if (convNeeded(e.camera)) { if (visible()) convert(true); else later(() => convert(true)); } else load(clipSrc(e, false));
     // The camera's text on the picture, with the time of the moment playing.
     let t0 = null;
-    const ot = addOverlayText(box.querySelector('.evp-vid'), cam, { at: () => (t0 == null ? null : t0 + v.currentTime * 1000) });
+    const ot = addOverlayText(box.querySelector('.evp-vid'), cam, { at: () => (t0 == null ? null : t0 + clipPos(v) * 1000) });
     if (ot) {
       clipStartMs(e, cam).then(ms => { t0 = ms; paintOverlayText(ot); });
       v.addEventListener('timeupdate', () => paintOverlayText(ot));
@@ -722,8 +846,8 @@ function paintPlayer(e) {
     const sp = box.querySelector('.evp-speed select');
     sp.onchange = () => { state.speed = parseFloat(sp.value || '1'); applySpeed(); };
     const bar = box.querySelector('.evp-mtl'), head = bar.querySelector('b');
-    v.addEventListener('timeupdate', () => { if (v.duration) head.style.left = (v.currentTime / v.duration * 100) + '%'; });
-    bar.onclick = (ev) => { const r = bar.getBoundingClientRect(); if (v.duration) v.currentTime = Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width)) * v.duration; };
+    v.addEventListener('timeupdate', () => { const d = clipDur(v); if (Number.isFinite(d) && d > 0) head.style.left = Math.min(100, clipPos(v) / d * 100) + '%'; });
+    bar.onclick = (ev) => { const r = bar.getBoundingClientRect(), d = clipDur(v); if (Number.isFinite(d) && d > 0) clipSeek(v, Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width)) * d); };
     // Plays by itself only while Events is on screen: the list is also kept
     // up to date in the background, and a new event there must not start
     // playing its sound while another page is showing.
@@ -801,6 +925,14 @@ function paintPlayer(e) {
   if ((e.objects || []).some(o => /plate/i.test(o))) showPlates(e, box.querySelector('[data-evplates]'));
 }
 // The camera of an event (this server's).
+// Clips this browser can show: H.264 up to 4K (an H.264 clip comes as it is,
+// others are converted by the server). Cameras whose clips needed that are
+// asked for converted straight away for a while.
+const CLIP_CONV_CAPS = 'h264:3840x2160';
+const CONV_FORGET_MS = 30 * 60 * 1000;
+const convCams = new Map();
+const convNeeded = (camera) => (convCams.get(camera) || 0) > Date.now();
+const clipSrc = (e, conv) => '/api/clips/' + enc(e.id) + (conv ? '?caps=' + enc(CLIP_CONV_CAPS) + lowQ(false) : lowQ(true));
 function camOf(e) { return state.cams.find(c => c.id === e.camera_id && !c.remote) || state.cams.find(c => c.name === e.camera && !c.remote) || null; }
 // When an event's clip starts (ms): the server's x-clip-start-ms on a one-byte
 // probe, else the event's start less the camera's pre-roll (clips start with
@@ -1356,7 +1488,7 @@ export const showEvents = () => {
 // On coming to Events: the selected clip starts if it has not been played yet.
 function startClip() {
   const v = curVideo;
-  if (!v || !v.isConnected || !v.paused || v.currentTime > 0.1 || !isActive('events') || (isPhone() && !panelOpen)) return;
+  if (!v || !v.isConnected || !v.paused || clipPos(v) > 0.1 || !isActive('events') || (isPhone() && !panelOpen)) return;
   const p = v.play(); if (p && p.catch) p.catch(() => {});
 }
 // Go to the Grid view of Events filtered to one camera (from the dock or the full view).

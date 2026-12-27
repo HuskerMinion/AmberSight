@@ -10274,6 +10274,10 @@
 "{camera} ist hier keine Kamera mehr",
 "8f33cbc4"
 ],
+"events.cannot_play": [
+"Dieser Browser kann diesen Clip nicht abspielen. Speichere ihn oder versuche einen anderen Browser.",
+"3b050b97"
+],
 "events.cannot_save": [
 "Konnte in diesem Browser nicht gespeichert werden",
 "f5d90b89"

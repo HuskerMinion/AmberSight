@@ -10274,6 +10274,10 @@
 "{camera} nie jest już tutaj kamerą",
 "8f33cbc4"
 ],
+"events.cannot_play": [
+"Ta przeglądarka nie może odtworzyć tego klipu. Zapisz go lub użyj innej przeglądarki.",
+"3b050b97"
+],
 "events.cannot_save": [
 "Nie udało się zapisać w tej przeglądarce",
 "f5d90b89"

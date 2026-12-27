@@ -10273,6 +10273,10 @@
 "{camera} is no longer a camera here",
 "8f33cbc4"
 ],
+"events.cannot_play": [
+"This browser can't play this clip. Save it, or try another browser.",
+"3b050b97"
+],
 "events.cannot_save": [
 "Could not save in this browser",
 "f5d90b89"

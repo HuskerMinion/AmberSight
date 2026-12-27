@@ -10274,6 +10274,10 @@
 "{camera} is hier geen camera meer",
 "8f33cbc4"
 ],
+"events.cannot_play": [
+"Deze browser kan deze clip niet afspelen. Sla hem op of probeer een andere browser.",
+"3b050b97"
+],
 "events.cannot_save": [
 "Kon niet opslaan in deze browser",
 "f5d90b89"

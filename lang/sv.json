@@ -10274,6 +10274,10 @@
 "{camera} är inte längre en kamera här",
 "8f33cbc4"
 ],
+"events.cannot_play": [
+"Den här webbläsaren kan inte spela upp klippet. Spara det eller prova en annan webbläsare.",
+"3b050b97"
+],
 "events.cannot_save": [
 "Det gick inte att spara i den här webbläsaren",
 "f5d90b89"

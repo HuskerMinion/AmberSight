@@ -10274,6 +10274,10 @@
 "[{camera} îš ñö löñgér à çàmérà héré ····]",
 "8f33cbc4"
 ],
+"events.cannot_play": [
+"[Thîš bröwšér çàñ't plàý thîš çlîp. Šàvé ît, ör trý àñöthér bröwšér. ········]",
+"3b050b97"
+],
 "events.cannot_save": [
 "[Çöûld ñöt šàvé îñ thîš bröwšér ····]",
 "f5d90b89"

@@ -10274,6 +10274,10 @@
 "{camera} não é mais uma câmera aqui",
 "8f33cbc4"
 ],
+"events.cannot_play": [
+"Este navegador não consegue reproduzir este clipe. Salve-o ou tente outro navegador.",
+"3b050b97"
+],
 "events.cannot_save": [
 "Não foi possível salvar neste navegador",
 "f5d90b89"

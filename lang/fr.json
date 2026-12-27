@@ -10274,6 +10274,10 @@
 "{camera} n’est plus une caméra ici",
 "8f33cbc4"
 ],
+"events.cannot_play": [
+"Ce navigateur ne peut pas lire ce clip. Enregistrez-le ou essayez un autre navigateur.",
+"3b050b97"
+],
 "events.cannot_save": [
 "Impossible d’enregistrer dans ce navigateur",
 "f5d90b89"

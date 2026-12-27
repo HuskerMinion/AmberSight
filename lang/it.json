@@ -10274,6 +10274,10 @@
 "{camera} non è più una telecamera qui",
 "8f33cbc4"
 ],
+"events.cannot_play": [
+"Questo browser non può riprodurre questa clip. Salvala o prova un altro browser.",
+"3b050b97"
+],
 "events.cannot_save": [
 "Impossibile salvare in questo browser",
 "f5d90b89"
