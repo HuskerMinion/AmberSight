@@ -2474,6 +2474,10 @@
 "Configurer",
 "43c06abc"
 ],
+"admin_lpr.show_more": [
+"Afficher plus",
+"cdacaedd"
+],
 "admin_lpr.smallest_plate": [
 "Plus petite plaque",
 "ecbd9f28"
@@ -4549,6 +4553,10 @@
 "ai_review.settings_path": [
 "Réglages › Détection &amp; alertes › Objets (IA)",
 "8147dbda"
+],
+"ai_review.show_more": [
+"Afficher plus ({n} de plus)",
+"9bc14237"
 ],
 "ai_review.showing_latest": [
 "Affichage des {n} derniers événements{kind, select, yes { de ce type} other {}}.",
@@ -7706,6 +7714,10 @@
 "(non configuré)",
 "758ba044"
 ],
+"cameras.not_stopped": [
+"Cette caméra essaie déjà de se connecter",
+"4ff48a1a"
+],
 "cameras.not_tested": [
 "(non testé)",
 "094145fc"
@@ -8733,6 +8745,14 @@
 "cameras.transport_hint": [
 "Comment la vidéo voyage depuis la caméra. Auto utilise TCP, le plus fiable ; une caméra qui répond « 461 Unsupported Transport » (elle ne propose que l’UDP) est interrogée à nouveau en UDP, et l’UDP est conservé pour elle. Choisissez UDP uniquement pour une telle caméra : l’UDP perd des images sur un réseau chargé ou en Wi-Fi.",
 "cd841065"
+],
+"cameras.try_again": [
+"Réessayer",
+"213e90fa"
+],
+"cameras.trying_again": [
+"Nouvel essai avec les réglages enregistrés",
+"2adade6f"
 ],
 "cameras.turn_switch_on": [
 "Activez l’interrupteur d’alimentation et enregistrez pour l’utiliser.",
@@ -13510,9 +13530,9 @@
 "Installé : {name}",
 "9b664b92"
 ],
-"lang_ui.lead": [
-"La langue affichée par défaut. Vous pouvez en choisir une autre dans le menu du compte.",
-"f367ee0b"
+"lang_ui.lead2": [
+"Utilisée quand la langue du navigateur n'est pas installée. Chacun peut choisir la sienne dans le menu du compte.",
+"336cc3cf"
 ],
 "lang_ui.loading": [
 "Chargement…",
@@ -13545,6 +13565,10 @@
 "lang_ui.packs": [
 "Langues",
 "0c632e38"
+],
+"lang_ui.remove": [
+"Supprimer",
+"21a5901d"
 ],
 "lang_ui.saved": [
 "Enregistré",

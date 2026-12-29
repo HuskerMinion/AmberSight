@@ -865,6 +865,7 @@ pub(super) fn native_worker(handle: Arc<CameraHandle>, cfg: CameraConfig, engine
                         st.last_error = Some(why.clone());
                         st.last_error_at = Some(Utc::now().timestamp());
                         st.via_note = Some(why);
+                        st.stopped = true;
                     }
                     while handle.active.load(Ordering::Relaxed) {
                         thread::sleep(Duration::from_millis(500));
@@ -872,6 +873,9 @@ pub(super) fn native_worker(handle: Arc<CameraHandle>, cfg: CameraConfig, engine
                             nvdec.lock().unwrap().take();
                         }
                     }
+                    // Disabled: when it is enabled again this worker tries
+                    // afresh, so it no longer counts as stopped.
+                    handle.state.write().unwrap().stopped = false;
                     continue;
                 }
             }

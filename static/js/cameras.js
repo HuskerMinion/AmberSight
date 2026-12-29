@@ -306,7 +306,9 @@ function streamHtml(c, isNew) {
     '<div class="hint" data-localhint' + (s.kind === 'device' || s.kind === 'screen' ? '' : ' hidden') + '>' + LOCAL_HINT + '</div>' +
     '<div class="hint" data-devnote hidden></div>' +
     (isNew ? '' : '<div class="hint">' + (c.ffmpeg_why ? t('cameras.receiving_why', 'Receiving: {ingest}. Why: {why}.', { ingest: esc(c.ingest || t('cameras.unknown', 'unknown')), why: esc(c.ffmpeg_why) }) : t('cameras.receiving', 'Receiving: {ingest}', { ingest: esc(c.ingest || t('cameras.unknown', 'unknown')) })) + '</div>' + reencodeHtml(c)) +
-    (isNew || !c.via ? '' : '<div class="hint">' + (c.via_note ? t('cameras.connected_by_note', 'Connected by: {via}. {note}', { via: esc(c.via), note: esc(c.via_note) }) : t('cameras.connected_by', 'Connected by: {via}', { via: esc(c.via) })) + '</div>');
+    (isNew || !c.via ? '' : '<div class="hint">' + (c.via_note ? t('cameras.connected_by_note', 'Connected by: {via}. {note}', { via: esc(c.via), note: esc(c.via_note) }) : t('cameras.connected_by', 'Connected by: {via}', { via: esc(c.via) })) + '</div>') +
+    // Stopped trying (a refused password): one more try with the saved settings (#41).
+    (isNew || !c.stopped || c.enabled === false ? '' : '<div class="row"><button type="button" class="btn" data-retry>' + esc(t('cameras.try_again', 'Try again')) + '</button></div>');
 }
 // The ffmpeg pipeline re-encodes the full-size recording (burned-in text, Direct copy off).
 function reencodeHtml(c) {
@@ -366,6 +368,16 @@ function wireSource(d, c) {
     if (local && !loaded) { loaded = true; load(); }
     if (k === 'push') drawPushInfo(d);
     if (k === 'helper') hw.load();
+  };
+  const rt = d.querySelector('[data-retry]');
+  if (rt) rt.onclick = async () => {
+    rt.disabled = true;
+    try {
+      const r = await api('/api/cameras/' + c.id + '/retry', { json: {} });
+      toast(r.retried ? t('cameras.trying_again', 'Trying again with the saved settings') : t('cameras.not_stopped', 'This camera is already trying to connect'), { kind: 'ok', ms: 3000 });
+      rt.closest('.row').remove();
+      refreshCameras();
+    } catch (e) { toast(errText(e), { kind: 'err' }); rt.disabled = false; }
   };
   const nk = d.querySelector('[data-newkey]');
   if (nk) nk.onclick = () => { d.querySelector('[data-k="push_key"]').value = newKey(); drawPushInfo(d); };

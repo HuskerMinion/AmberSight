@@ -40,7 +40,7 @@ pub(super) async fn set_overlay_var_http(
 /// What GET /api/cameras leaves out for anyone not an admin (viewers and
 /// operators alike): logins, folders, event copies, capture helpers, pushed
 /// senders, hardware and the watchdog.
-pub(super) const HIDDEN_FROM_NON_ADMINS: [&str; 28] = ["catch_up_source", "homekit", "via_note", "connect", "baichuan_port", "baichuan_channel", "controls_cfg", "username", "uid", "fill_from_card", "card_fill_status", "catch_up_from_card", "catch_up_every", "card_catchup_status", "folder", "copy_events_to", "copy_events_keep_days", "copy_events_only_confirmed", "copy_events_status", "capture", "capture_status", "push_sender", "hwaccel", "decode", "has_password", "watchdog", "transport", "ffmpeg_why"];
+pub(super) const HIDDEN_FROM_NON_ADMINS: [&str; 29] = ["catch_up_source", "homekit", "via_note", "stopped", "connect", "baichuan_port", "baichuan_channel", "controls_cfg", "username", "uid", "fill_from_card", "card_fill_status", "catch_up_from_card", "catch_up_every", "card_catchup_status", "folder", "copy_events_to", "copy_events_keep_days", "copy_events_only_confirmed", "copy_events_status", "capture", "capture_status", "push_sender", "hwaccel", "decode", "has_password", "watchdog", "transport", "ffmpeg_why"];
 
 /// `GET /api/camera-defaults`: the shared detection and alert settings a
 /// camera uses where it sets none of its own (motion, AI, alert priority and
@@ -128,6 +128,7 @@ pub(super) async fn list_cameras(
             // How the built-in reader is connected (RTSP / Baichuan) and why.
             v["via"] = st.via.into();
             v["via_note"] = st.via_note.clone().into();
+            v["stopped"] = st.stopped.into();
             v["ai_last"] = st.ai_last.as_ref().map(|(l, s, t)| serde_json::json!({"label": l, "score": s, "age_ms": (chrono::Utc::now().timestamp_millis() - t).max(0)})).into();
             v["ai_active"] = ai_active.get(&h.id).copied().unwrap_or(false).into();
             // The camera's motion-detection setting ("motion" above is motion happening now).

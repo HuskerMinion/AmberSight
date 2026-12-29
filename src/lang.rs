@@ -271,6 +271,24 @@ fn install_bytes(pins: Pins, data_dir: &Path, code: &str, body: &[u8]) -> Result
     Ok(dest)
 }
 
+/// Take an installed pack away (#42). Only `<code>.json` in the pack folder goes: a link there is
+/// removed as itself (never what it points to). Gone already is not an error.
+fn remove_pack(data_dir: &Path, code: &str) -> Result<bool> {
+    let path = pack_dir(data_dir).join(format!("{code}.json"));
+    let gone = match std::fs::symlink_metadata(&path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
+        Err(e) => return Err(e).with_context(|| format!("could not read {}", path.display())),
+        Ok(m) if m.is_dir() => bail!("{} is a folder", path.display()),
+        Ok(_) => {
+            std::fs::remove_file(&path).with_context(|| format!("could not remove {}", path.display()))?;
+            true
+        }
+    };
+    let key = (code.to_string(), data_dir.to_path_buf());
+    VERDICTS.lock().unwrap_or_else(|e| e.into_inner()).retain(|v| v.0 != key);
+    Ok(gone)
+}
+
 /// Where the release's files are, as for the add-ons: `[update] repo`'s release of this version, or
 /// AMBERSIGHT_UPDATE_BASE_URL (tests). (Same rule as gpu_addon::release_base.)
 fn release_base(repo: &str) -> Result<String> {
@@ -584,6 +602,44 @@ pub mod http {
         }
     }
 
+    /// `POST /api/lang/remove {"code": "de"}` (admin): take an installed pack away. Not the server
+    /// default's (it would only be fetched again) and not one that is downloading. Accounts that
+    /// chose it see the next language in line (i18n.js skips a pack that isn't there).
+    pub async fn remove(
+        State(engine): State<Arc<Engine>>,
+        axum::Extension(IsAdmin(admin)): axum::Extension<IsAdmin>,
+        axum::Extension(caller): axum::Extension<Caller>,
+        axum::extract::ConnectInfo(peer): axum::extract::ConnectInfo<std::net::SocketAddr>,
+        Json(body): Json<serde_json::Value>,
+    ) -> Response {
+        if !admin {
+            return json_error(StatusCode::FORBIDDEN, "admin access required");
+        }
+        let Some(code) = body.get("code").and_then(valid_code).map(str::to_string) else { return json_error(StatusCode::BAD_REQUEST, "unknown language") };
+        if server_default(&engine).as_deref() == Some(code.as_str()) {
+            return json_error(StatusCode::CONFLICT, "this is the server default; choose another default first");
+        }
+        if job(&code).busy {
+            return json_error(StatusCode::CONFLICT, "this language is downloading; try again when it is done");
+        }
+        let dir = engine.data_dir.clone();
+        let c = code.clone();
+        match tokio::task::spawn_blocking(move || remove_pack(&dir, &c)).await {
+            Ok(Ok(removed)) => {
+                if removed {
+                    let _ = engine.db.insert_audit(&caller.0, &peer.ip().to_string(), "language pack removed", &code, 200);
+                }
+                Json(serde_json::json!({ "ok": true, "code": code, "removed": removed })).into_response()
+            }
+            Ok(Err(e)) => {
+                // (The path stays in the log, not in the answer.)
+                tracing::warn!("language pack {code} could not be removed: {e:#}");
+                json_error(StatusCode::INTERNAL_SERVER_ERROR, "could not remove the pack")
+            }
+            Err(_) => json_error(StatusCode::INTERNAL_SERVER_ERROR, "could not remove the pack"),
+        }
+    }
+
     /// `GET /api/lang/server-default` (public: the sign-in page): the code only.
     pub async fn public_default(State(engine): State<Arc<Engine>>) -> Response {
         Json(serde_json::json!({ "code": server_default(&engine) })).into_response()
@@ -669,6 +725,33 @@ mod tests {
             // A pack that says it is German but is not the pinned one.
             assert_eq!(identify(p, br#"{"lang":"de","messages":{"a":["<img onerror=x>","00000000"]}}"#), None);
         });
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn removing_takes_only_the_pack_and_never_follows_a_link() {
+        let d = temp("remove");
+        with_pins(|p| {
+            // Nothing there: fine, nothing removed.
+            assert!(!remove_pack(&d, "de").unwrap());
+            install_bytes(p, &d, "de", DE).unwrap();
+            install_bytes(p, &d, "es", ES).unwrap();
+            assert_eq!(read_pack(p, &d, "de").unwrap().as_slice(), DE);
+            assert!(remove_pack(&d, "de").unwrap());
+            assert!(read_pack(p, &d, "de").is_none());
+            assert_eq!(installed(p, &d), vec!["es"]);
+            // A link in its place goes as itself; what it points to stays.
+            let real = d.join("elsewhere.json");
+            std::fs::write(&real, DE).unwrap();
+            std::os::unix::fs::symlink(&real, d.join("lang/de.json")).unwrap();
+            assert!(remove_pack(&d, "de").unwrap());
+            assert!(real.exists() && std::fs::symlink_metadata(d.join("lang/de.json")).is_err());
+            // A folder in its place is left alone.
+            std::fs::create_dir(d.join("lang/de.json")).unwrap();
+            assert!(remove_pack(&d, "de").is_err());
+            assert!(d.join("lang/de.json").is_dir());
+        });
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[cfg(unix)]

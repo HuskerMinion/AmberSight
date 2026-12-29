@@ -88,7 +88,7 @@ export function mountDisplays(el) {
     const rows = d.displays || [];
     box.innerHTML = rows.length ? '<div class="asys-scroll"><table class="asys-tbl"><thead><tr><th>' + t('display_admin.th_display', 'Display') + '</th><th>' + t('display_admin.th_account', 'Account') + '</th><th>' + t('display_admin.th_last_used', 'Last used') + '</th><th>' + t('display_admin.th_signs_out', 'Signs out if unused until') + '</th><th>' + t('display_admin.th_pair_again', 'Pair again by') + '</th><th></th></tr></thead><tbody>' +
       rows.map(r => '<tr><td>' + esc(r.label) + '<div class="hint">' + esc(r.ip) + '</div></td><td>' + esc(r.user) + '</td><td>' + esc(when(r.last_seen)) + '</td><td>' + esc(when(r.expires)) + '</td><td>' + esc(when(r.pair_by)) + '</td>' +
-        '<td><button type="button" class="btn sm" data-out="' + esc(r.id) + '" data-label="' + esc(r.label) + '">' + t('display_admin.sign_out', 'Sign out') + '</button></td></tr>').join('') + '</tbody></table></div>'
+        '<td><button type="button" class="btn" data-out="' + esc(r.id) + '" data-label="' + esc(r.label) + '">' + t('display_admin.sign_out', 'Sign out') + '</button></td></tr>').join('') + '</tbody></table></div>'
       : '<p class="hint">' + t('display_admin.none_paired', 'No displays are paired yet.') + '</p>';
     for (const b of box.querySelectorAll('[data-out]')) b.onclick = async () => {
       if (!await confirmDialog({ title: t('display_admin.signout_title','Sign out this display?'), body: t('display_admin.signout_body','{label} stops showing cameras and shows a new code.', { label: b.dataset.label }), ok: t('display_admin.sign_out', 'Sign out'), danger: true })) return;

@@ -2474,6 +2474,10 @@
 "Instellen",
 "43c06abc"
 ],
+"admin_lpr.show_more": [
+"Meer tonen",
+"cdacaedd"
+],
 "admin_lpr.smallest_plate": [
 "Kleinste kenteken",
 "ecbd9f28"
@@ -4549,6 +4553,10 @@
 "ai_review.settings_path": [
 "Instellingen › Detectie &amp; meldingen › Objecten (AI)",
 "8147dbda"
+],
+"ai_review.show_more": [
+"Meer tonen (nog {n})",
+"9bc14237"
 ],
 "ai_review.showing_latest": [
 "De laatste {n} gebeurtenissen worden getoond{kind, select, yes { van dit type} other {}}.",
@@ -7706,6 +7714,10 @@
 "(niet ingesteld)",
 "758ba044"
 ],
+"cameras.not_stopped": [
+"Deze camera probeert al verbinding te maken",
+"4ff48a1a"
+],
 "cameras.not_tested": [
 "(niet getest)",
 "094145fc"
@@ -8733,6 +8745,14 @@
 "cameras.transport_hint": [
 "Hoe het videobeeld van de camera komt. ‘Auto’ gebruikt TCP, het meest betrouwbare protocol. Als een camera ‘461 Unsupported Transport’ teruggeeft (en dus alleen UDP ondersteunt), wordt er opnieuw een verzoek gedaan via UDP, waarna UDP voor die camera wordt gebruikt. Kies alleen UDP voor zulke camera’s: op een druk netwerk of Wi-Fi-netwerk verliest UDP namelijk beelden.",
 "cd841065"
+],
+"cameras.try_again": [
+"Opnieuw proberen",
+"213e90fa"
+],
+"cameras.trying_again": [
+"Opnieuw proberen met de opgeslagen instellingen",
+"2adade6f"
 ],
 "cameras.turn_switch_on": [
 "Zet de stroomschakelaar aan en sla op om hem te gebruiken.",
@@ -13510,9 +13530,9 @@
 "Geïnstalleerd: {name}",
 "9b664b92"
 ],
-"lang_ui.lead": [
-"De taal die mensen standaard zien. Iedereen kan zelf een andere kiezen in het accountmenu.",
-"f367ee0b"
+"lang_ui.lead2": [
+"Gebruikt als de eigen taal van de browser niet is geïnstalleerd. Iedereen kan zijn eigen taal kiezen in het accountmenu.",
+"336cc3cf"
 ],
 "lang_ui.loading": [
 "Laden…",
@@ -13545,6 +13565,10 @@
 "lang_ui.packs": [
 "Talen",
 "0c632e38"
+],
+"lang_ui.remove": [
+"Verwijderen",
+"21a5901d"
 ],
 "lang_ui.saved": [
 "Opgeslagen",

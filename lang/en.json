@@ -2473,6 +2473,10 @@
 "Set up",
 "43c06abc"
 ],
+"admin_lpr.show_more": [
+"Show more",
+"cdacaedd"
+],
 "admin_lpr.smallest_plate": [
 "Smallest plate",
 "ecbd9f28"
@@ -4548,6 +4552,10 @@
 "ai_review.settings_path": [
 "Settings › Detection &amp; alerts › Objects (AI)",
 "8147dbda"
+],
+"ai_review.show_more": [
+"Show more ({n} more)",
+"9bc14237"
 ],
 "ai_review.showing_latest": [
 "Showing the latest {n} events{kind, select, yes { of this kind} other {}}.",
@@ -7705,6 +7713,10 @@
 "(not set up)",
 "758ba044"
 ],
+"cameras.not_stopped": [
+"This camera is already trying to connect",
+"4ff48a1a"
+],
 "cameras.not_tested": [
 "(not tested)",
 "094145fc"
@@ -8732,6 +8744,14 @@
 "cameras.transport_hint": [
 "How the video travels from the camera. Auto uses TCP, the most reliable; a camera that answers \"461 Unsupported Transport\" (it offers only UDP) is asked again over UDP, and UDP is kept for it. Pick UDP only for such a camera: UDP loses pictures on a busy or Wi-Fi network.",
 "cd841065"
+],
+"cameras.try_again": [
+"Try again",
+"213e90fa"
+],
+"cameras.trying_again": [
+"Trying again with the saved settings",
+"2adade6f"
 ],
 "cameras.turn_switch_on": [
 "Turn the switch on and save to use it.",
@@ -13509,9 +13529,9 @@
 "Installed: {name}",
 "9b664b92"
 ],
-"lang_ui.lead": [
-"The language people see by default. Anyone can pick their own in the account menu.",
-"f367ee0b"
+"lang_ui.lead2": [
+"Used when a browser's own language isn't installed. Anyone can pick their own in the account menu.",
+"336cc3cf"
 ],
 "lang_ui.loading": [
 "Loading…",
@@ -13544,6 +13564,10 @@
 "lang_ui.packs": [
 "Languages",
 "0c632e38"
+],
+"lang_ui.remove": [
+"Remove",
+"21a5901d"
 ],
 "lang_ui.saved": [
 "Saved",

@@ -2474,6 +2474,10 @@
 "设置",
 "43c06abc"
 ],
+"admin_lpr.show_more": [
+"显示更多",
+"cdacaedd"
+],
 "admin_lpr.smallest_plate": [
 "最小车牌",
 "ecbd9f28"
@@ -4549,6 +4553,10 @@
 "ai_review.settings_path": [
 "设置 › 检测与警报 › 物体识别（AI）",
 "8147dbda"
+],
+"ai_review.show_more": [
+"显示更多（还有 {n} 个）",
+"9bc14237"
 ],
 "ai_review.showing_latest": [
 "显示最近 {n} 个{kind, select, yes {此类} other {}}事件。",
@@ -7706,6 +7714,10 @@
 "（尚未设置）",
 "758ba044"
 ],
+"cameras.not_stopped": [
+"此摄像头已在尝试连接",
+"4ff48a1a"
+],
 "cameras.not_tested": [
 "（尚未测试）",
 "094145fc"
@@ -8733,6 +8745,14 @@
 "cameras.transport_hint": [
 "视频数据从摄像头传输的方式。自动模式会优先使用最可靠的TCP协议；若摄像头返回“461 Unsupported Transport”提示（即仅支持UDP），则会改用UDP并一直沿用该协议。仅当遇到此类摄像头时才需选择UDP：在网络拥堵或使用Wi-Fi时，UDP可能导致画面丢失。",
 "cd841065"
+],
+"cameras.try_again": [
+"重试",
+"213e90fa"
+],
+"cameras.trying_again": [
+"正在使用已保存的设置重试",
+"2adade6f"
 ],
 "cameras.turn_switch_on": [
 "打开电源开关并保存即可使用。",
@@ -13510,9 +13530,9 @@
 "已安装：{name}",
 "9b664b92"
 ],
-"lang_ui.lead": [
-"默认显示的语言。用户可在账户菜单中自行选择其他语言。",
-"f367ee0b"
+"lang_ui.lead2": [
+"当浏览器自身的语言未安装时使用。每个人都可以在账户菜单中选择自己的语言。",
+"336cc3cf"
 ],
 "lang_ui.loading": [
 "正在加载……",
@@ -13545,6 +13565,10 @@
 "lang_ui.packs": [
 "语言",
 "0c632e38"
+],
+"lang_ui.remove": [
+"删除",
+"21a5901d"
 ],
 "lang_ui.saved": [
 "已保存",

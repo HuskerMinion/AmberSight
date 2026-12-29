@@ -65,6 +65,7 @@ pub fn build_router(engine: Arc<Engine>) -> Router {
         .route("/cameras/:id/timesync", post(camera_timesync))
         .route("/timesync/all", post(timesync_all))
         .route("/cameras/:id/reboot", post(camera_reboot))
+        .route("/cameras/:id/retry", post(camera_retry))
         .route("/cameras/:id/controls", get(crate::controls::http::get).post(crate::controls::http::post))
         .route("/cameras/:id/siren-sound", get(crate::controls::http::sound_get).post(crate::controls::http::sound_post).put(crate::controls::http::sound_put).layer(axum::extract::DefaultBodyLimit::max(crate::controls::siren_sound::MAX_UPLOAD)))
         .route("/cameras/:id/powercycle", post(camera_powercycle))
@@ -259,6 +260,7 @@ pub fn build_router(engine: Arc<Engine>) -> Router {
         .route("/lang/default", post(crate::lang::http::set_default))
         .route("/lang/install", post(crate::lang::http::install))
         .route("/lang/upload", post(crate::lang::http::upload))
+        .route("/lang/remove", post(crate::lang::http::remove))
         .layer(axum::middleware::from_fn_with_state(
             engine.clone(),
             auth_mw,

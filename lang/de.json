@@ -2474,6 +2474,10 @@
 "Einrichten",
 "43c06abc"
 ],
+"admin_lpr.show_more": [
+"Mehr anzeigen",
+"cdacaedd"
+],
 "admin_lpr.smallest_plate": [
 "Kleinstes Kennzeichen",
 "ecbd9f28"
@@ -4549,6 +4553,10 @@
 "ai_review.settings_path": [
 "Einstellungen › Erkennung und Alarme › Objekte (KI)",
 "8147dbda"
+],
+"ai_review.show_more": [
+"Mehr anzeigen ({n} weitere)",
+"9bc14237"
 ],
 "ai_review.showing_latest": [
 "Zeigt die letzten {n} Ereignisse{kind, select, yes { dieser Art} other {}}.",
@@ -7706,6 +7714,10 @@
 "(nicht eingerichtet)",
 "758ba044"
 ],
+"cameras.not_stopped": [
+"Diese Kamera versucht bereits, sich zu verbinden",
+"4ff48a1a"
+],
 "cameras.not_tested": [
 "(nicht getestet)",
 "094145fc"
@@ -8733,6 +8745,14 @@
 "cameras.transport_hint": [
 "Wie das Video von der Kamera übertragen wird. Auto nutzt TCP, das zuverlässigste; eine Kamera, die mit „461 Unsupported Transport“ antwortet (sie bietet nur UDP an), wird erneut über UDP gefragt, und UDP bleibt für sie erhalten. Wähle UDP nur für so eine Kamera: UDP verliert Bilder in einem ausgelasteten oder WLAN-Netzwerk.",
 "cd841065"
+],
+"cameras.try_again": [
+"Erneut versuchen",
+"213e90fa"
+],
+"cameras.trying_again": [
+"Neuer Versuch mit den gespeicherten Einstellungen",
+"2adade6f"
 ],
 "cameras.turn_switch_on": [
 "Schalte den Stromschalter ein und speichere, um ihn zu nutzen.",
@@ -13510,9 +13530,9 @@
 "Installiert: {name}",
 "9b664b92"
 ],
-"lang_ui.lead": [
-"Die Sprache, die Leute standardmäßig sehen. Jeder kann im Kontomenü eine eigene wählen.",
-"f367ee0b"
+"lang_ui.lead2": [
+"Wird verwendet, wenn die eigene Sprache des Browsers nicht installiert ist. Jeder kann im Kontomenü seine eigene wählen.",
+"336cc3cf"
 ],
 "lang_ui.loading": [
 "Wird geladen…",
@@ -13545,6 +13565,10 @@
 "lang_ui.packs": [
 "Sprachen",
 "0c632e38"
+],
+"lang_ui.remove": [
+"Entfernen",
+"21a5901d"
 ],
 "lang_ui.saved": [
 "Gespeichert",

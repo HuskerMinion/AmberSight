@@ -1083,3 +1083,61 @@ async fn operators_restart_cameras_only_with_the_right() {
     let list: serde_json::Value = serde_json::from_str(&send("GET", "/api/cameras", basic("rb-ron"), "").await.1).unwrap();
     assert_eq!(list["cameras"].as_array().unwrap().iter().find(|c| c["name"] == "Gate").map(|c| c["reboot_off"].clone()), Some(serde_json::Value::Bool(true)), "set never to be restarted (any spelling the server takes)");
 }
+
+#[tokio::test]
+async fn retry_runs_only_for_a_stopped_camera_and_once_a_minute() {
+    use axum::body::Body;
+    use axum::http::{header, Request, StatusCode};
+    use base64::Engine as _;
+    use tower::ServiceExt;
+    let mut cfg: crate::config::Config = toml::from_str("").unwrap();
+    for (name, admin, role) in [("rt-ann", true, ""), ("rt-ron", false, "operator")] {
+        cfg.server.users.push(crate::config::UserConfig { username: name.into(), password: crate::auth::hash_password(&format!("pw-{name}-1")), admin, cameras: vec![], disabled: false, role: role.into(), perms: Default::default() });
+    }
+    let e = crate::engine::Engine::for_test(cfg);
+    // (A closed local port: a new worker fails at once and asks no network.)
+    let h = e.add_test_camera("Porch");
+    h.cfg.write().unwrap().url = "rtsp://127.0.0.1:9/x".into();
+    let app = super::build_router(e.clone());
+    let send = |path: &str, who: &str| {
+        let auth = format!("Basic {}", base64::engine::general_purpose::STANDARD.encode(format!("{who}:pw-{who}-1")));
+        let mut req = Request::builder().method("POST").uri(path).header(header::HOST, "localhost:8090").header(header::CONTENT_TYPE, "application/json").header(header::AUTHORIZATION, auth).body(Body::from("{}")).unwrap();
+        req.extensions_mut().insert(axum::extract::ConnectInfo(std::net::SocketAddr::from(([127, 0, 0, 1], 5000))));
+        let app = app.clone();
+        async move {
+            let r = app.oneshot(req).await.unwrap();
+            let s = r.status();
+            let body = axum::body::to_bytes(r.into_body(), 1 << 20).await.unwrap();
+            (s, String::from_utf8_lossy(&body).into_owned())
+        }
+    };
+    assert_eq!(send("/api/cameras/0/retry", "rt-ron").await.0, StatusCode::FORBIDDEN);
+    assert_eq!(send("/api/cameras/9/retry", "rt-ann").await.0, StatusCode::NOT_FOUND);
+    // Not stopped: left alone.
+    let r = send("/api/cameras/0/retry", "rt-ann").await;
+    assert!(r.0 == StatusCode::OK && r.1.contains(r#""retried":false"#), "{r:?}");
+    // Stopped on a refused password: tries again with a new worker (fresh state), once a minute.
+    h.active.store(true, std::sync::atomic::Ordering::Relaxed);
+    h.state.write().unwrap().stopped = true;
+    let r = send("/api/cameras/0/retry", "rt-ann").await;
+    assert!(r.0 == StatusCode::OK && r.1.contains(r#""retried":true"#), "{r:?}");
+    let now = e.camera(0).unwrap();
+    assert!(!std::sync::Arc::ptr_eq(&now, &h) && !now.state.read().unwrap().stopped);
+    now.state.write().unwrap().stopped = true;
+    assert_eq!(send("/api/cameras/0/retry", "rt-ann").await.0, StatusCode::TOO_MANY_REQUESTS);
+    now.active.store(false, std::sync::atomic::Ordering::Relaxed);
+    // Only the worker that was checked is restarted: one put in meanwhile is left alone.
+    assert!(!e.restart_camera_if(0, Some(&h)), "an old worker");
+    assert!(std::sync::Arc::ptr_eq(&e.camera(0).unwrap(), &now));
+    // Disabled, or not stopped (any more): left alone.
+    assert!(!e.restart_camera_if(0, Some(&now)), "disabled");
+    now.active.store(true, std::sync::atomic::Ordering::Relaxed);
+    now.state.write().unwrap().stopped = false;
+    assert!(!e.restart_camera_if(0, Some(&now)), "not stopped");
+    now.state.write().unwrap().stopped = true;
+    assert!(e.restart_camera_if(0, Some(&now)));
+    assert!(!std::sync::Arc::ptr_eq(&e.camera(0).unwrap(), &now));
+    e.camera(0).unwrap().active.store(false, std::sync::atomic::Ordering::Relaxed);
+    // The flag is for admins only.
+    assert!(super::cameras::HIDDEN_FROM_NON_ADMINS.contains(&"stopped"));
+}

@@ -63,7 +63,8 @@ export function wireEventPlates(root, eventId, refresh) {
 }
 
 function lprPage(el) {
-  let st = null, known = [], recent = [], timer = 0, filter = 'all', search = '', busy = false;
+  let st = null, known = [], recent = [], moreRecent = false, recentOff = 0, listGen = 0, shownFilter = 'all', shownSearch = '', firstPending = 0, loadGen = 0, timer = 0, filter = 'all', search = '', busy = false;
+  const PAGE = 24;
   const cams = () => state.cams.filter(c => !c.remote);
   // Save part of the plate settings; throws when the server refuses.
   async function save(patch) {
@@ -71,18 +72,73 @@ function lprPage(el) {
     if (r.error) throw new Error(r.error);
     if (r.warning) toast(r.warning);
   }
-  async function loadLists() {
-    const qs = '?limit=120' + (filter === 'known' ? '&known=1' : filter === 'unknown' ? '&known=0' : '') + (search ? '&q=' + encodeURIComponent(search) : '');
-    [known, recent] = await Promise.all([api('/api/plates/known').then(r => r.known), api('/api/plates/recent' + qs).then(r => r.plates)]);
+  // "Seen lately" comes PAGE plates at a time; Show more fetches the next ones (append).
+  // The offset counts rows the server sent (not the ones shown), so dropping a repeat never
+  // stalls paging. A new first page (filter, search, reload) makes any Show more still on its
+  // way stale: its answer is dropped.
+  async function loadLists(append) {
+    const gen = append ? listGen : ++listGen;
+    const off = append ? recentOff : 0;
+    // (What this request asks for, recorded as what is shown when it is accepted.)
+    const qf = filter, qq = search;
+    const qs = '?limit=' + (PAGE + 1) + '&offset=' + off + (qf === 'known' ? '&known=1' : qf === 'unknown' ? '&known=0' : '') + (qq ? '&q=' + encodeURIComponent(qq) : '');
+    let k, r;
+    // (An overtaken request that fails is as stale as one that succeeds: no error, no repaint.
+    // While a first page is on its way Show more waits: firstPending.)
+    if (!append) firstPending++;
+    try { [k, r] = await Promise.all([append ? known : api('/api/plates/known').then(x => x.known), api('/api/plates/recent' + qs).then(x => x.plates)]); }
+    catch (e) {
+      if (gen !== listGen) return false;
+      // The newest request failed: what is asked for goes back to what is shown, here and at
+      // once (no other load can start in between).
+      filter = shownFilter; search = shownSearch;
+      throw e;
+    }
+    finally { if (!append) firstPending--; }
+    if (gen !== listGen) return false;
+    moreRecent = r.length > PAGE;
+    const page = r.slice(0, PAGE);
+    recentOff = off + page.length;
+    shownFilter = qf; shownSearch = qq;
+    known = k;
+    // (A plate seen again meanwhile moves to the top: not shown twice.)
+    recent = append ? recent.concat(page.filter(p => !recent.some(x => x.text === p.text))) : page;
+    return true;
   }
+  // Each load is numbered (loadGen): only the newest one paints, and it says whether it did.
+  // Leaving the page counts as newer.
   async function load() {
+    const lg = ++loadGen;
+    // (Whatever list request is on its way is stale now, also when this load shows no list.)
+    listGen++;
     try {
-      st = await api('/api/plates/status');
-      if (st.models && st.settings.enabled) await loadLists();
-    } catch (e) { el.innerHTML = '<p class="empty">' + esc(errText(e)) + '</p>'; return; }
-    paint();
-    clearTimeout(timer);
-    if (st.download.running) timer = setTimeout(() => { if (el.isConnected) load(); }, 1000);
+      let s1;
+      try { s1 = await api('/api/plates/status'); }
+      catch (e) {
+        if (lg !== loadGen) return false;
+        listGen++;
+        el.innerHTML = '<p class="empty">' + esc(errText(e)) + '</p>';
+        return false;
+      }
+      if (lg !== loadGen) return false;
+      st = s1;
+      // (A list action started while the status was on its way is stale too: this view replaces it.)
+      listGen++;
+      try {
+        // (Overtaken by a newer list load or load: that one paints.)
+        if (st.models && st.settings.enabled && !(await loadLists())) return false;
+      } catch (e) { if (lg === loadGen) el.innerHTML = '<p class="empty">' + esc(errText(e)) + '</p>'; return false; }
+      if (lg !== loadGen) return false;
+      paint();
+      return true;
+    } finally {
+      // The newest load keeps the download progress coming (also after an error: the next try
+      // may work), once its own lists are in, so a re-poll never cuts them short.
+      if (lg === loadGen) {
+        clearTimeout(timer);
+        if (st && st.download && st.download.running) timer = setTimeout(() => { if (el.isConnected && lg === loadGen) load(); }, 1000);
+      }
+    }
   }
   // Reload after a switch flip without losing what is typed in the bar's fields.
   const EDIT_SEL = ['[data-conf]', '[data-px]', '[data-diff]', '[data-keep]'];
@@ -94,8 +150,8 @@ function lprPage(el) {
   }
   async function reload() {
     const snap = hasUnsaved() ? new Map([...editFields()].map(([k, e]) => [k, e.value])) : null;
-    await load();
-    if (!snap) return;
+    // (Only when this load painted: one a newer load or a list action overtook leaves its fields alone.)
+    if (!(await load()) || !snap) return;
     for (const [k, e] of editFields()) {
       if (snap.has(k) && e.value !== snap.get(k)) { e.value = snap.get(k); e.dispatchEvent(new Event('input', { bubbles: true })); }
     }
@@ -146,6 +202,7 @@ function lprPage(el) {
           '<small>' + t('admin_lpr.seen_times', 'seen {n} {n, plural, one {time} other {times}}<br>first {first}<br>last {last}', { n: p.count, first: esc(when(p.first_ms)), last: esc(when(p.last_ms)) }) + (p.camera_names && p.camera_names.length ? '<br>' + esc(p.camera_names.join(', ')) : '') + '</small>' +
           '<button class="btn" data-name="' + esc(p.text) + '">' + (p.known ? t('admin_lpr.edit', 'Edit') : t('admin_lpr.add_to_known', 'Add to known')) + '</button></span></div>').join('') + '</div>'
           : '<p class="hint">' + (search || filter !== 'all' ? t('admin_lpr.no_plate_matches', 'No plate matches.') : t('admin_lpr.none_yet', 'None yet. Plates show up here after a vehicle with a readable plate passes a camera.')) + '</p>') +
+        (moreRecent ? '<div class="row"><button type="button" class="btn" data-more>' + t('admin_lpr.show_more', 'Show more') + '</button></div>' : '') +
         '<div class="hint">' + t('admin_lpr.unknown_forget', 'Unknown plates are forgotten after 6 months; known ones stay.') + '</div></div>';
     }
     h += '</div>';
@@ -201,16 +258,47 @@ function lprPage(el) {
     const search_ = q('[data-q]');
     search_.onkeydown = async (e) => {
       if (e.key !== 'Enter' || busy) return;
-      if (!(await confirmLeave())) return;
-      busy = true; search = search_.value.trim();
-      try { await loadLists(); paint(); const n = q('[data-q]'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } } catch (x) { toast(errText(x)); }
+      busy = true;
+      // (The page may have been reloaded, or replaced, while the question was open: then nothing.)
+      const g0 = listGen;
+      if (!(await confirmLeave()) || listGen !== g0 || !search_.isConnected) { busy = false; return; }
+      search = search_.value.trim();
+      const typed = search_.value;
+      try { if (await loadLists()) { paint(); const n = q('[data-q]'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } } }
+      catch (x) {
+        toast(errText(x)); paint();
+        // (The list is the last one that loaded; what was typed stays in the box to try again.)
+        const n = q('[data-q]'); if (n) { n.value = typed; n.focus(); }
+      }
       busy = false;
     };
-    el.querySelectorAll('[data-f]').forEach(b => { b.onclick = async () => { if (!(await confirmLeave())) return; filter = b.dataset.f; try { await loadLists(); paint(); } catch (x) { toast(errText(x)); } }; });
+    const mr = q('[data-more]');
+    if (mr) mr.onclick = async () => {
+      if (busy || firstPending) return;
+      busy = true;
+      // (A first page may have started, or come and gone, while the unsaved-changes question was open.)
+      const g0 = listGen;
+      if (!(await confirmLeave()) || firstPending || listGen !== g0 || !mr.isConnected) { busy = false; return; }
+      mr.disabled = true;
+      const y = window.scrollY;
+      try { if (await loadLists(true)) { paint(); window.scrollTo(0, y); } } catch (x) { toast(errText(x)); mr.disabled = false; }
+      busy = false;
+    };
+    el.querySelectorAll('[data-f]').forEach(b => { b.onclick = async () => {
+      // (One list action at a time: filter, search and Show more.)
+      if (busy) return;
+      busy = true;
+      const g0 = listGen;
+      if (!(await confirmLeave()) || listGen !== g0 || !b.isConnected) { busy = false; return; }
+      filter = b.dataset.f;
+      try { if (await loadLists()) paint(); } catch (x) { toast(errText(x)); paint(); }
+      busy = false;
+    }; });
   }
   el.innerHTML = '<div class="ac"><p class="empty">' + t('admin_lpr.loading', 'Loading...') + '</p></div>';
   load();
-  return () => clearTimeout(timer);
+  // Leaving the page: a list request still on its way paints nothing.
+  return () => { clearTimeout(timer); listGen++; loadGen++; };
 }
 
 let stopLpr = null;

@@ -352,7 +352,9 @@ export function aiFrames(eventId) {
 const FILTERS = [['all', t('ai_review.f_all', 'All')], ['alerted', t('ai_review.f_alerts_sent', 'Alerts sent')], ['noalert', t('ai_review.f_no_alert', 'No alert')], ['near_miss', t('ai_review.near_miss_label', 'Almost')], ['strict', t('ai_review.strict_label', 'Not confirmed')], ['other_object', t('ai_review.f_other_objects', 'Other objects')], ['parked', t('ai_review.parked_label', 'Parked')], ['fixed_spot', t('ai_review.fixed_spot_label', 'Same spot')], ['camera_only', t('ai_review.camera_only_label', 'Camera only')]];
 
 function reviewPage(el) {
-  let days = 7, cam = '', filter = 'all', data = null;
+  // The event list shows SHOWN events at first; Show more adds as many again (all are loaded already).
+  const SHOWN = 40;
+  let days = 7, cam = '', filter = 'all', data = null, shown = SHOWN;
   el.innerHTML = '<div class="asys"><div class="asys-head"><span class="hint"><b>' + t('ai_review.optional', 'Optional.') + '</b> ' + t('ai_review.page_hint', 'Shows what the AI saw in each motion event, and why it did or did not alert. Click an event for the frames and one-click fixes. Use it when alerts are missing or false.') + '</span></div><div data-ar><p class="empty">' + t('ai_review.loading_page', 'Loading...') + '</p></div></div>';
   const box = el.querySelector('[data-ar]');
   stillWaiting(el.querySelector('.asys'), () => load());
@@ -360,6 +362,7 @@ function reviewPage(el) {
     // (One kind: the server looks for it through the whole period, not only the newest events.)
     try { data = await api('/api/ai/reviews?days=' + days + (cam ? '&camera=' + encodeURIComponent(cam) : '') + (filter !== 'all' ? '&kind=' + encodeURIComponent(filter) : '')); }
     catch (e) { box.innerHTML = '<p class="empty">' + t('ai_review.page_load_error', 'Could not load: {error}', { error: esc(errText(e)) }) + '</p>'; return; }
+    shown = SHOWN;
     paint();
   }
   function paint() {
@@ -382,13 +385,13 @@ function reviewPage(el) {
     const evs = (data.events || []).filter(e => filter === 'all' || (filter === 'noalert' ? !e.alerted : e.summary.kind === filter));
     const most = data.list_limit || 300;
     h += '<h4 class="asys-sub">' + t('ai_review.events', 'Events') + (cam ? ' - ' + esc(cam) : '') + '</h4>' + ((data.events || []).length >= most ? '<p class="hint">' + t('ai_review.showing_latest', 'Showing the latest {n} events{kind, select, yes { of this kind} other {}}.', { n: most, kind: filter !== 'all' && data.kind ? 'yes' : 'no' }) + '</p>' : '');
-    h += evs.length ? '<div class="ar-list">' + evs.map(e => {
+    h += evs.length ? '<div class="ar-list">' + evs.slice(0, shown).map(e => {
       const k = e.summary.kind === 'parked' && e.summary.best_parked && !VEHICLES.includes(e.summary.best_parked.label) ? [t('ai_review.not_moving_label', 'Not moving'), ''] : KIND[e.summary.kind] || ['?', ''];
       const b = e.summary.kind === 'parked' ? e.summary.best_parked : e.summary.kind === 'fixed_spot' ? e.summary.best_spot : e.summary.best_wanted && (e.summary.kind === 'alerted' || e.summary.kind === 'near_miss' || e.summary.kind === 'strict') ? e.summary.best_wanted : e.summary.best_other;
       return '<button class="ar-ev" data-ev="' + esc(e.id) + '"><img loading="lazy" src="/api/events/' + encodeURIComponent(e.id) + '/thumb" alt="">' +
         '<span class="ar-evt"><b>' + esc(e.camera) + '</b><span class="muted">' + esc(fmtTime(e.start)) + '</span>' +
         '<span><span class="badge ' + k[1] + '">' + k[0] + '</span> ' + (b ? esc(objName(b.label)) + ' ' + pct(b.score) : (e.summary.camera_labels || []).length ? t('ai_review.camera_labels', 'camera: {labels}', { labels: esc(e.summary.camera_labels.map(objName).join(', ')) }) : '<span class="muted">' + t('ai_review.no_objects', 'no objects') + '</span>') + '</span></span></button>';
-    }).join('') + '</div>' : '<p class="empty">' + t('ai_review.no_events_match', 'No events match.') + '</p>';
+    }).join('') + '</div>' + (evs.length > shown ? '<div class="row"><button type="button" class="btn" data-more>' + t('ai_review.show_more', 'Show more ({n} more)', { n: evs.length - shown }) + '</button></div>' : '') : '<p class="empty">' + t('ai_review.no_events_match', 'No events match.') + '</p>';
     box.innerHTML = h;
     bind();
   }
@@ -396,9 +399,11 @@ function reviewPage(el) {
     box.querySelector('[data-days]').onchange = (e) => { days = +e.target.value; load(); };
     box.querySelector('[data-cam]').onchange = (e) => { cam = e.target.value; load(); };
     // An older server ignores the kind and sends the latest events: they are filtered here as well.
-    box.querySelectorAll('[data-f]').forEach(b => { b.onclick = () => { filter = b.dataset.f; if (data && data.kind !== undefined) load(); else paint(); }; });
+    box.querySelectorAll('[data-f]').forEach(b => { b.onclick = () => { filter = b.dataset.f; shown = SHOWN; if (data && data.kind !== undefined) load(); else paint(); }; });
     box.querySelectorAll('[data-pickcam]').forEach(row => { row.onclick = () => { cam = row.dataset.pickcam; load(); }; });
     box.querySelectorAll('[data-ev]').forEach(b => { b.onclick = () => openAiReview(b.dataset.ev); });
+    const mr = box.querySelector('[data-more]');
+    if (mr) mr.onclick = () => { const y = window.scrollY; shown += SHOWN; paint(); window.scrollTo(0, y); };
   }
   load();
 }

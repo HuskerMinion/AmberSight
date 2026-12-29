@@ -462,6 +462,47 @@ pub(super) fn reboot_failed(done: &mut Vec<(usize, std::time::Instant)>, id: usi
     done.retain(|(c, _)| *c != id);
 }
 
+/// When each camera was last asked to try again (`camera_retry`), as for restarts.
+static RETRIED: std::sync::Mutex<Vec<(usize, std::time::Instant)>> = std::sync::Mutex::new(Vec::new());
+
+/// `POST /api/cameras/:id/retry` (admin): a camera that stopped trying (a
+/// refused password, see `connect_way`) tries once more with its saved
+/// settings, as after a settings change (#41). Once a minute at most, so a
+/// script calling it again and again does not run into the camera's lockout.
+/// A camera that hasn't stopped is left alone (`"retried": false`).
+pub(super) async fn camera_retry(
+    State(engine): State<Arc<Engine>>,
+    AxPath(id): AxPath<usize>,
+    axum::Extension(admin): axum::Extension<IsAdmin>,
+    axum::Extension(caller): axum::Extension<Caller>,
+    axum::extract::ConnectInfo(peer): axum::extract::ConnectInfo<std::net::SocketAddr>,
+) -> Response {
+    if !admin.0 {
+        return api_error(StatusCode::FORBIDDEN, "admin access required");
+    }
+    let Some(h) = engine.camera(id) else { return api_error(StatusCode::NOT_FOUND, "no such camera") };
+    if !h.state.read().unwrap().stopped || !h.active.load(std::sync::atomic::Ordering::Relaxed) {
+        return Json(serde_json::json!({ "ok": true, "retried": false })).into_response();
+    }
+    if let Err(wait) = reboot_slot(&mut RETRIED.lock().unwrap(), id, std::time::Instant::now()) {
+        let mut r = api_error(StatusCode::TOO_MANY_REQUESTS, format!("this camera just tried again: try again in {wait} s"));
+        r.headers_mut().insert(header::RETRY_AFTER, wait.into());
+        return r;
+    }
+    let name = h.cfg.read().unwrap().name.clone();
+    let e = engine.clone();
+    // (Only the worker checked above: one a settings save put in meanwhile is
+    // already trying, and a second sign-in would count toward the lockout.)
+    let retried = tokio::task::spawn_blocking(move || e.restart_camera_if(id, Some(&h))).await.unwrap_or(false);
+    if retried {
+        let _ = engine.db.insert_audit(&caller.0, &peer.ip().to_string(), "camera retry", &name, 200);
+    } else {
+        // Nothing restarted: the next try is not held back.
+        reboot_failed(&mut RETRIED.lock().unwrap(), id);
+    }
+    Json(serde_json::json!({ "ok": true, "retried": retried })).into_response()
+}
+
 /// `POST /api/cameras/:id/reboot` (admins, and operators with the "reboot"
 /// right for a camera they may see): restart the camera now through its own
 /// interface (ONVIF, Reolink, Dahua/Amcrest or Hikvision).

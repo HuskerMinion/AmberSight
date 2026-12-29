@@ -80,6 +80,7 @@ All examples use the placeholder `https://nvr.example:8090`. 8090 is the default
 | GET / POST | `/api/cameras/:id/controls` | viewer / **admin**, operator (`lights`, `siren`) | A camera's spotlight, siren, infrared and status light: what it has and its state / an action (the siren never from a device token) |
 | GET / POST / PUT | `/api/cameras/:id/siren-sound` | **admin** (password sign-in) | A Reolink camera's siren sound: which one it uses / send a sound of your own / switch between it and the built-in one. See [The siren's sound](#the-sirens-sound-apicamerasidsiren-sound) |
 | POST | `/api/cameras/:id/reboot` | **admin**, operator (`reboot`) | Restart the camera now through its own interface (ONVIF, Reolink, Dahua/Amcrest or Hikvision): **200** `{"ok": true, "method": "..."}`, **502** with the reason, or **429** with `Retry-After` when it was restarted from here in the last minute (a failed restart doesn't count). Hide the button when the camera's `reboot_off` (`GET /api/cameras`) is `true`. The camera is offline for a minute or two and records nothing meanwhile. Never from a device token. Older servers (no feature `camera_reboot`): admins only |
+| POST | `/api/cameras/:id/retry` | **admin** | A camera that stopped trying (the camera refused the user name or password; `stopped` is `true` in `GET /api/cameras`, admins only) tries once more with its saved settings, as after a settings change: **200** `{"ok": true, "retried": true}`. A camera that hasn't stopped, or is disabled (`enabled: false`), is left alone: `"retried": false`, as is one whose settings were saved meanwhile (that is already a new try). **429** with `Retry-After` when it was asked in the last minute (each wrong try counts toward the camera's own lockout). Useful from a script that puts the camera's password back. Never from a device token. Older servers: no such route (a settings change was the only way) |
 | POST | `/api/shield` | **admin**, operator (`arm`) | Arm / disarm |
 | GET / POST | `/api/profiles` / `/api/profile` | viewer / **admin**, operator (`arm`) | List / switch profiles |
 | GET / POST | `/api/overlay` / `/api/overlay/:name` | viewer / **admin** | Named overlay variables shown in the camera text overlay as `{v:NAME}` (weather, a temperature, …). POST body is the plain value, or `{"value":"…","ttl":<seconds>}` to blank it after ttl; an empty body clears it. Also settable over MQTT (`<prefix>/overlay/<name>/set`), like the shield and profile. Live view only; not burned into recordings. Values live in memory: a restart clears them (a retained MQTT message sets them again) |
@@ -115,7 +116,7 @@ All examples use the placeholder `https://nvr.example:8090`. 8090 is the default
 | GET | `/api/lang` | viewer | Languages: server default, your choice, installed packs, what can be installed, download state |
 | GET | `/api/lang/server-default` | anyone (no auth) | The server's default language code |
 | GET | `/api/lang/:code` | anyone (no auth) | A language pack (JSON); 404 when not installed |
-| POST | `/api/lang/default`, `/api/lang/install`, `/api/lang/upload` | **admin** | Set the default language; install a pack from the release; install a pack from a file |
+| POST | `/api/lang/default`, `/api/lang/install`, `/api/lang/upload`, `/api/lang/remove` | **admin** | Set the default language; install a pack from the release; install a pack from a file; remove an installed pack |
 
 "viewer" means any signed-in account (or anyone, when the server has no accounts). "admin" means
 an admin account. "operator (`x`)" means an operator account whose right `x` is on (see "Roles and
@@ -3408,6 +3409,10 @@ once: `{"code": "de", "installed": false, "busy": true, "error": null}`. Follow 
 4 MB). The file says which language it is by being exactly one of the packs of this release.
 Answer: `{"ok": true, "code": "de"}`.
 
+`POST /api/lang/remove` (admin). Body `{"code": "de"}`. Removes an installed pack. Answer:
+`{"ok": true, "code": "de", "removed": true}` (`false` when it wasn't installed). Accounts that
+chose that language see the next one in line. Older servers: no such route.
+
 ```bash
 curl -sS -b cookies.txt -X POST https://nvr.example:8090/api/lang/install \
      -H 'Content-Type: application/json' -d '{"code":"de"}'
@@ -3422,7 +3427,7 @@ Errors (JSON `{"error": "…"}`):
 |---|---|
 | 400 | `unknown language` (a `code` that is not one of the ten); on upload, a file that is not a pack of this release |
 | 403 | `admin access required` |
-| 409 | `/api/lang/install`: the install is refused (for example downloads turned off, or this version has no pack for the language) or there is no data folder |
+| 409 | `/api/lang/install`: the install is refused (for example downloads turned off, or this version has no pack for the language) or there is no data folder; `/api/lang/remove`: the pack is the server default's, or it is downloading |
 | 413 | `/api/lang/upload`: `the pack is bigger than 4 MB` |
 
 **Your own language.** Each account keeps its choice in the preference `lang`: send

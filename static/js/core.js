@@ -112,7 +112,7 @@ export function stillWaiting(root, retry, ms = 10000) {
     if (Date.now() - since < ms) return;
     for (const p of loading) {
       p.dataset.waiting = '1';
-      p.innerHTML = esc(WAIT_TEXT) + ' <button type="button" class="btn sm">' + esc(t('core.retry', 'Retry')) + '</button>';
+      p.innerHTML = esc(WAIT_TEXT) + ' <button type="button" class="btn">' + esc(t('core.retry', 'Retry')) + '</button>';
       p.querySelector('button').onclick = () => {
         since = Date.now();
         root.querySelectorAll('p.empty[data-waiting]').forEach(x => { x.textContent = t('core.loading', 'Loading...'); delete x.dataset.waiting; });

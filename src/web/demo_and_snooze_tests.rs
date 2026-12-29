@@ -268,7 +268,7 @@ async fn language_api_rights_and_routes() {
     assert_eq!(send(&app, call("GET", "/api/lang/xx")).await.0, StatusCode::NOT_FOUND);
     assert_eq!(send(&app, call("GET", "/api/lang/..%2Fsettings")).await.0, StatusCode::NOT_FOUND);
     // The rest needs a sign-in, whatever the method.
-    for (m, p) in [("GET", "/api/lang"), ("POST", "/api/lang/default"), ("POST", "/api/lang/install"), ("POST", "/api/lang/upload")] {
+    for (m, p) in [("GET", "/api/lang"), ("POST", "/api/lang/default"), ("POST", "/api/lang/install"), ("POST", "/api/lang/upload"), ("POST", "/api/lang/remove")] {
         assert_eq!(send(&app, call(m, p)).await.0, StatusCode::UNAUTHORIZED, "{m} {p}");
     }
     // A viewer reads the list and changes nothing.
@@ -276,7 +276,7 @@ async fn language_api_rights_and_routes() {
     let v = json(&b);
     assert_eq!(s, StatusCode::OK, "{b}");
     assert!(v["installed"].is_array() && v["available"].is_array() && v["downloads"].is_object() && v["default"].is_null() && v["user"].is_null(), "{b}");
-    for (p, body) in [("/api/lang/default", Some(r#"{"code":null}"#)), ("/api/lang/install", Some(r#"{"code":"de"}"#)), ("/api/lang/upload", Some("{}"))] {
+    for (p, body) in [("/api/lang/default", Some(r#"{"code":null}"#)), ("/api/lang/install", Some(r#"{"code":"de"}"#)), ("/api/lang/upload", Some("{}")), ("/api/lang/remove", Some(r#"{"code":"de"}"#))] {
         assert_eq!(send(&app, as_user("POST", p, "lgvic", body)).await.0, StatusCode::FORBIDDEN, "{p}");
     }
     // Their own choice rides in their preferences and comes back in the list; a made-up one does not.
@@ -292,9 +292,17 @@ async fn language_api_rights_and_routes() {
     assert_eq!((s, json(&b)["default"].clone()), (StatusCode::OK, serde_json::json!("de")), "{b}");
     assert_eq!(json(&send(&app, call("GET", "/api/lang/server-default")).await.1)["code"], "de");
     assert_eq!(json(&send(&app, as_user("GET", "/api/lang", "lgvic", None)).await.1)["default"], "de");
+    // The server default's pack is not removed (it would only come back); bad codes are refused.
+    assert_eq!(send(&app, as_user("POST", "/api/lang/remove", "lgann", Some(r#"{"code":"de"}"#))).await.0, StatusCode::CONFLICT);
+    for body in [r#"{"code":"../x"}"#, r#"{"code":"en"}"#, r#"{}"#] {
+        assert_eq!(send(&app, as_user("POST", "/api/lang/remove", "lgann", Some(body))).await.0, StatusCode::BAD_REQUEST, "{body}");
+    }
     let (s, _, _) = send(&app, as_user("POST", "/api/lang/default", "lgann", Some(r#"{"code":null}"#))).await;
     assert_eq!(s, StatusCode::OK);
     assert!(json(&send(&app, call("GET", "/api/lang/server-default")).await.1)["code"].is_null());
+    // Not the default any more: removing a pack that isn't there is fine and removes nothing.
+    let (s, b, _) = send(&app, as_user("POST", "/api/lang/remove", "lgann", Some(r#"{"code":"de"}"#))).await;
+    assert_eq!((s, json(&b)["removed"].clone()), (StatusCode::OK, serde_json::json!(false)), "{b}");
     // Install: refused while downloads are off (a pinned pack is then installed from a file);
     // upload: a pack that is not the pinned bytes is refused.
     assert_eq!(send(&app, as_user("POST", "/api/lang/install", "lgann", Some(r#"{"code":"de"}"#))).await.0, StatusCode::CONFLICT);

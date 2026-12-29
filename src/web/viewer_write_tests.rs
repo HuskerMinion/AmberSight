@@ -8,6 +8,7 @@ const TOKEN_REFUSED: &[&str] = &[
     "/lang/default",
     "/lang/install",
     "/lang/upload",
+    "/lang/remove",
     "/cameras/:id",
     "/bookmarks/:id",
     "/camera-defaults",
@@ -17,6 +18,7 @@ const TOKEN_REFUSED: &[&str] = &[
     "/cameras/:id/timesync",
     "/timesync/all",
     "/cameras/:id/reboot",
+    "/cameras/:id/retry",
     "/cameras/:id/powercycle",
     "/cameras/:id/watchdog",
     "/cameras/:id/netinfo",
@@ -257,6 +259,7 @@ const ROLE_TABLE: &[(&str, &str, &str)] = &[
     ("/cameras/:id/timesync", "POST", "admin"),
     ("/timesync/all", "POST", "admin"),
     ("/cameras/:id/reboot", "POST", "operator:reboot"),
+    ("/cameras/:id/retry", "POST", "admin"),
     ("/cameras/:id/controls", "GET", "viewer"),
     ("/cameras/:id/controls", "POST", "operator:controls"),
     ("/cameras/:id/siren-sound", "GET", "admin"),
@@ -478,6 +481,7 @@ const ROLE_TABLE: &[(&str, &str, &str)] = &[
     ("/lang/default", "POST", "admin"),
     ("/lang/install", "POST", "admin"),
     ("/lang/upload", "POST", "admin"),
+    ("/lang/remove", "POST", "admin"),
 ];
 
 /// The methods a route line has (`get(..).post(..)`).

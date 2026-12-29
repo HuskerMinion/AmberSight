@@ -2474,6 +2474,10 @@
 "Konfigurera",
 "43c06abc"
 ],
+"admin_lpr.show_more": [
+"Visa fler",
+"cdacaedd"
+],
 "admin_lpr.smallest_plate": [
 "Minsta skylt",
 "ecbd9f28"
@@ -4549,6 +4553,10 @@
 "ai_review.settings_path": [
 "Inställningar › Detektering &amp; aviseringar › Objekt (AI)",
 "8147dbda"
+],
+"ai_review.show_more": [
+"Visa fler ({n} till)",
+"9bc14237"
 ],
 "ai_review.showing_latest": [
 "Visar de senaste {n} händelserna{kind, select, yes { av det här slaget} other {}}.",
@@ -7706,6 +7714,10 @@
 "(inte konfigurerad)",
 "758ba044"
 ],
+"cameras.not_stopped": [
+"Den här kameran försöker redan ansluta",
+"4ff48a1a"
+],
 "cameras.not_tested": [
 "(inte testad)",
 "094145fc"
@@ -8733,6 +8745,14 @@
 "cameras.transport_hint": [
 "Hur videon färdas från kameran. Auto använder TCP, det mest pålitliga; en kamera som svarar ”461 Unsupported Transport” (den erbjuder bara UDP) tillfrågas igen över UDP, och UDP behålls för den. Välj UDP bara för en sådan kamera: UDP tappar bilder på ett upptaget nätverk eller Wi-Fi.",
 "cd841065"
+],
+"cameras.try_again": [
+"Försök igen",
+"213e90fa"
+],
+"cameras.trying_again": [
+"Försöker igen med de sparade inställningarna",
+"2adade6f"
 ],
 "cameras.turn_switch_on": [
 "Slå på strömbrytaren och spara för att använda den.",
@@ -13510,9 +13530,9 @@
 "Installerat: {name}",
 "9b664b92"
 ],
-"lang_ui.lead": [
-"Det språk som visas som standard. Alla kan välja sitt eget i kontomenyn.",
-"f367ee0b"
+"lang_ui.lead2": [
+"Används när webbläsarens eget språk inte är installerat. Var och en kan välja sitt eget i kontomenyn.",
+"336cc3cf"
 ],
 "lang_ui.loading": [
 "Laddar…",
@@ -13545,6 +13565,10 @@
 "lang_ui.packs": [
 "Språk",
 "0c632e38"
+],
+"lang_ui.remove": [
+"Ta bort",
+"21a5901d"
 ],
 "lang_ui.saved": [
 "Sparat",

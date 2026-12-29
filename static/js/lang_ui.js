@@ -9,6 +9,7 @@
 //   POST /api/lang/default   { code | null }   (admin) sets the server default and starts the download
 //   POST /api/lang/install   { code }          (admin) download now; progress is "downloads" in GET /api/lang
 //   POST /api/lang/upload    raw pack file     (admin) offline install
+//   POST /api/lang/remove    { code }          (admin) take an installed pack away (not the server default's)
 //   GET  /api/lang/server-default  { code }    public, for the sign-in page
 //   The user's own choice is the pref "lang" (prefs.js), a code or absent.
 // Each language shows in its own name first ("Deutsch") and the English name second.
@@ -105,10 +106,11 @@ export async function mountLangSettings(el) {
       const d = (st.downloads || {})[l.code] || {};
       return '<div class="lu-row" data-code="' + esc(l.code) + '"><div class="lu-who">' + names(l) + '<div class="lu-e">' + esc(t('lang_ui.machine_short', 'Machine translated')) + size(l) + '</div></div>' +
         state(st, l) +
-        (have ? '' : '<button type="button" class="btn sm" data-install' + (d.busy || !st.can_download ? ' disabled' : '') + '>' + esc(t('lang_ui.install', 'Install')) + '</button>') + '</div>';
+        (have ? (l.code === def ? '' : '<button type="button" class="btn" data-remove>' + esc(t('lang_ui.remove', 'Remove')) + '</button>')
+          : '<button type="button" class="btn" data-install' + (d.busy || !st.can_download ? ' disabled' : '') + '>' + esc(t('lang_ui.install', 'Install')) + '</button>') + '</div>';
     }).join('');
     el.innerHTML = '<div class="sp-form">' +
-      '<p class="sp-lead sp-one">' + esc(t('lang_ui.lead', 'The language people see by default. Anyone can pick their own in the account menu.')) + '</p>' +
+      '<p class="sp-lead sp-one">' + esc(t('lang_ui.lead2', 'Used when a browser\'s own language isn\'t installed. Anyone can pick their own in the account menu.')) + '</p>' +
       '<label class="field"><span>' + esc(t('lang_ui.server_default', 'Server default')) + '</span><select data-default>' +
       langs.map(l => '<option value="' + esc(l.code) + '"' + (l.code === def ? ' selected' : '') + '>' + esc(label(l)) + '</option>').join('') + '</select></label>' +
       (st.can_download ? '' : '<p class="hint warn">' + esc(t('lang_ui.downloads_off', 'Downloads are turned off, so languages can only be installed from a file.')) + '</p>') +
@@ -141,6 +143,14 @@ export async function mountLangSettings(el) {
         const code = b.closest('[data-code]').dataset.code;
         b.disabled = true;
         try { await api('/api/lang/install', { json: { code } }); draw(await load()); } catch (e) { toast(errText(e), { kind: 'err' }); b.disabled = false; }
+      };
+    }
+    // (The server default has no Remove button: it would only be fetched again.)
+    for (const b of el.querySelectorAll('[data-remove]')) {
+      b.onclick = async () => {
+        const code = b.closest('[data-code]').dataset.code;
+        b.disabled = true;
+        try { await api('/api/lang/remove', { json: { code } }); draw(await load()); } catch (e) { toast(errText(e), { kind: 'err' }); b.disabled = false; }
       };
     }
     const file = el.querySelector('[data-filein]');

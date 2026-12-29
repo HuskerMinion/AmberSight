@@ -2474,6 +2474,10 @@
 "Configura",
 "43c06abc"
 ],
+"admin_lpr.show_more": [
+"Mostra altro",
+"cdacaedd"
+],
 "admin_lpr.smallest_plate": [
 "Targa più piccola",
 "ecbd9f28"
@@ -4549,6 +4553,10 @@
 "ai_review.settings_path": [
 "Impostazioni › Rilevamento e avvisi › Oggetti (AI)",
 "8147dbda"
+],
+"ai_review.show_more": [
+"Mostra altro (altri {n})",
+"9bc14237"
 ],
 "ai_review.showing_latest": [
 "Mostra gli ultimi {n} eventi{kind, select, yes { di questo tipo} other {}}.",
@@ -7706,6 +7714,10 @@
 "(non configurata)",
 "758ba044"
 ],
+"cameras.not_stopped": [
+"Questa telecamera sta già tentando di connettersi",
+"4ff48a1a"
+],
 "cameras.not_tested": [
 "(non testato)",
 "094145fc"
@@ -8733,6 +8745,14 @@
 "cameras.transport_hint": [
 "Come viaggia il video dalla telecamera. “Auto” usa TCP, il più affidabile; una telecamera che risponde “461 Unsupported Transport” (offre solo UDP) viene interrogata di nuovo via UDP, e UDP resta impostato per lei. Scegli UDP solo per una telecamera del genere: UDP perde immagini su una rete trafficata o Wi-Fi.",
 "cd841065"
+],
+"cameras.try_again": [
+"Riprova",
+"213e90fa"
+],
+"cameras.trying_again": [
+"Nuovo tentativo con le impostazioni salvate",
+"2adade6f"
 ],
 "cameras.turn_switch_on": [
 "Attiva l’interruttore di alimentazione e salva per utilizzarlo.",
@@ -13510,9 +13530,9 @@
 "Installato: {name}",
 "9b664b92"
 ],
-"lang_ui.lead": [
-"La lingua visualizzata di default. Chiunque può sceglierne una diversa dal menu dell’account.",
-"f367ee0b"
+"lang_ui.lead2": [
+"Usata quando la lingua del browser non è installata. Ognuno può scegliere la propria nel menu dell'account.",
+"336cc3cf"
 ],
 "lang_ui.loading": [
 "Caricamento…",
@@ -13545,6 +13565,10 @@
 "lang_ui.packs": [
 "Lingue",
 "0c632e38"
+],
+"lang_ui.remove": [
+"Rimuovi",
+"21a5901d"
 ],
 "lang_ui.saved": [
 "Salvato",

@@ -2474,6 +2474,10 @@
 "[Šét ûp ·]",
 "43c06abc"
 ],
+"admin_lpr.show_more": [
+"[Šhöw möré ·]",
+"cdacaedd"
+],
 "admin_lpr.smallest_plate": [
 "[Šmàlléšt plàté ·]",
 "ecbd9f28"
@@ -4549,6 +4553,10 @@
 "ai_review.settings_path": [
 "[Šéttîñgš › Détéçtîöñ &amp; àlértš › Öbjéçtš (ÀÎ) ······]",
 "8147dbda"
+],
+"ai_review.show_more": [
+"[Šhöw möré ({n} möré) ··]",
+"9bc14237"
 ],
 "ai_review.showing_latest": [
 "[Šhöwîñg thé làtéšt {n} évéñtš{kind, select, yes { öf thîš kîñd} other {}}. ·········]",
@@ -7706,6 +7714,10 @@
 "[(ñöt šét ûp) ·]",
 "758ba044"
 ],
+"cameras.not_stopped": [
+"[Thîš çàmérà îš àlréàdý trýîñg tö çöññéçt ·····]",
+"4ff48a1a"
+],
 "cameras.not_tested": [
 "[(ñöt téštéd) ·]",
 "094145fc"
@@ -8733,6 +8745,14 @@
 "cameras.transport_hint": [
 "[Höw thé vîdéö tràvélš fröm thé çàmérà. Àûtö ûšéš TÇP, thé möšt rélîàblé; à çàmérà thàt àñšwérš \"461 Ûñšûppörtéd Tràñšpört\" (ît öfférš öñlý ÛDP) îš àškéd àgàîñ övér ÛDP, àñd ÛDP îš képt för ît. Pîçk ÛDP öñlý för šûçh à çàmérà: ÛDP löšéš pîçtûréš öñ à bûšý ör Wî-Fî ñétwörk. ····································]",
 "cd841065"
+],
+"cameras.try_again": [
+"[Trý àgàîñ ·]",
+"213e90fa"
+],
+"cameras.trying_again": [
+"[Trýîñg àgàîñ wîth thé šàvéd šéttîñgš ····]",
+"2adade6f"
 ],
 "cameras.turn_switch_on": [
 "[Tûrñ thé šwîtçh öñ àñd šàvé tö ûšé ît. ·····]",
@@ -13510,9 +13530,9 @@
 "[Îñštàlléd: {name} ··]",
 "9b664b92"
 ],
-"lang_ui.lead": [
-"[Thé làñgûàgé péöplé šéé bý défàûlt. Àñýöñé çàñ pîçk théîr öwñ îñ thé àççöûñt méñû. ··········]",
-"f367ee0b"
+"lang_ui.lead2": [
+"[Ûšéd whéñ à bröwšér'š öwñ làñgûàgé îšñ't îñštàlléd. Àñýöñé çàñ pîçk théîr öwñ îñ thé àççöûñt méñû. ·············]",
+"336cc3cf"
 ],
 "lang_ui.loading": [
 "[Löàdîñg… ·]",
@@ -13545,6 +13565,10 @@
 "lang_ui.packs": [
 "[Làñgûàgéš ·]",
 "0c632e38"
+],
+"lang_ui.remove": [
+"[Rémövé ·]",
+"21a5901d"
 ],
 "lang_ui.saved": [
 "[Šàvéd ·]",

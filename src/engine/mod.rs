@@ -146,6 +146,10 @@ pub struct CameraState {
     /// Why that way is in use, when Auto moved it ("RTSP failed 3 times:
     /// ...; using Baichuan"), or a note on it (not AES-encrypted).
     pub via_note: Option<String>,
+    /// The worker stopped trying until something changes (a refused password,
+    /// or a channel that may be a battery camera): `POST /api/cameras/:id/retry`
+    /// or a settings change starts a new one (#41).
+    pub stopped: bool,
     /// Moving objects in the latest analysed frame (normalized boxes).
     pub blobs: Vec<crate::motion::Blob>,
     /// What the camera's own detection currently reports (ONVIF events).
@@ -1291,8 +1295,19 @@ impl Engine {
     /// Restart a camera's worker with its current settings (e.g. the active
     /// profile changed its recording mode). Nothing is written to config.toml.
     pub fn restart_camera(self: &Arc<Engine>, id: usize) {
+        self.restart_camera_if(id, None);
+    }
+
+    /// As `restart_camera`, but only while `only` is still the camera's
+    /// worker, enabled and stopped (checked under the lock: a settings save
+    /// may have replaced it meanwhile, or the camera been disabled; then
+    /// nothing is done). Whether it restarted. (Camera retry, #41.)
+    pub fn restart_camera_if(self: &Arc<Engine>, id: usize, only: Option<&Arc<CameraHandle>>) -> bool {
         let mut cams = self.cameras.write().unwrap();
-        let Some(Some(old)) = cams.get(id).cloned() else { return };
+        let Some(Some(old)) = cams.get(id).cloned() else { return false };
+        if only.is_some_and(|h| !Arc::ptr_eq(h, &old) || !old.active.load(Ordering::Relaxed) || !old.state.read().unwrap().stopped) {
+            return false;
+        }
         let enabled = old.active.load(Ordering::Relaxed);
         old.active.store(false, Ordering::Relaxed);
         let base = old.cfg.read().unwrap().clone();
@@ -1302,6 +1317,7 @@ impl Engine {
         drop(cams);
         spawn_worker(self.clone(), h, base);
         self.note_recording_mode(id);
+        true
     }
 
     pub fn remove_camera(&self, id: usize) -> bool {
@@ -1783,6 +1799,7 @@ fn make_handle(id: usize, cfg: CameraConfig) -> Arc<CameraHandle> {
             ingest: "starting",
             via: None,
             via_note: None,
+            stopped: false,
             blobs: Vec::new(),
             camera_detections: Default::default(),
             online_since: None,

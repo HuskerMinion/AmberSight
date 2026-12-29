@@ -871,7 +871,7 @@ impl Note {
         const TOOL: &str = "Settings > Recording > Drives & folders, Recordings whose files are gone";
         match self.state.as_str() {
             "not_found" => format!("{which} is not there: a drive not connected, or the folder moved (set its path in Settings > Recording > Drives & folders). If its recordings are gone for good, remove them from the database in {TOOL}"),
-            "not_mounted" => format!("{which}: {} of {} recordings looked for are missing, and the drive it is on is set to be mounted there but is not. Is the drive mounted? Mount it (and make it mount at start), then restart AmberSight; until then new recordings go to the system disk. If this folder is meant to be on the system disk, check it again in Settings > Recording > Drives & folders", self.missing, self.sampled),
+            "not_mounted" => format!("{which}: {} of {} recordings looked for are missing, and the drive it is on is set to be mounted there but is not. Is the drive mounted? Mount it (and make it mount at start). AmberSight looks again for 10 minutes after it starts; later than that, restart it. Until then new recordings go to the system disk. If this folder is meant to be on the system disk, check it again in Settings > Recording > Drives & folders", self.missing, self.sampled),
             "not_configured" => format!("recordings are listed under a folder named '{}' that is not in the settings, and {} of {} looked for are not in the data folder: add the folder again, or remove them from the database in {TOOL}", self.name, self.missing, self.sampled),
             _ => format!("{which}: {} of {} recordings looked for are missing. If the folder moved, set its new path in Settings > Recording > Drives & folders; if they are gone for good, remove them from the database in {TOOL}", self.missing, self.sampled),
         }
@@ -997,15 +997,29 @@ fn spawn_detect(engine: Arc<crate::engine::Engine>, force: bool) {
     let spawned = std::thread::Builder::new().name("missing-check".into()).spawn(move || {
         let roots = engine_roots(&engine);
         let r = caught(|| detect(&engine.db, &roots));
-        with(|s| s.detecting = false);
         match r {
             Ok(notes) => {
-                for n in &notes {
+                // (Logged once: the checks after a start repeat while a drive is awaited;
+                // the same folder in the same state is the same note, whatever the counts.)
+                let before = with(|s| s.detected.as_ref().map(|d| d.notes.clone()).unwrap_or_default());
+                let same = |a: &Note, b: &Note| a.name == b.name && a.state == b.state && a.path == b.path;
+                for n in notes.iter().filter(|n| !before.iter().any(|b| same(b, n))) {
                     tracing::warn!("storage: {}", clean(&n.text()));
                 }
-                with(|s| s.detected = Some(Detected { roots, at_ms: chrono::Utc::now().timestamp_millis(), notes }));
+                for n in before.iter().filter(|b| awaits_drive(b) && !notes.iter().any(|n| n.name == b.name)) {
+                    tracing::info!("storage: {} is there now", clean(&if n.name.is_empty() { format!("the data folder ({})", n.path) } else { format!("recording folder {} ({})", n.name, n.path) }));
+                }
+                // (Not "detecting" any more only once the result is kept: the
+                // start-up loop must never see neither.)
+                with(|s| {
+                    s.detected = Some(Detected { roots, at_ms: chrono::Utc::now().timestamp_millis(), notes });
+                    s.detecting = false;
+                });
             }
-            Err(e) => tracing::warn!("storage: could not check for missing recordings: {e:#}"),
+            Err(e) => {
+                with(|s| s.detecting = false);
+                tracing::warn!("storage: could not check for missing recordings: {e:#}");
+            }
         }
     });
     if spawned.is_err() {
@@ -1013,8 +1027,21 @@ fn spawn_detect(engine: Arc<crate::engine::Engine>, force: bool) {
     }
 }
 
+/// A note about a folder that may only be late: its drive not mounted yet
+/// after a reboot (a USB or network drive can take minutes).
+fn awaits_drive(n: &Note) -> bool {
+    n.state == "not_found" || n.state == "not_mounted"
+}
+
+/// After the start-up check found a folder missing or its drive not mounted:
+/// how often, and for how long, it is checked again, so a drive mounted late
+/// clears its note without a restart.
+const LATE_DRIVE_EVERY: Duration = Duration::from_secs(30);
+const LATE_DRIVE_FOR: Duration = Duration::from_secs(10 * 60);
+
 /// At start, a little later (the cameras first): put right events a removal
-/// left marked part way, then the check.
+/// left marked part way, then the check (again for a while when a folder's
+/// drive may be late).
 pub fn start(engine: Arc<crate::engine::Engine>) {
     let _ = std::thread::Builder::new().name("missing-start".into()).spawn(move || {
         std::thread::sleep(Duration::from_secs(20));
@@ -1025,7 +1052,16 @@ pub fn start(engine: Arc<crate::engine::Engine>) {
                 Err(e) => tracing::error!("storage: events left marked by an earlier removal: {e:#}"),
             }
         }
-        spawn_detect(engine, true);
+        spawn_detect(engine.clone(), true);
+        let began = Instant::now();
+        while began.elapsed() < LATE_DRIVE_FOR {
+            std::thread::sleep(LATE_DRIVE_EVERY);
+            let waiting = with(|s| s.detecting || s.detected.as_ref().is_some_and(|d| d.notes.iter().any(awaits_drive)));
+            if !waiting {
+                break;
+            }
+            spawn_detect(engine.clone(), true);
+        }
     });
 }
 
@@ -1809,6 +1845,7 @@ mod tests {
         let st: Vec<(&str, &str)> = notes.iter().map(|n| (n.name.as_str(), n.state.as_str())).collect();
         assert_eq!(st, vec![("", "mostly_missing"), ("stored", "not_found")]);
         assert!(notes[1].text().contains("not there"));
+        assert!(!awaits_drive(&notes[0]) && awaits_drive(&notes[1]));
         // All there: nothing to say about the data folder.
         for i in 0..6 {
             touch(&data, &format!("cameras/front/segments/front-seg{i:06}.mp4"));

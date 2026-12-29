@@ -16,7 +16,8 @@
 .sp-desc { margin: 2px 0 var(--s3); }
 .sp-main:has(.sp-body .sp-lead) .sp-desc { display: none; }   /* the page's own one-line lead replaces the section description */
 .sp-subs { margin: 0 0 var(--s2); }
-.sp-body { max-width: 760px; padding-bottom: calc(var(--s6) + 72px); }
+.sp-body { max-width: 760px; padding-bottom: var(--s5); }
+.sp-body .ac { margin-bottom: 0; padding-bottom: 0; }   /* the save bar is in the flow (sticky), so no room is kept for it (#42) */
 .sp-body.wide { max-width: 1180px; }
 .sp-head { max-width: 760px; }
 /* A focused field is never hidden behind the sticky bar (or the phone's bottom tab bar). */
